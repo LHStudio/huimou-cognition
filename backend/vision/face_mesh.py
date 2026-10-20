@@ -1,0 +1,209 @@
+# -*- coding: utf-8 -*-
+"""MediaPipe Face Mesh 封装：输出 478 点坐标（468 网格 + 10 虹膜点）。
+
+兼容两种 API：
+  * 新版 Tasks API（mediapipe >= 1.0，默认）——使用 FaceLandmarker + .task 模型，
+    模型缺失时自动从官方地址下载到 models/ 目录；
+  * 旧版 Solutions API（mediapipe 0.10.x）——直接可用。
+"""
+import os
+import shutil
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+
+try:
+    import mediapipe as mp
+    _MP_AVAILABLE = True
+except Exception:  # pragma: no cover - 缺依赖时降级
+    mp = None
+    _MP_AVAILABLE = False
+
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/"
+             "face_landmarker/float16/1/face_landmarker.task")
+MODEL_DIR = Path(__file__).resolve().parent.parent.parent / "models"
+MODEL_PATH = MODEL_DIR / "face_landmarker.task"
+
+
+def available() -> bool:
+    return _MP_AVAILABLE
+
+
+def _ascii_safe(path) -> bool:
+    try:
+        str(path).encode("ascii")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def _cache_path() -> Path:
+    """mediapipe C++ 层无法打开含中文的路径，非 ASCII 工程目录时使用纯英文缓存目录。"""
+    for base in (os.environ.get("LOCALAPPDATA"), tempfile.gettempdir()):
+        if not base:
+            continue
+        p = Path(base) / "huimou-cognition" / "face_landmarker.task"
+        if _ascii_safe(p):
+            return p
+    return Path(tempfile.gettempdir()) / "face_landmarker.task"
+
+
+def _download(dst: Path):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".part")
+    urllib.request.urlretrieve(MODEL_URL, tmp)
+    tmp.replace(dst)
+
+
+def _valid(p: Path) -> bool:
+    try:
+        return p.exists() and p.stat().st_size > 100000
+    except OSError:
+        return False
+
+
+def _ensure_model() -> Path:
+    """返回一个可被 mediapipe 打开的模型路径。"""
+    if _ascii_safe(MODEL_PATH):
+        if not _valid(MODEL_PATH):
+            _download(MODEL_PATH)
+        return MODEL_PATH
+    cached = _cache_path()
+    if _valid(cached):
+        return cached
+    if _valid(MODEL_PATH):
+        try:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(MODEL_PATH, cached)
+            return cached
+        except OSError:
+            pass
+    _download(cached)
+    return cached
+
+
+MAX_FACES = 2   # 主脸 + 最多一张干扰脸（用于"他人干扰"检测）
+
+
+class FaceMeshProcessor:
+    """对 BGR 帧做人脸网格推理，返回 (N, 2) 像素坐标（N=478）。"""
+
+    def __init__(self):
+        if not _MP_AVAILABLE:
+            raise RuntimeError("mediapipe 未安装，无法启用人脸网格")
+        self._api = None
+        self._mesh = None
+        self._landmarker = None
+        self._last_ts_ms = 0
+
+        # 1) 旧版 Solutions API
+        try:
+            self._mesh = mp.solutions.face_mesh.FaceMesh(
+                static_image_mode=False,
+                max_num_faces=MAX_FACES,
+                refine_landmarks=True,       # 关键：启用虹膜关键点(468-477)
+                min_detection_confidence=0.5,
+                min_tracking_confidence=0.5,
+            )
+            self._api = "solutions"
+            return
+        except Exception:
+            pass
+
+        # 2) 新版 Tasks API
+        from mediapipe.tasks import python as mp_python
+        from mediapipe.tasks.python import vision
+
+        model_path = _ensure_model()
+        options = vision.FaceLandmarkerOptions(
+            base_options=mp_python.BaseOptions(model_asset_path=str(model_path)),
+            running_mode=vision.RunningMode.VIDEO,
+            num_faces=MAX_FACES,
+            min_face_detection_confidence=0.5,
+            min_face_presence_confidence=0.5,
+            min_tracking_confidence=0.5,
+            output_face_blendshapes=True,   # 52 路面部动作单元（表情/困惑检测）
+            output_facial_transformation_matrixes=False,
+        )
+        self._landmarker = vision.FaceLandmarker.create_from_options(options)
+        self._api = "tasks"
+
+    def process_full(self, frame_bgr):
+        """返回 (faces, blendshapes)。
+
+        faces: 每项 (478,2) 像素坐标，按人脸高度降序（主脸在前）；
+        blendshapes: 与 faces 对齐的 {category_name: score} 列表
+                     （旧版 API / 推理失败时为 None）。
+        """
+        h, w = frame_bgr.shape[:2]
+        rgb = np.ascontiguousarray(frame_bgr[:, :, ::-1])
+
+        if self._api == "solutions":
+            try:
+                results = self._mesh.process(rgb)
+            except Exception:
+                return [], None
+            if not results.multi_face_landmarks:
+                return [], None
+            lms_list = [lm.landmark for lm in results.multi_face_landmarks]
+            shapes = None
+        else:
+            ts_ms = int(time.monotonic() * 1000)
+            if ts_ms <= self._last_ts_ms:
+                ts_ms = self._last_ts_ms + 1
+            self._last_ts_ms = ts_ms
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+            try:
+                result = self._landmarker.detect_for_video(mp_image, ts_ms)
+            except Exception:
+                return [], None
+            if not result.face_landmarks:
+                return [], None
+            lms_list = result.face_landmarks
+            shapes = []
+            for bs in (result.face_blendshapes or []):
+                try:
+                    shapes.append({c.category_name: float(c.score) for c in bs})
+                except Exception:
+                    shapes.append({})
+            if len(shapes) != len(lms_list):
+                shapes = None
+
+        faces = []
+        for lms in lms_list:
+            pts = np.array([(lm.x * w, lm.y * h) for lm in lms], dtype=np.float64)
+            if pts.shape[0] >= 468:
+                faces.append(pts)
+        # 主脸 = 画面中最大的一张（通常是用户本人）
+        order = sorted(range(len(faces)),
+                       key=lambda i: float(faces[i][:, 1].max() - faces[i][:, 1].min()),
+                       reverse=True)
+        faces = [faces[i] for i in order]
+        if shapes is not None:
+            shapes = [shapes[i] for i in order if i < len(shapes)]
+        return faces, shapes
+
+    def process_multi(self, frame_bgr):
+        """返回人脸列表（每项 (478,2) 像素坐标），按人脸高度降序（主脸在前）。"""
+        faces, _ = self.process_full(frame_bgr)
+        return faces
+
+    def process(self, frame_bgr):
+        """返回 (478, 2) np.float64 像素坐标（主脸）；未检测到人脸返回 None。"""
+        faces = self.process_multi(frame_bgr)
+        return faces[0] if faces else None
+
+    def close(self):
+        try:
+            if self._mesh is not None:
+                self._mesh.close()
+        except Exception:
+            pass
+        try:
+            if self._landmarker is not None:
+                self._landmarker.close()
+        except Exception:
+            pass

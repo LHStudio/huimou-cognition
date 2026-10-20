@@ -1,0 +1,10 @@
+# 慧眸认知 - 运行依赖
+# 核心服务
+fastapi>=0.110
+uvicorn[standard]>=0.27
+websockets>=12.0
+
+# 视觉流水线（演示模式 --demo 无需安装以下两项）
+numpy>=1.24
+opencv-python>=4.8
+mediapipe>=0.10.9

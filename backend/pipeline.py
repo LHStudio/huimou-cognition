@@ -1,0 +1,366 @@
+# -*- coding: utf-8 -*-
+"""处理流水线：摄像头采集 / 演示模式 -> 分析 -> 叠加绘制 -> MJPEG 编码。
+
+- 摄像头模式：cv2 采集 + MediaPipe Face Mesh + 全部视觉分析 + 画面标注
+- 演示模式：无摄像头时生成模拟信号，走同一套评分/记录/事件链路
+"""
+import threading
+import time
+
+from backend import demo as demo_mod
+from backend.vision import face_mesh
+
+
+class Pipeline:
+    def __init__(self, cfg, manager, classroom=None):
+        self.cfg = cfg
+        self.manager = manager
+        self.classroom = classroom   # 课堂模式逐人统计（可为 None）
+        self.mode = "demo" if cfg.demo else "camera"
+
+        self._lock = threading.Lock()
+        self._restart_lock = threading.Lock()
+        self._jpeg = None
+        self._seq = 0
+        self._stop = threading.Event()
+        self._thread = None
+
+        self.clock = 0.0
+        self.fps = 0.0
+        self.video_available = False
+        self.camera_ready = False
+        self.face_mesh_ready = face_mesh.available()
+        self.error = None
+        self.frames_total = 0
+        self.last_frame_ts = 0.0
+        self.frame_size = None       # (w, h)
+
+        self.analyzer = None
+        self.demo_source = None
+        if self.mode == "demo":
+            self.demo_source = demo_mod.DemoSource(cfg)
+            self.face_mesh_ready = True
+        self._demo_calib = {"active": False, "end": 0.0, "done": False}
+
+        # 隐私打码演示模式（画面人脸模糊/骨架化，指标照常计算）
+        self.privacy = bool(getattr(cfg, "privacy_mode", False))
+        self.privacy_style = getattr(cfg, "privacy_style", "blur")
+
+    # ------------------------------------------------------------------
+    def start(self):
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        target = self._run_camera if self.mode == "camera" else self._run_demo
+        self._thread = threading.Thread(target=target, name="huimou-pipeline", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout=3.0):
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=timeout)
+
+    def restart_camera(self):
+        """热重启摄像头采集线程（针对摄像头被占用/掉线后的恢复）。"""
+        if self.mode != "camera":
+            return False
+        if not self._restart_lock.acquire(blocking=False):
+            return False   # 已有重启在进行，避免并发下双开采集线程
+        try:
+            self.stop(timeout=8.0)
+            if self._thread and self._thread.is_alive():
+                # 老线程卡死：放弃重启，避免双线程争抢摄像头
+                self.error = "摄像头线程未能停止，请重启服务"
+                return False
+            self.error = None
+            self.camera_ready = False
+            self.video_available = False
+            self.frames_total = 0
+            self.last_frame_ts = 0.0
+            self.analyzer = None
+            self.start()
+            return True
+        finally:
+            self._restart_lock.release()
+
+    # ------------------------------------------------------------------
+    def _open_capture(self, cv2):
+        """尝试多种后端打开摄像头，成功返回 VideoCapture。"""
+        for args in ((self.cfg.camera_index, cv2.CAP_DSHOW), (self.cfg.camera_index,)):
+            try:
+                cap = cv2.VideoCapture(*args)
+            except Exception:
+                cap = None
+            if cap is not None and cap.isOpened():
+                return cap
+            if cap is not None:
+                try:
+                    cap.release()
+                except Exception:
+                    pass
+        return None
+
+    def _run_camera(self):
+        try:
+            import cv2
+        except Exception as exc:  # pragma: no cover
+            self.error = f"opencv 未安装: {exc}"
+            return
+        from backend.vision import overlay
+
+        cap = None
+        monitor = None
+        try:
+            # 打开摄像头（失败则每 5 秒重试，支持热插拔/释放占用）
+            while not self._stop.is_set() and cap is None:
+                cap = self._open_capture(cv2)
+                if cap is None:
+                    self.error = "无法打开摄像头（可能被其他程序占用或不存在），正在重试…"
+                    self.camera_ready = False
+                    for _ in range(50):
+                        if self._stop.is_set():
+                            return
+                        time.sleep(0.1)
+            if cap is None:
+                return
+            self.camera_ready = True
+            self.error = None
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.cfg.frame_width)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.cfg.frame_height)
+            # 预热：部分摄像头前几帧为黑屏/脏帧
+            for _ in range(5):
+                cap.read()
+                time.sleep(0.02)
+                if self._stop.is_set():
+                    return
+
+            analyzer = None
+            if self.face_mesh_ready:
+                try:
+                    from backend.vision.analyzer import Analyzer
+                    analyzer = Analyzer(self.cfg)
+                    self.analyzer = analyzer
+                except Exception as exc:  # pragma: no cover
+                    self.error = f"分析器初始化失败: {exc}"
+                    analyzer = None
+            else:
+                self.error = "mediapipe 未安装，仅显示原始画面"
+            self.video_available = True
+
+            # 桌面活动监控（学习/娱乐应用分类，仅本机读取窗口标题）
+            if self.cfg.desktop_monitor:
+                try:
+                    from backend import desktop as desktop_mod
+                    if desktop_mod.platform_supported():
+                        monitor = desktop_mod.DesktopMonitor(self.cfg, self.manager.set_desktop)
+                        monitor.start()
+                except Exception:
+                    monitor = None
+
+            t0 = time.monotonic()
+            frame_i = 0
+            last_t = t0
+            while not self._stop.is_set():
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    time.sleep(0.05)
+                    continue
+                now = time.monotonic()
+                dt = max(1e-3, now - last_t)
+                last_t = now
+                self.fps = self.fps * 0.9 + (1.0 / dt) * 0.1
+                self.frames_total += 1
+                self.last_frame_ts = time.time()
+                self.frame_size = (frame.shape[1], frame.shape[0])
+
+                if self.cfg.mirror:
+                    frame = cv2.flip(frame, 1)
+
+                self.clock = now - t0
+                fa = None
+                face_pts = []
+                if analyzer is not None and frame_i % max(1, self.cfg.process_every_n) == 0:
+                    try:
+                        fa, pts, extras = analyzer.process(frame, self.clock)
+                        fa.fps = round(self.fps, 1)
+                        self.manager.on_frame(fa, self.fps)
+                        if self.classroom is not None:
+                            self.classroom.feed_camera(fa, getattr(fa, "extra_analyses", None))
+                        if pts is not None:
+                            overlay.draw_face(frame, pts, self._with_scored(fa), self.cfg)
+                            face_pts.append(pts)
+                        if extras:
+                            overlay.draw_extra_faces(frame, extras)
+                            face_pts.extend(extras)
+                        overlay.draw_hud(frame, self._with_scored(fa))
+                    except Exception as exc:
+                        self._draw_once(frame, overlay, f"analysis error: {exc}")
+                else:
+                    overlay.draw_hud(frame, self._with_scored(fa))
+                    if analyzer is None:
+                        overlay.draw_notice(frame, "Face Mesh unavailable - install mediapipe")
+
+                # 隐私打码：分析完成后对画面中的人脸做模糊/骨架化，指标不受影响
+                if self.privacy:
+                    if face_pts:
+                        overlay.apply_privacy(frame, face_pts, self.privacy_style)
+                    overlay.draw_privacy_badge(frame, self.privacy_style)
+
+                self._encode(frame, cv2)
+                frame_i += 1
+        except Exception as exc:
+            # 采集/分析/编码任一环致命异常：记录错误并让前端降级为快照模式，
+            # 而不是线程静默死亡（旧版还会跳过 cap.release / monitor.stop 造成资源泄漏）
+            self.error = f"采集线程异常：{exc}"
+            self.camera_ready = False
+            self.video_available = False
+        finally:
+            if cap is not None:
+                try:
+                    cap.release()
+                except Exception:
+                    pass
+            if monitor is not None:
+                try:
+                    monitor.stop()
+                except Exception:
+                    pass
+
+    def _with_scored(self, fa):
+        """绘制时使用最近一次评分结果（scorer 在 manager 内更新）。"""
+        if fa is None:
+            from backend.vision.types import FrameAnalysis
+            fa = FrameAnalysis(ts=self.clock)
+            latest = self.manager.fa_latest
+            if latest is not None:
+                fa.score = latest.score
+                fa.state = latest.state
+        return fa
+
+    @staticmethod
+    def _draw_once(frame, overlay, text):
+        overlay.draw_notice(frame, text[:64])
+
+    # ------------------------------------------------------------------
+    def _run_demo(self):
+        src = self.demo_source
+        speed = max(0.1, float(self.cfg.demo_speed))
+        self.video_available = False
+        last_real = time.monotonic()
+        try:
+            while not self._stop.is_set():
+                now = time.monotonic()
+                # 以真实经过时间 × 倍速推进模拟时钟（避免系统 sleep 精度导致倍速失真）
+                dt_sim = min(0.5, max(0.01, (now - last_real) * speed))
+                last_real = now
+                fa = src.tick(dt_sim)
+                self.clock = fa.ts
+                self.fps = round(1.0 / max(1e-3, dt_sim / speed), 1)
+                self.manager.on_frame(fa, self.fps)
+                if self.classroom is not None:
+                    self.classroom.tick_demo(dt_sim)
+
+                # 演示模式校准
+                if self._demo_calib["active"] and fa.ts >= self._demo_calib["end"]:
+                    self._demo_calib["active"] = False
+                    self._demo_calib["done"] = True
+
+                time.sleep(0.01)
+        except Exception as exc:
+            self.error = f"演示线程异常：{exc}"
+
+    # ------------------------------------------------------------------
+    def _encode(self, frame, cv2):
+        try:
+            ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), self.cfg.jpeg_quality])
+            if ok:
+                with self._lock:
+                    self._jpeg = buf.tobytes()
+                    self._seq += 1
+        except Exception:
+            pass
+
+    def get_jpeg(self):
+        with self._lock:
+            return self._jpeg, self._seq
+
+    # ------------------------------------------------------------------
+    def begin_calibration(self):
+        if self.mode == "camera" and not self.video_available:
+            return False
+        if self.mode == "camera" and self.analyzer is not None:
+            # 关键：必须使用与帧处理相同的时钟（now - t0），否则永远不会完成
+            self.analyzer.begin_calibration(ts=self.clock, auto=False)
+            return True
+        if self.mode == "demo":
+            self._demo_calib = {"active": True, "end": self.clock + self.cfg.calibration_duration_s,
+                                "done": self._demo_calib.get("done", False)}
+            return True
+        return False
+
+    def reset_calibration(self):
+        if self.mode == "camera" and self.analyzer is not None:
+            self.analyzer.reset_calibration()
+        elif self.mode == "demo":
+            self._demo_calib = {"active": False, "end": 0.0, "done": False}
+
+    def calibration_status(self):
+        if self.mode == "camera" and self.analyzer is not None:
+            st = self.analyzer.calibration_status(ts=self.clock)
+            self.analyzer.consume_just_finished()
+            return st
+        if self.mode == "demo":
+            remaining = max(0.0, self._demo_calib["end"] - self.clock) if self._demo_calib["active"] else 0.0
+            return {
+                "active": self._demo_calib["active"],
+                "remaining": round(remaining, 1),
+                "samples": 60,
+                "failed": False,
+                "fail_reason": "",
+                "calibrated": True,
+                "source": "demo",
+            }
+        return {"active": False, "remaining": 0.0, "samples": 0, "failed": False,
+                "fail_reason": "", "calibrated": False, "source": None}
+
+    # ------------------------------------------------------------------
+    def set_privacy(self, enabled=None, style=None):
+        """切换隐私打码演示模式（blur / skeleton），返回最新状态。"""
+        if enabled is not None:
+            self.privacy = bool(enabled)
+        if style in ("blur", "skeleton"):
+            self.privacy_style = style
+        return {"privacy": self.privacy, "style": self.privacy_style}
+
+    def trigger(self, kind):
+        """答辩快捷键：演示模式先跳转剧本，再按新剧本时间强制注入信号（双保险）。"""
+        jumped = False
+        if self.mode == "demo" and self.demo_source is not None:
+            jumped = self.demo_source.jump_to(kind)
+        base = self.demo_source.t if (jumped and self.demo_source is not None) else None
+        res = self.manager.force(kind, base_ts=base)
+        res["demo_jump"] = bool(res.get("ok") and jumped)
+        res["mode"] = self.mode
+        return res
+
+    # ------------------------------------------------------------------
+    def health(self):
+        last_age = (time.time() - self.last_frame_ts) if self.last_frame_ts else None
+        fa = self.manager.fa_latest
+        return {
+            "ok": True,
+            "demo": self.mode == "demo",
+            "mode": self.mode,
+            "privacy": self.privacy,
+            "privacy_style": self.privacy_style,
+            "camera_ready": self.camera_ready,
+            "video_available": self.video_available,
+            "face_mesh_ready": self.face_mesh_ready,
+            "present": bool(fa.present) if fa is not None else False,
+            "error": self.error,
+            "fps": round(self.fps, 1),
+            "frames_total": self.frames_total,
+            "last_frame_age_s": round(last_age, 2) if last_age is not None else None,
+            "frame_size": list(self.frame_size) if self.frame_size else None,
+            "camera_index": self.cfg.camera_index,
+        }

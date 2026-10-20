@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>慧眸认知 · 智能学习状态感知系统</title>
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/style.css?v=1.4.1">
+</head>
+<body data-state="normal">
+<header class="topbar">
+  <div class="brand">
+    <div class="logo"><img src="/static/img/logo.svg" alt="" width="44" height="44"></div>
+    <div class="brand-text">
+      <h1>慧眸认知</h1>
+      <p>基于视觉注意力估计与多模态行为分析的智能学习状态感知系统</p>
+    </div>
+  </div>
+  <nav class="topnav">
+    <a class="active" href="/">仪表盘</a>
+    <a href="/evaluation">AI 评价</a>
+    <a href="/analytics">学习画像</a>
+    <a href="/reports">历史报告</a>
+    <a href="/model">模型卡片</a>
+    <a href="/group">学习小组</a>
+    <a href="/classroom">课堂模式</a>
+    <a href="/weekly">周报</a>
+    <a href="/screen">数据大屏</a>
+    <a href="/m">家长端</a>
+    <a href="/embed">嵌入示例</a>
+  </nav>
+  <div class="top-right">
+    <span class="conn"><i id="connDot" class="dot off"></i><span id="connText">连接中…</span></span>
+    <span class="badge" id="modeBadge">摄像头模式</span>
+    <span class="pomo-chip hidden" id="pomoChip">
+      <i class="pomo-dot"></i><span id="pomoPhase">专注</span>
+      <b id="pomoTime">25:00</b>
+    </span>
+    <span class="goal-chip hidden" id="goalChip" title="学习目标进度">
+      <svg viewBox="0 0 36 36" class="goal-ring">
+        <circle class="ring-bg" cx="18" cy="18" r="15"></circle>
+        <circle class="ring-fg" id="goalRingFg" cx="18" cy="18" r="15"></circle>
+      </svg>
+      <span id="goalPct">0%</span>
+    </span>
+    <span class="timer" id="sessionTimer">00:00</span>
+    <button id="btnSound" class="btn ghost" title="事件语音播报开关（TTS 语音提醒）">播报 关</button>
+    <button id="btnPrivacy" class="btn ghost" title="隐私打码：人脸模糊/骨架化，指标照常">打码 关</button>
+    <button id="btnCalibrate" class="btn ghost" title="正对屏幕 3 秒，采集个人基线">校准</button>
+    <button id="btnStart" class="btn primary">开始会话</button>
+    <button id="btnStop" class="btn danger" disabled>结束并生成报告</button>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+<div id="reportBanner" class="banner ok hidden">
+  学习报告已生成：<a id="reportLink" href="#" target="_blank">点击查看报告</a>
+  <span id="reportSummary" class="report-summary"></span>
+</div>
+
+<main class="layout">
+
+  <!-- 顶部：KPI 紧凑细条 -->
+  <section class="kpi-strip">
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">视线方向</span>
+      <div class="chip-inline">
+        <div class="gaze-frame mini"><i id="gazeDot" class="gaze-dot"></i></div>
+        <span class="kpi-main small" id="gazeZone">--</span>
+      </div>
+      <span class="kpi-sub" id="gazeAngles">水平 --° · 垂直 --°</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">头部姿态</span>
+      <span class="kpi-main" id="headYaw">--°</span>
+      <span class="kpi-sub" id="headAngles">偏航 --° · 俯仰 --° · 侧倾 --°</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">眨眼频率</span>
+      <span class="kpi-main" id="blinkRate">--</span>
+      <span class="kpi-sub" id="blinkExtra">次/分 · 累计 -- 次</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">PERCLOS 闭眼占比</span>
+      <span class="kpi-main" id="perclosVal">--%</span>
+      <div class="bar"><i id="perclosBar"></i></div>
+      <span class="kpi-sub">60 秒滑动窗口 · 疲劳指标</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">清醒度</span>
+      <span class="kpi-main" id="alertnessVal">--</span>
+      <div class="bar"><i id="alertnessBar" class="green"></i></div>
+      <span class="kpi-sub" id="eyeState">眼睛 --</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">坐姿距离</span>
+      <span class="kpi-main" id="closenessVal">--x</span>
+      <span class="kpi-sub" id="closenessHint">相对基线</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">小动作指数</span>
+      <span class="kpi-main" id="fidgetVal">--</span>
+      <div class="bar"><i id="fidgetBar" class="amber"></i></div>
+      <span class="kpi-sub" id="fidgetHint">头部姿态波动</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">嘴部 / 哈欠</span>
+      <span class="kpi-main" id="marVal">--</span>
+      <span class="kpi-sub" id="yawnExtra">MAR -- · 哈欠 -- 次</span>
+    </div>
+    <div class="card kpi kpi-chip clickable" title="点击查看学习画像">
+      <span class="kpi-label">今日累计专注</span>
+      <span class="kpi-main" id="todayFocus">--</span>
+      <span class="kpi-sub" id="todaySessions">-- 个会话</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">本次连续专注</span>
+      <span class="kpi-main" id="streakVal">00:00</span>
+      <span class="kpi-sub" id="streakHint">保持专注将开始计时</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">环境亮度</span>
+      <span class="kpi-main" id="brightVal">--</span>
+      <div class="bar"><i id="brightBar"></i></div>
+      <span class="kpi-sub" id="brightHint">0-255 · 阈值 55</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">他人干扰</span>
+      <span class="kpi-main" id="extraVal">--</span>
+      <span class="kpi-sub" id="extraHint">画面人数检测</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">表情识别</span>
+      <span class="kpi-main small" id="exprVal">--</span>
+      <span class="kpi-sub" id="exprHint">困惑 --% · 微笑 --%</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">分心风险（30s 预测）</span>
+      <span class="kpi-main" id="riskVal">--</span>
+      <div class="bar"><i id="riskBar" class="amber"></i></div>
+      <span class="kpi-sub" id="riskHint">模型预热中</span>
+    </div>
+    <div class="card kpi kpi-chip">
+      <span class="kpi-label">键鼠活跃度</span>
+      <span class="kpi-main" id="inputVal">--</span>
+      <span class="kpi-sub" id="inputHint">次/分 · 仅统计频次</span>
+    </div>
+  </section>
+
+  <!-- 主区：左视频 + 右（学习计划大卡 + 状态仪表） -->
+  <section class="grid-main">
+    <div class="card video-card">
+      <div class="video-wrap">
+        <img id="videoFeed" alt="实时画面" style="display:none">
+        <div id="videoPlaceholder" class="video-placeholder">
+          <div class="pulse-ring"></div>
+          <p id="placeholderTitle">正在初始化摄像头…</p>
+          <span id="placeholderSub">首次启动需加载 AI 模型，通常需要 3-8 秒</span>
+          <div class="ai-chain" id="aiChain">
+            <span class="chain-step"><b>① 感知</b>面部网格 · 表情 · 头姿</span>
+            <span class="chain-arrow">→</span>
+            <span class="chain-step"><b>② 评分</b>六维融合 · 状态机</span>
+            <span class="chain-arrow">→</span>
+            <span class="chain-step"><b>③ 预测</b>时序卷积 · 提前 30 秒</span>
+            <span class="chain-arrow">→</span>
+            <span class="chain-step"><b>④ 干预</b>番茄钟 · 报告 · 推送</span>
+          </div>
+        </div>
+        <div id="liveBadge" class="video-badge hidden">LIVE</div>
+        <div id="calibOverlay" class="calib-overlay hidden">
+          <div class="calib-count" id="calibCount">3</div>
+          <p>请正对屏幕保持自然坐姿，正在采集基线…</p>
+        </div>
+      </div>
+      <div class="video-meta">
+        <span id="fpsText">-- FPS</span>
+        <span id="recordsText">0 条采样</span>
+        <span id="presentText">未检测到人脸</span>
+        <span id="deskText">桌面：--</span>
+        <span id="camInfo"></span>
+        <button id="btnRetryCam" class="btn tiny hidden">重新连接摄像头</button>
+      </div>
+    </div>
+
+    <div class="right-col">
+      <div class="card plan-card prominent">
+        <div class="state-head">
+          <span class="card-title plan-title">学习计划</span>
+          <span class="kpi-sub" id="planHint">设定目标与番茄钟，按计划开始</span>
+        </div>
+        <div class="plan-form">
+          <label>目标时长 <input id="goalMinutes" type="number" min="1" max="600" placeholder="30"> 分钟</label>
+          <label>目标分数 <input id="goalScore" type="number" min="0" max="100" placeholder="75"> 分</label>
+          <label class="chk"><input type="checkbox" id="pomoEnable" checked> 启用番茄钟（专注 / 休息循环）</label>
+          <label>专注 <input id="pomoFocus" type="number" min="1" max="180" value="25"> 分钟</label>
+          <label>休息 <input id="pomoBreak" type="number" min="1" max="60" value="5"> 分钟</label>
+        </div>
+        <div class="plan-actions">
+          <button id="btnStartPlan" class="btn primary">按计划开始会话</button>
+        </div>
+        <div class="plan-tips">
+          <span class="kpi-sub">目标达成将触发祝贺事件；番茄钟会在休息阶段自动切换状态判定。</span>
+        </div>
+      </div>
+
+      <div class="card state-card">
+        <div class="state-head">
+          <span class="card-title">当前学习状态</span>
+          <span id="statePill" class="state-pill normal">一般</span>
+        </div>
+        <canvas id="gaugeCanvas" height="150"></canvas>
+        <div id="forecastBox" class="forecast-box hidden">
+          <span class="fb-label">分心预测</span>
+          <div class="fb-bar"><i id="forecastBar"></i></div>
+          <span class="fb-text" id="forecastText">--</span>
+        </div>
+      </div>
+
+      <div class="card demo-card">
+        <div class="state-head">
+          <span class="card-title">答辩演示快捷键</span>
+          <button class="btn tiny ghost" id="btnHelp" title="快捷键帮助（? 或 F1）">快捷键 ?</button>
+        </div>
+        <div class="demo-actions">
+          <button class="btn tiny" data-demo="distracted">分心 (1)</button>
+          <button class="btn tiny" data-demo="fatigued">疲劳 (2)</button>
+          <button class="btn tiny" data-demo="extra_face">他人干扰 (3)</button>
+          <button class="btn tiny" data-demo="away">离开 (4)</button>
+          <button class="btn tiny ghost" data-demo="focused">恢复正常 (0)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 注意力曲线 | 雷达 -->
+  <section class="grid-charts">
+    <div class="card chart-card wide">
+      <div class="card-head">
+        <span class="card-title">注意力实时曲线（近 10 分钟）</span>
+        <span class="legend">
+          <i class="lg focused"></i>专注
+          <i class="lg normal"></i>一般
+          <i class="lg distracted"></i>分心
+          <i class="lg fatigued"></i>疲劳
+          <i class="lg away"></i>离开
+        </span>
+      </div>
+      <canvas id="attChart" height="230"></canvas>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><span class="card-title">多模态维度雷达</span></div>
+      <canvas id="radarCanvas" height="230"></canvas>
+    </div>
+  </section>
+
+  <!-- 状态时间轴 | 事件日志 | 周趋势 -->
+  <section class="grid-bottom">
+    <div class="card chart-card">
+      <div class="card-head"><span class="card-title">状态时间轴（近 10 分钟）</span></div>
+      <canvas id="timelineCanvas" height="120"></canvas>
+    </div>
+    <div class="card events-card">
+      <div class="card-head"><span class="card-title">实时事件</span><span id="eventCount" class="kpi-sub">0 条</span></div>
+      <ul id="eventLog" class="event-log">
+        <li class="empty">暂无事件，开始会话后自动记录</li>
+      </ul>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head">
+        <span class="card-title">近 7 天趋势</span>
+        <a class="kpi-sub" href="/analytics" target="_blank">完整画像 →</a>
+      </div>
+      <canvas id="weeklyCanvas" height="120"></canvas>
+    </div>
+  </section>
+
+  <!-- AI 学习评价（会话结束自动生成：规则评价 + 智能体评价） -->
+  <section class="grid-eval" id="evalPanel">
+    <div class="card eval-card">
+      <div class="card-head">
+        <span class="card-title">AI 学习评价</span>
+        <span class="eval-tools">
+          <span id="evalEngine" class="eval-chip">等待会话结束</span>
+          <button id="btnEvalRegen" class="btn tiny ghost" title="重新生成评价（调用大模型智能体）">重新生成</button>
+          <a class="kpi-sub" href="/evaluation" target="_blank">评价历史 →</a>
+        </span>
+      </div>
+
+      <div id="evalEmpty" class="eval-empty">
+        <div class="eval-empty-icon">AI</div>
+        <p class="eval-empty-title">完成一次学习会话后，AI 会自动生成多维评价</p>
+        <p class="kpi-sub">六维评分（专注力 / 稳定性 / 耐力 / 情绪状态 / 学习效率 / 目标达成）+
+          亮点、待改进项与可执行的下一步动作；配置大模型后由智能体按需取数写出总评</p>
+      </div>
+
+      <div id="evalBody" class="eval-body hidden">
+        <div class="eval-top">
+          <div class="eval-score">
+            <div class="eval-ring" id="evalRing">
+              <div class="eval-ring-inner">
+                <span id="evalTotal">--</span><small>分</small>
+              </div>
+            </div>
+            <div class="eval-score-meta">
+              <span class="eval-grade" id="evalGrade">--</span>
+              <p class="eval-headline" id="evalHeadline">--</p>
+              <p class="eval-summary" id="evalSummary"></p>
+              <p class="kpi-sub" id="evalMeta">--</p>
+            </div>
+          </div>
+          <div class="eval-dims" id="evalDims"></div>
+        </div>
+
+        <div class="eval-notes">
+          <div class="eval-note">
+            <span class="eval-note-title ok">亮点</span>
+            <ul id="evalHighlights"></ul>
+          </div>
+          <div class="eval-note">
+            <span class="eval-note-title warn">待改进</span>
+            <ul id="evalIssues"></ul>
+          </div>
+          <div class="eval-note">
+            <span class="eval-note-title accent">下一步动作</span>
+            <ul id="evalActions"></ul>
+          </div>
+        </div>
+
+        <div class="eval-ask">
+          <input id="evalAskInput" type="text" maxlength="200"
+                 placeholder="就本次评价继续追问，例如：我为什么容易分心？" />
+          <button id="btnEvalAsk" class="btn primary">追问 AI 教练</button>
+        </div>
+        <div id="evalAskOut" class="eval-askout hidden"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toasts" class="toasts"></div>
+
+<div id="helpModal" class="help-modal hidden" role="dialog" aria-label="快捷键帮助">
+  <div class="help-card">
+    <div class="state-head">
+      <span class="card-title">快捷键帮助</span>
+      <button class="btn tiny ghost" id="btnHelpClose">关闭 (Esc)</button>
+    </div>
+    <table class="help-table">
+      <tr><th>按键</th><th>功能</th></tr>
+      <tr><td><kbd>1</kbd></td><td>模拟分心（跳转剧本并注入信号）</td></tr>
+      <tr><td><kbd>2</kbd></td><td>模拟疲劳（自动降速演示）</td></tr>
+      <tr><td><kbd>3</kbd></td><td>模拟他人干扰（第二张人脸检测）</td></tr>
+      <tr><td><kbd>4</kbd></td><td>模拟离开（自动暂停）</td></tr>
+      <tr><td><kbd>0</kbd></td><td>恢复正常状态</td></tr>
+      <tr><td><kbd>S</kbd></td><td>开始 / 结束学习会话</td></tr>
+      <tr><td><kbd>?</kbd> / <kbd>F1</kbd></td><td>打开 / 关闭本帮助</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>关闭帮助浮层</td></tr>
+    </table>
+    <div class="kpi-sub">1/2/3/4/0 在演示模式（--demo）下生效并联动剧本跳转；S 任意模式可用。</div>
+  </div>
+</div>
+
+<footer class="foot">
+  <span>数据本地处理 · 仅保存数值化指标，视频画面不出本机 · 支持隐私打码模式</span>
+  <span><a href="/evaluation" target="_blank">AI 评价</a> · <a href="/analytics" target="_blank">学习画像</a> · <a href="/reports" target="_blank">历史报告</a> · <a href="/group" target="_blank">学习小组</a> · <a href="/classroom" target="_blank">课堂模式</a> · <a href="/weekly" target="_blank">周报</a> · <a href="/screen" target="_blank">数据大屏</a> · <a href="/m" target="_blank">家长端</a> · <a href="/embed" target="_blank">嵌入示例</a> · v1.4.1</span>
+</footer>
+
+<script src="/static/js/charts.js?v=1.4.1"></script>
+<script src="/static/js/dashboard.js?v=1.4.1"></script>
+</body>
+</html>
