@@ -10,7 +10,6 @@ data/reports/
 .idea/
 .vscode/
 logs/
-.env
 data/expression_samples.jsonl
 data/predictor_temporal.json
 data/expression_head.json
@@ -23,4 +22,20 @@ data/expression_head.json
 *.db-wal
 *.db-shm
 *.log
+
+# 密钥与凭据文件（保险起见，仓库内一律排除）
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+secrets.json
+secrets/
+*secret*.json
+*credential*.json
+id_rsa
+id_ed25519
 
