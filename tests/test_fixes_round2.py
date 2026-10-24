@@ -263,6 +263,65 @@ def main():
         seat = ct._new_seat("S1", 0)
         check("新席位初始 present=False", seat["present"] is False)
 
+        # ---------------- [13] 主脸身份锁定（多人不串脸） ----------------
+        print("[13] 主脸身份锁定 ...")
+        import numpy as np
+
+        def make_face(cx, cy, size, w=1000, h=800, seed=0):
+            """构造 (478,2) 关键点：质心 (cx,cy)、脸高 size*h。"""
+            rng = np.random.default_rng(seed)
+            x0 = cx * w
+            y0 = cy * h - size * h / 2
+            pts = np.zeros((478, 2))
+            pts[:, 0] = x0 + rng.normal(0, 2, 478)
+            pts[:, 1] = np.linspace(y0, y0 + size * h, 478) + rng.normal(0, 1, 478)
+            return pts
+
+        an = analyzer_mod.Analyzer.__new__(analyzer_mod.Analyzer)
+        an.cfg = cfg
+        an._tracks = {}
+        an._next_track_id = 1
+        an.primary_id = None
+        an._main_info = None
+        an._subject_hint = {"cx": 0.35, "cy": 0.45, "size": 0.30}
+
+        a = make_face(0.35, 0.45, 0.30, seed=1)   # 学习者 A（较小）
+        b = make_face(0.70, 0.45, 0.36, seed=2)   # 干扰者 B（更大）
+        # 提示匹配：A 应排在 B 前（即使 B 更大）
+        o1 = an._identity_order([b, a], 1000, 800, 1.0)
+        check("位置提示让学习者优先", o1[0] == 1, str(o1))
+        locked = an.primary_id
+        check("提示匹配后形成身份锁", locked is not None)
+        # B 短暂更大/更靠近：A 仍是主脸
+        o2 = an._identity_order([b, a], 1000, 800, 1.5)
+        check("身份锁定后主脸不切换", o2[0] == 1, str(o2))
+        # A 离开 5 秒（踪迹过期）：只剩 B，B 兜底为主脸
+        o3 = an._identity_order([b], 1000, 800, 6.5)
+        check("学习者离开后兜底最大脸", o3 == [0], str(o3))
+        # A 回来（位置略有移动）：应重新认领 A 为主脸
+        a2 = make_face(0.37, 0.46, 0.31, seed=3)
+        o4 = an._identity_order([b, a2], 1000, 800, 7.0)
+        check("回归后重新认领学习者", o4[0] == 1, str(o4))
+        # 校准落库包含 subject 提示 + 锁定身份
+        import config as config_real
+        an.baseline = {}
+        an.calib_active = True
+        an.calib_auto = True
+        an.calib_samples = [{"gaze_h": 0, "gaze_v": 0, "yaw": 0, "pitch": 0,
+                             "ear": 0.3, "face_h": 240.0} for _ in range(6)]
+        an._main_info = (locked, 0.35, 0.45, 0.30)
+        old_path = config_real.CALIBRATION_PATH
+        config_real.CALIBRATION_PATH = tmp / "calib.json"
+        try:
+            an._finish_calibration()
+            import json as _json
+            saved = _json.loads((tmp / "calib.json").read_text(encoding="utf-8"))
+        finally:
+            config_real.CALIBRATION_PATH = old_path
+        check("校准写入 subject 提示", saved.get("subject", {}).get("cx") == 0.35,
+              str(saved.get("subject")))
+        check("校准锁定 primary_id", an.primary_id == locked)
+
         # ---------------- [9][10] HTTP 层（进程内 uvicorn + urllib）----------------
         print("[9][10] /evaluation 转义 + DELETE API ...")
         import threading

@@ -7,11 +7,11 @@
     normal: "#38bdf8",
     distracted: "#f59e0b",
     fatigued: "#ef4444",
-    away: "#64748b",
+    away: "#71717a",
   };
-  const GRID = "#1e2a44";
-  const TEXT = "#64748b";
-  const ACCENT = "#22d3ee";
+  const GRID = "#202024";
+  const TEXT = "#71717a";
+  const ACCENT = "#2dd4bf";
 
   function setupCanvas(canvas) {
     const dpr = window.devicePixelRatio || 1;

@@ -8,9 +8,9 @@ import html as _html
 import math
 
 BG_GRID = "#243044"
-TEXT = "#94a3b8"
-TEXT_STRONG = "#e2e8f0"
-ACCENT = "#22d3ee"
+TEXT = "#a1a1aa"
+TEXT_STRONG = "#f4f4f5"
+ACCENT = "#2dd4bf"
 
 STATE_COLORS = {
     "focused": "#22c55e",

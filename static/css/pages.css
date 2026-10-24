@@ -1,29 +1,31 @@
 /* ============================================================
    慧眸认知 · 全站设计系统（服务端渲染子页面 + 仪表盘共用语言）
-   v1.5 —— 统一深色视觉：卡片 / 按钮 / 表格 / 徽标 / KPI / 栅格
+   v1.5.1 —— 参考 Linear / Vercel Geist 的成熟做法：
+   近黑中性底色、无彩色灰阶层次、单一强调色只做「标点」、
+   靠表面分层与对比度而非边框发光
    ============================================================ */
 :root {
-  --bg: #0a111f;
-  --bg-soft: #0d1526;
-  --card: #101a2e;
-  --card-2: #0d1526;
-  --card-hover: #13203a;
-  --line: #1e2a44;
-  --line-soft: #16213a;
-  --text: #e6edf7;
-  --muted: #94a3b8;
-  --dim: #64748b;
-  --accent: #22d3ee;
+  --bg: #09090b;
+  --bg-soft: #0c0c0e;
+  --card: #111114;
+  --card-2: #0d0d10;
+  --card-hover: #17171b;
+  --line: #202024;
+  --line-soft: #17171b;
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --dim: #71717a;
+  --accent: #2dd4bf;
   --accent-2: #5eead4;
-  --accent-grad: linear-gradient(135deg, #22d3ee, #5eead4);
+  --accent-grad: linear-gradient(135deg, #14b8a6, #2dd4bf);
   --ok: #34d399;
   --info: #38bdf8;
   --warn: #fbbf24;
   --alert: #f87171;
-  --away: #94a3b8;
-  --radius: 16px;
-  --radius-sm: 10px;
-  --shadow: 0 10px 30px rgba(2, 6, 17, 0.45);
+  --away: #71717a;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.024) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
   --mono: "Cascadia Code", Consolas, "SF Mono", monospace;
 }
 
@@ -31,11 +33,7 @@
 
 html, body {
   margin: 0;
-  background:
-    radial-gradient(1100px 560px at 88% -12%, rgba(34, 211, 238, 0.09), transparent 62%),
-    radial-gradient(880px 480px at -8% 18%, rgba(94, 234, 212, 0.055), transparent 58%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
   min-height: 100vh;
@@ -45,7 +43,7 @@ html, body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--accent-2); }
 
-::selection { background: rgba(34, 211, 238, 0.28); }
+::selection { background: rgba(45, 212, 191, 0.25); }
 
 /* ---------------- 顶栏 ---------------- */
 .topbar {
@@ -56,7 +54,7 @@ a:hover { color: var(--accent-2); }
   gap: 12px 18px;
   padding: 12px 26px;
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(10, 17, 31, 0.82);
+  background: rgba(9, 9, 11, 0.86);
   backdrop-filter: blur(14px);
   position: sticky;
   top: 0;
@@ -72,7 +70,6 @@ a.brand, a.brand:hover { color: inherit; }
   border-radius: 12px;
   overflow: hidden;
   background: var(--accent-grad);
-  box-shadow: 0 4px 18px rgba(34, 211, 238, 0.35);
   flex: none;
 }
 .logo img { display: block; width: 100%; height: 100%; }
@@ -80,12 +77,9 @@ a.brand, a.brand:hover { color: inherit; }
 .brand-text h1 {
   margin: 0;
   font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  background: linear-gradient(120deg, #e6edf7, #9be7dd);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--text);
   white-space: nowrap;
 }
 .brand-text p {
@@ -104,8 +98,8 @@ a.brand, a.brand:hover { color: inherit; }
   align-items: center;
   gap: 2px;
   margin: 0;
-  padding: 4px;
-  background: rgba(13, 21, 38, 0.7);
+  padding: 3px;
+  background: var(--card-2);
   border: 1px solid var(--line-soft);
   border-radius: 999px;
 }
@@ -118,12 +112,11 @@ a.brand, a.brand:hover { color: inherit; }
   white-space: nowrap;
   text-decoration: none;
 }
-.topnav a:hover { color: var(--text); background: rgba(34, 211, 238, 0.08); }
+.topnav a:hover { color: var(--text); background: var(--card-hover); }
 .topnav a.active {
-  color: #06121a;
+  color: #04201b;
   font-weight: 700;
   background: var(--accent-grad);
-  box-shadow: 0 2px 12px rgba(34, 211, 238, 0.35);
 }
 
 .top-right { display: flex; align-items: center; gap: 10px; }
@@ -233,14 +226,13 @@ a.brand, a.brand:hover { color: inherit; }
   text-decoration: none;
   white-space: nowrap;
 }
-.btn:hover { background: var(--card-hover); border-color: #2b3d63; color: var(--text); }
+.btn:hover { background: var(--card-hover); border-color: #2c2c33; color: var(--text); }
 .btn:active { transform: translateY(1px); }
 .btn.primary {
   background: var(--accent-grad);
-  color: #06121a; font-weight: 700; border: none;
-  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.3);
+  color: #04201b; font-weight: 700; border: none;
 }
-.btn.primary:hover { filter: brightness(1.08); }
+.btn.primary:hover { filter: brightness(1.09); }
 .btn.ghost { background: transparent; }
 .btn.danger { color: var(--alert); border-color: rgba(248, 113, 113, 0.4); background: rgba(248, 113, 113, 0.06); }
 .btn.danger:hover { background: rgba(248, 113, 113, 0.14); }
@@ -264,7 +256,7 @@ table.data, table {
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
 th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
 tbody tr { transition: background .12s; }
-tbody tr:hover { background: rgba(34, 211, 238, 0.045); }
+tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .empty { color: var(--dim); }
 
@@ -319,15 +311,15 @@ ul.plain li:last-child { border-bottom: none; }
 /* ---------------- 代码 / 等宽 ---------------- */
 .mono, code { font-family: var(--mono); font-size: 0.92em; }
 code {
-  background: rgba(34, 211, 238, 0.08);
-  border: 1px solid rgba(34, 211, 238, 0.18);
-  border-radius: 6px; padding: 1px 6px; color: #a5f3fc;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 6px; padding: 1px 6px; color: var(--accent-2);
 }
 
 /* ---------------- 滚动条 ---------------- */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #22304f; border-radius: 8px; border: 2px solid var(--bg); }
-::-webkit-scrollbar-thumb:hover { background: #2c3d63; }
+::-webkit-scrollbar-thumb { background: #26262b; border-radius: 8px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: #323238; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------------- 工具类 ---------------- */

@@ -29,6 +29,14 @@ class Analyzer:
         self.last_hv = (0.0, 0.0)
         self._extra_track = []   # 他人脸有状态分析器（按质心就近匹配，含头姿/表情）
 
+        # 主脸身份追踪：多人同框时按质心+尺寸给每张脸稳定的 track id，
+        # 校准成功后锁定学习者身份（并持久化位置提示），主脸不再来回切换
+        self._tracks = {}          # track_id -> {cx, cy, size, last_ts}（归一化）
+        self._next_track_id = 1
+        self.primary_id = None     # 校准锁定的学习者 track id
+        self._subject_hint = (self.baseline.get("subject") or None)   # 位置/尺寸提示
+        self._main_info = None     # (track_id, cx, cy, size) 最近一帧主脸信息
+
         # 校准状态
         self.calib_active = False
         self.calib_end = 0.0
@@ -90,6 +98,8 @@ class Analyzer:
         self.calib_active = False
         self.calib_samples = []
         self._auto_calib_retry_at = 0.0   # 重置后允许自动校准重新开始
+        self.primary_id = None            # 身份锁随基线一起清除
+        self._subject_hint = None
         try:
             app_config.CALIBRATION_PATH.unlink(missing_ok=True)
         except Exception:
@@ -109,6 +119,15 @@ class Analyzer:
                 "source": "manual" if not self.calib_auto else "auto",
                 "updated_at": int(time.time()),
             }
+            # 校准完成即锁定学习者身份：记住这张脸的位置/体型提示，
+            # 之后多人同框、遮挡后重现都能优先认出「正在学习的人」
+            main_info = getattr(self, "_main_info", None)
+            if main_info is not None:
+                _tid, cx, cy, sz = main_info
+                self.primary_id = _tid
+                self._subject_hint = {"cx": round(cx, 3), "cy": round(cy, 3),
+                                      "size": round(sz, 3)}
+                self.baseline["subject"] = self._subject_hint
             self._save_baseline()
             self.calib_failed = False
         else:
@@ -126,6 +145,85 @@ class Analyzer:
         self.calib_just_finished = True
 
     # ------------------------------------------------------------------
+    # 主脸身份追踪（多人同框时锁定「正在学习的人」）
+    # ------------------------------------------------------------------
+    def _match_tracks(self, infos, ts):
+        """把本帧人脸匹配到稳定 track id（质心 + 尺寸就近，贪心）。
+
+        infos: [(orig_idx, cx, cy, size)]（归一化坐标）；返回与 infos 等长的 id 列表。
+        """
+        pairs = []
+        for k, (_i, cx, cy, sz) in enumerate(infos):
+            for tid, t in self._tracks.items():
+                d = (abs(cx - t["cx"]) + abs(cy - t["cy"])
+                     + 2.0 * abs(sz - t["size"]))
+                pairs.append((d, k, tid))
+        pairs.sort()
+        used_k, used_t, assign = set(), set(), {}
+        for d, k, tid in pairs:
+            if d > 0.35 or k in used_k or tid in used_t:
+                continue
+            used_k.add(k)
+            used_t.add(tid)
+            assign[k] = tid
+            t = self._tracks[tid]
+            t["cx"], t["cy"], t["size"], t["last_ts"] = infos[k][1], infos[k][2], infos[k][3], ts
+        ids = []
+        for k, (_i, cx, cy, sz) in enumerate(infos):
+            if k in assign:
+                ids.append(assign[k])
+                continue
+            tid = self._next_track_id
+            self._next_track_id += 1
+            self._tracks[tid] = {"cx": cx, "cy": cy, "size": sz, "last_ts": ts}
+            ids.append(tid)
+        # 清理 3 秒未出现的踪迹
+        self._tracks = {tid: t for tid, t in self._tracks.items()
+                        if ts - t["last_ts"] <= 3.0}
+        return ids
+
+    def _identity_order(self, faces, w, h, ts):
+        """返回「学习者优先」的人脸索引序列：锁定身份 > 位置提示 > 最大脸。
+
+        校准过的用户即使在多人同框、被短暂遮挡后回来，也始终是主脸；
+        表情/头姿等有状态分析器因此不会被来回切换的人脸污染。
+        """
+        n = len(faces)
+        if n == 0:
+            return []
+        infos = []
+        for i, pts in enumerate(faces):
+            fh, cx, cy = behavior.face_metrics(pts)
+            infos.append((i, cx / max(1, w), cy / max(1, h), fh / max(1, h)))
+        ids = self._match_tracks(infos, ts)
+        primary_k = None
+        if self.primary_id is not None:
+            for k, tid in enumerate(ids):
+                if tid == self.primary_id:
+                    primary_k = k
+                    break
+        if primary_k is None and self._subject_hint:
+            hint = self._subject_hint
+            best_k, best_d = None, 1e9
+            for k, (_i, cx, cy, sz) in enumerate(infos):
+                d = (abs(cx - float(hint.get("cx", 0.5))) + abs(cy - float(hint.get("cy", 0.5)))
+                     + 2.0 * abs(sz - float(hint.get("size", 0.3))))
+                if d < best_d:
+                    best_k, best_d = k, d
+            # 与提示足够接近才重新认领（换座位需重新校准）
+            if best_k is not None and best_d < 0.30:
+                primary_k = best_k
+                self.primary_id = ids[best_k]
+        if primary_k is not None:
+            order = sorted(range(n), key=lambda i: 0 if i == primary_k else 1)
+        else:
+            order = sorted(range(n), key=lambda i: -infos[i][3])   # 兜底：最大脸
+        main_k = order[0]
+        _i, cx, cy, sz = infos[main_k]
+        self._main_info = (ids[main_k], cx, cy, sz)
+        return order
+
+    # ------------------------------------------------------------------
     def process(self, frame_bgr, ts, seq_count=0):
         """处理一帧，返回 (FrameAnalysis, pts, extra_faces)。
 
@@ -135,10 +233,16 @@ class Analyzer:
         cfg = self.cfg
         fa = FrameAnalysis(ts=ts)
         faces, shapes = self.mesh.process_full(frame_bgr)
+        h, w = frame_bgr.shape[:2]
+        # 身份排序：校准锁定的学习者永远排第一（主脸），其余为他人脸
+        if faces:
+            order = self._identity_order(faces, w, h, ts)
+            faces = [faces[i] for i in order]
+            if shapes is not None:
+                shapes = [shapes[i] for i in order]
         pts = faces[0] if faces else None
         extras = faces[1:]
         main_bs = shapes[0] if shapes else None
-        h, w = frame_bgr.shape[:2]
 
         # 环境光线估计：降采样求平均亮度（0~255）
         try:

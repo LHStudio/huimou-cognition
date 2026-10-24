@@ -1,29 +1,29 @@
 /* ============================================================
-   慧眸认知 · 仪表盘样式 v1.5
-   与 pages.css 同一套设计令牌：同一产品、同一视觉语言
+   慧眸认知 · 仪表盘样式 v1.5.1
+   与 pages.css 同一套设计令牌（Linear/Geist 式中性暗色 + 单强调色）
    ============================================================ */
 :root {
-  --bg: #0a111f;
-  --bg-soft: #0d1526;
-  --card: #101a2e;
-  --card-2: #0d1526;
-  --card-hover: #13203a;
-  --line: #1e2a44;
-  --line-soft: #16213a;
-  --text: #e6edf7;
-  --muted: #94a3b8;
-  --dim: #64748b;
-  --accent: #22d3ee;
+  --bg: #09090b;
+  --bg-soft: #0c0c0e;
+  --card: #111114;
+  --card-2: #0d0d10;
+  --card-hover: #17171b;
+  --line: #202024;
+  --line-soft: #17171b;
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --dim: #71717a;
+  --accent: #2dd4bf;
   --accent-2: #5eead4;
-  --accent-grad: linear-gradient(135deg, #22d3ee, #5eead4);
+  --accent-grad: linear-gradient(135deg, #14b8a6, #2dd4bf);
   --ok: #34d399;
   --info: #38bdf8;
   --warn: #fbbf24;
   --alert: #f87171;
-  --away: #94a3b8;
-  --radius: 16px;
-  --radius-sm: 10px;
-  --shadow: 0 10px 30px rgba(2, 6, 17, 0.45);
+  --away: #71717a;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.024) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
   --mono: "Cascadia Code", Consolas, "SF Mono", monospace;
 }
 
@@ -34,11 +34,7 @@
 
 html, body {
   margin: 0;
-  background:
-    radial-gradient(1100px 560px at 88% -12%, rgba(34, 211, 238, 0.09), transparent 62%),
-    radial-gradient(880px 480px at -8% 18%, rgba(94, 234, 212, 0.055), transparent 58%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
   min-height: 100vh;
@@ -48,10 +44,10 @@ html, body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--accent-2); }
 
-::selection { background: rgba(34, 211, 238, 0.28); }
+::selection { background: rgba(45, 212, 191, 0.25); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #22304f; border-radius: 8px; border: 2px solid var(--bg); }
-::-webkit-scrollbar-thumb:hover { background: #2c3d63; }
+::-webkit-scrollbar-thumb { background: #26262b; border-radius: 8px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: #323238; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------------- 顶栏 ---------------- */
@@ -63,7 +59,7 @@ a:hover { color: var(--accent-2); }
   gap: 10px 16px;
   padding: 10px 22px;
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(10, 17, 31, 0.85);
+  background: rgba(9, 9, 11, 0.88);
   backdrop-filter: blur(14px);
   position: sticky;
   top: 0;
@@ -78,24 +74,22 @@ a:hover { color: var(--accent-2); }
   border-radius: 12px;
   overflow: hidden;
   background: var(--accent-grad);
-  box-shadow: 0 4px 18px rgba(34, 211, 238, 0.35);
   flex: 0 0 auto;
 }
 .logo img { display: block; width: 100%; height: 100%; }
 
 .brand-text h1 {
   margin: 0;
-  font-size: 17px; font-weight: 800; letter-spacing: 0.5px;
-  background: linear-gradient(120deg, #e6edf7, #9be7dd);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-size: 17px; font-weight: 700; letter-spacing: 0.4px;
+  color: var(--text);
   white-space: nowrap;
 }
 .brand-text p { margin: 2px 0 0; font-size: 11px; color: var(--dim); white-space: nowrap; }
 
 .topnav {
   display: flex; align-items: center; gap: 2px; flex-wrap: wrap;
-  margin: 0; padding: 4px;
-  background: rgba(13, 21, 38, 0.7);
+  margin: 0; padding: 3px;
+  background: var(--card-2);
   border: 1px solid var(--line-soft);
   border-radius: 999px;
 }
@@ -108,12 +102,11 @@ a:hover { color: var(--accent-2); }
   text-decoration: none;
   white-space: nowrap;
 }
-.topnav a:hover { color: var(--text); background: rgba(34, 211, 238, 0.08); }
+.topnav a:hover { color: var(--text); background: var(--card-hover); }
 .topnav a.active {
-  color: #06121a;
+  color: #04201b;
   font-weight: 700;
   background: var(--accent-grad);
-  box-shadow: 0 2px 12px rgba(34, 211, 238, 0.35);
 }
 
 .top-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -200,15 +193,14 @@ a:hover { color: var(--accent-2); }
   transition: transform .12s, box-shadow .15s, background .15s, border-color .15s, filter .15s;
   white-space: nowrap;
 }
-.btn:hover { background: var(--card-hover); border-color: #2b3d63; }
+.btn:hover { background: var(--card-hover); border-color: #2c2c33; }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.primary {
   background: var(--accent-grad);
-  color: #06121a; font-weight: 700; border: none;
-  box-shadow: 0 4px 16px rgba(34, 211, 238, 0.3);
+  color: #04201b; font-weight: 700; border: none;
 }
-.btn.primary:hover { filter: brightness(1.08); }
+.btn.primary:hover { filter: brightness(1.09); }
 .btn.danger {
   color: var(--alert);
   border-color: rgba(248, 113, 113, 0.4);
@@ -286,7 +278,7 @@ a:hover { color: var(--accent-2); }
   display: block; font-size: 11px; color: var(--dim); margin-top: 4px; line-height: 1.5;
 }
 .clickable { cursor: pointer; transition: border-color .15s, transform .12s; }
-.clickable:hover { border-color: rgba(34, 211, 238, 0.45); }
+.clickable:hover { border-color: #2c2c33; background: var(--card-hover); }
 .clickable:active { transform: scale(0.985); }
 
 .chip-inline { display: flex; align-items: center; gap: 9px; }
@@ -369,7 +361,7 @@ a:hover { color: var(--accent-2); }
 
 .pulse-ring {
   width: 58px; height: 58px; border-radius: 50%;
-  border: 2px solid rgba(34, 211, 238, 0.5);
+  border: 2px solid rgba(45, 212, 191, 0.55);
   display: grid; place-items: center;
   animation: pulse-ring 2s ease-out infinite;
 }
@@ -378,8 +370,8 @@ a:hover { color: var(--accent-2); }
   background: var(--accent-grad); opacity: 0.85;
 }
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.35); }
-  100% { box-shadow: 0 0 0 22px rgba(34, 211, 238, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.35); }
+  100% { box-shadow: 0 0 0 22px rgba(45, 212, 191, 0); }
 }
 
 .ai-chain {
@@ -414,9 +406,8 @@ a:hover { color: var(--accent-2); }
 .calib-count {
   width: 64px; height: 64px; border-radius: 50%;
   display: grid; place-items: center;
-  font-size: 26px; font-weight: 800; color: #06121a;
+  font-size: 26px; font-weight: 800; color: #04201b;
   background: var(--accent-grad);
-  box-shadow: 0 6px 22px rgba(34, 211, 238, 0.4);
 }
 
 .video-meta {
@@ -430,7 +421,7 @@ a:hover { color: var(--accent-2); }
 /* ---------------- 右列 ---------------- */
 .right-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
-.plan-card.prominent { border-color: rgba(34, 211, 238, 0.35); }
+.plan-card.prominent { border-color: #2c2c33; }
 .plan-title { font-size: 15px; }
 
 .plan-form { display: flex; flex-direction: column; gap: 9px; }
@@ -462,7 +453,7 @@ a:hover { color: var(--accent-2); }
 .state-pill {
   font-size: 12.5px; font-weight: 700;
   padding: 3px 13px; border-radius: 999px;
-  color: #06121a;
+  color: #04201b;
   background: linear-gradient(135deg, #38bdf8, #22d3ee);
   white-space: nowrap;
 }
@@ -568,9 +559,8 @@ a:hover { color: var(--accent-2); }
 .eval-empty-icon {
   width: 52px; height: 52px; border-radius: 14px;
   display: grid; place-items: center;
-  font-size: 18px; font-weight: 800; color: #06121a;
+  font-size: 18px; font-weight: 800; color: #04201b;
   background: var(--accent-grad);
-  box-shadow: 0 6px 22px rgba(34, 211, 238, 0.35);
 }
 .eval-empty-title { margin: 6px 0 0; font-size: 14.5px; font-weight: 700; }
 .eval-empty .kpi-sub { max-width: 640px; }
@@ -604,7 +594,7 @@ a:hover { color: var(--accent-2); }
 .eval-grade {
   display: inline-block; font-size: 12.5px; font-weight: 700;
   padding: 2px 12px; border-radius: 999px;
-  color: #04121a; background: linear-gradient(135deg, #34d399, #5eead4);
+  color: #04201b; background: linear-gradient(135deg, #34d399, #5eead4);
   margin-bottom: 6px;
 }
 .eval-grade.fair { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #241700; }
