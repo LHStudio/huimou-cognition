@@ -145,7 +145,7 @@ def main():
         check("演示模式标记", health.get("demo") is True)
         check("视频流关闭(演示)", health.get("video_available") is False)
         check("诊断字段", "frames_total" in health and "camera_index" in health)
-        check("版本号 1.5.4", health.get("version") == "1.5.4", str(health.get("version")))
+        check("版本号 1.5.5", health.get("version") == "1.5.5", str(health.get("version")))
         check("校准状态字段", all(k in (health.get("calibration") or {})
                                   for k in ("active", "remaining", "samples", "failed", "fail_reason")))
         check("预测器状态字段", all(k in (health.get("predictor") or {})
@@ -699,7 +699,7 @@ def main():
         check("紧凑 KPI 条布局", "kpi-strip" in html)
         check("学习计划大卡", "plan-card prominent" in html)
         check("桌面活动展示位", 'id="deskText"' in html)
-        check("静态资源新版本", "v=1.5.4" in html)
+        check("静态资源新版本", "v=1.5.5" in html)
         check("品牌图标(非文字)", "/static/img/logo.svg" in html and ">慧<" not in html)
         check("小组入口", "/group" in html)
         check("顶部导航入口", 'class="topnav"' in html and all(

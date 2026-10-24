@@ -131,7 +131,10 @@ class YawnDetector:
         while self.times and ts - self.times[0] > 300.0:
             self.times.popleft()
         # 频率 = 窗口内哈欠数 / 观测时长（20s 起步、封顶 5 分钟），
-        # 不随会话绝对时刻跳变
-        span = min(300.0, max(20.0, ts - self.times[0] + 1.0))
-        rate = len(self.times) * 60.0 / span
+        # 不随会话绝对时刻跳变；窗口为空（尚未打过哈欠）时频率为 0
+        if self.times:
+            span = min(300.0, max(20.0, ts - self.times[0] + 1.0))
+            rate = len(self.times) * 60.0 / span
+        else:
+            rate = 0.0
         return {"yawn": yawn, "yawn_rate": rate, "yawn_total": self.total}

@@ -322,6 +322,21 @@ def main():
               str(saved.get("subject")))
         check("校准锁定 primary_id", an.primary_id == locked)
 
+        # ---------------- [14] 检测器空窗口首帧（摄像头模式路径，demo 不经过） ----------------
+        print("[14] 检测器空窗口首帧 ...")
+        from backend.vision.blink import YawnDetector
+        yd = YawnDetector(cfg)
+        r0 = yd.update(0.0, 0.10)   # 窗口为空的首次调用（旧实现此处 IndexError 每帧炸）
+        check("Yawn 首帧不崩溃且 rate=0", r0["yawn_rate"] == 0.0 and r0["yawn"] is False)
+        for i in range(15):          # 张嘴 ~1.5s
+            yd.update(1.0 + i * 0.1, 0.75)
+        r1 = yd.update(2.6, 0.10)   # 合上 -> 记一次哈欠
+        check("Yawn 记一次", r1["yawn"] is True and r1["yawn_total"] == 1, str(r1))
+        check("Yawn rate 有限", 0.0 < r1["yawn_rate"] < 30.0, str(r1["yawn_rate"]))
+        bd2 = BlinkDetector(cfg)
+        b0 = bd2.update(0.0, None, 0.30)   # 无人脸首帧
+        check("Blink 首帧安全", b0["perclos"] == 0.0 and b0["blink_rate"] == 0.0)
+
         # ---------------- [9][10] HTTP 层（进程内 uvicorn + urllib）----------------
         print("[9][10] /evaluation 转义 + DELETE API ...")
         import threading
