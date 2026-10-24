@@ -20,6 +20,11 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from config import Config  # noqa: E402  版本号断言跟随 config.py，避免每次发版都改测试
+
+APP_VERSION = Config().version
 PORT = 8765
 BASE = f"http://127.0.0.1:{PORT}"
 SPEED = 20.0          # 演示倍速：约 13 秒真实时间 ≈ 260 秒模拟会话
@@ -145,7 +150,7 @@ def main():
         check("演示模式标记", health.get("demo") is True)
         check("视频流关闭(演示)", health.get("video_available") is False)
         check("诊断字段", "frames_total" in health and "camera_index" in health)
-        check("版本号 1.5.5", health.get("version") == "1.5.5", str(health.get("version")))
+        check("版本号 " + APP_VERSION, health.get("version") == APP_VERSION, str(health.get("version")))
         check("校准状态字段", all(k in (health.get("calibration") or {})
                                   for k in ("active", "remaining", "samples", "failed", "fail_reason")))
         check("预测器状态字段", all(k in (health.get("predictor") or {})
@@ -699,15 +704,29 @@ def main():
         check("紧凑 KPI 条布局", "kpi-strip" in html)
         check("学习计划大卡", "plan-card prominent" in html)
         check("桌面活动展示位", 'id="deskText"' in html)
-        check("静态资源新版本", "v=1.5.5" in html)
+        check("静态资源新版本", "v=%s" % APP_VERSION in html)
         check("品牌图标(非文字)", "/static/img/logo.svg" in html and ">慧<" not in html)
         check("小组入口", "/group" in html)
         check("顶部导航入口", 'class="topnav"' in html and all(
             x in html for x in ('href="/analytics"', 'href="/reports"',
                                 'href="/group"', 'href="/m"', 'href="/embed"',
                                 'href="/classroom"', 'href="/model"',
-                                'href="/weekly"', 'href="/screen"')))
+                                'href="/weekly"', 'href="/screen"',
+                                'href="/settings"', 'href="/about"')))
         check("答辩快捷键入口", "答辩演示快捷键" in html and "data-demo" in html)
+        # 演示面板默认隐藏，由设置页开关控制（v1.5.6）
+        check("演示面板默认隐藏", "demo-card hidden" in html)
+        check("设置页", (lambda r: r[0] == 200 and "demoPanel" in r[1]
+                         and "演示模式" in r[1])(http("GET", "/settings")))
+        check("关于页", (lambda r: r[0] == 200 and "LHStudio" in r[1]
+                         and ("v%s" % APP_VERSION) in r[1]
+                         and "HuiMou Cognition" in r[1])(http("GET", "/about")))
+        st0 = http("GET", "/api/settings")[1]
+        check("设置 API 读取", '"demo_panel"' in st0)
+        st1 = http("POST", "/api/settings", payload={"demo_panel": True})[1]
+        check("设置 API 写入", '"demo_panel":true' in st1)
+        st2 = http("POST", "/api/settings", payload={"demo_panel": False})[1]
+        check("设置 API 回写默认", '"demo_panel":false' in st2)
         check("快捷键帮助浮层", 'id="helpModal"' in html and 'id="btnHelp"' in html
               and "help-table" in html and "F1" in html)
         check("隐私打码入口", 'id="btnPrivacy"' in html)

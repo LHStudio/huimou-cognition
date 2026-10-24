@@ -18,8 +18,13 @@
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(80, rect.width);
     const h = Math.max(60, rect.height || parseInt(canvas.getAttribute("height"), 10) || 120);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    // 尺寸未变时不重赋 width/height：重赋会清空画布并重新分配后备缓冲，
+    // 10Hz × 5 画布的常态重绘下这是主要卡顿源（getBoundingClientRect 读布局本身开销小）
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return { ctx, w, h };
@@ -40,10 +45,15 @@
       this.data = [];
     }
     push(t, score, state) {
+      // 降采样：WS 以 10Hz 推送同值点，绘制 2.5Hz 足够还原状态切换；
+      // 空闲时 t 恒为 0 也会在此被拦下，避免同坐标死点无限堆积
+      const last = this.data[this.data.length - 1];
+      if (last && t >= last.t && t - last.t < 0.4) return false;
       this.data.push({ t: t, score: score, state: state });
       const cutoff = t - this.windowSec;
       while (this.data.length && this.data[0].t < cutoff) this.data.shift();
-      if (this.data.length > 6000) this.data.splice(0, this.data.length - 6000);
+      if (this.data.length > 2000) this.data.splice(0, this.data.length - 2000);
+      return true;
     }
     clear() { this.data = []; }
     draw() {
@@ -145,8 +155,11 @@
     draw() {
       const { ctx, w, h } = setupCanvas(this.canvas);
       ctx.clearRect(0, 0, w, h);
-      const cx = w / 2, cy = h * 0.78;
-      const R = Math.min(w * 0.36, h * 0.86);
+      // 半径与圆心按画布自适应：保证 0/100 端弧、45° 顶部刻度与指针圆点
+      // 全部落在画布内（旧版底部两端被裁掉、低分圆点不可见）
+      const R = Math.max(24, Math.min(w * 0.36, (h - 20) / 1.68 - 11));
+      const cy = Math.min(h - 6 - (R + 11) * 0.707, (R + 11) * 0.972 + 4);
+      const cx = w / 2;
       const start = Math.PI * 0.75, end = Math.PI * 2.25;
       const frac = Math.max(0, Math.min(100, this.score)) / 100;
 
@@ -154,16 +167,16 @@
       // 底弧
       ctx.beginPath();
       ctx.arc(cx, cy, R, start, end);
-      ctx.strokeStyle = "#1b2437";
+      ctx.strokeStyle = "#202024";
       ctx.lineWidth = 13;
       ctx.stroke();
-      // 分区刻度（45/75 阈值）
+      // 分区刻度（0/45/75/100 阈值）
       [0, 45, 75, 100].forEach((v) => {
         const a = start + (end - start) * (v / 100);
         const x1 = cx + Math.cos(a) * (R - 11), y1 = cy + Math.sin(a) * (R - 11);
         const x2 = cx + Math.cos(a) * (R + 11), y2 = cy + Math.sin(a) * (R + 11);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
-        ctx.strokeStyle = "#2b3a55"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = "#2a2a30"; ctx.lineWidth = 2; ctx.stroke();
       });
       // 值弧
       const color = STATE_COLORS[this.state] || ACCENT;
@@ -284,11 +297,13 @@
     }
     push(t, state) {
       const last = this.data[this.data.length - 1];
-      if (last && last.state === state && t - last.t < 2) return;
+      if (last && last.state === state && t - last.t < 2) return false;
+      if (last && t < last.t) this.clear();   // 时钟回退 = 新会话开始，丢弃旧曲线
       this.data.push({ t: t, state: state });
       const cutoff = t - this.windowSec;
       while (this.data.length > 2 && this.data[1].t < cutoff) this.data.shift();
       if (this.data.length > 3000) this.data.splice(0, this.data.length - 3000);
+      return true;
     }
     clear() { this.data = []; }
     draw() {
@@ -301,7 +316,7 @@
       const span = Math.max(30, tNow - t0);
       const X = (t) => L + pw * (t - t0) / span;
 
-      ctx.fillStyle = "#0a111e";
+      ctx.fillStyle = "#0c0c0e";
       ctx.fillRect(L, T, pw, ph);
       if (this.data.length) {
         for (let i = 0; i < this.data.length; i++) {

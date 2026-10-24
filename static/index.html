@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#09090b">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="stylesheet" href="/static/css/style.css?v=1.5.3">
+<link rel="stylesheet" href="/static/css/style.css?v=1.5.6">
 </head>
 <body data-state="normal">
 <header class="topbar">
@@ -30,6 +30,8 @@
     <a href="/screen">数据大屏</a>
     <a href="/m">家长端</a>
     <a href="/embed">嵌入示例</a>
+    <a href="/settings">设置</a>
+    <a href="/about">关于</a>
   </nav>
   <div class="top-right">
     <span class="conn"><i id="connDot" class="dot off"></i><span id="connText">连接中…</span></span>
@@ -56,7 +58,7 @@
 
 <div id="banner" class="banner hidden"></div>
 <div id="reportBanner" class="banner ok hidden">
-  学习报告已生成：<a id="reportLink" href="#" target="_blank">点击查看报告</a>
+  学习报告已生成：<a id="reportLink" href="#" target="_blank" rel="noopener">点击查看报告</a>
   <span id="reportSummary" class="report-summary"></span>
 </div>
 
@@ -210,7 +212,7 @@
           <span class="card-title">当前学习状态</span>
           <span id="statePill" class="state-pill normal">一般</span>
         </div>
-        <canvas id="gaugeCanvas" height="150"></canvas>
+        <canvas id="gaugeCanvas" height="175"></canvas>
         <div id="forecastBox" class="forecast-box hidden">
           <span class="fb-label">分心预测</span>
           <div class="fb-bar"><i id="forecastBar"></i></div>
@@ -218,7 +220,7 @@
         </div>
       </div>
 
-      <div class="card demo-card">
+      <div class="card demo-card hidden">
         <div class="state-head">
           <span class="card-title">答辩演示快捷键</span>
           <button class="btn tiny ghost" id="btnHelp" title="快捷键帮助（? 或 F1）">快捷键 ?</button>
@@ -358,17 +360,17 @@
       <tr><td><kbd>?</kbd> / <kbd>F1</kbd></td><td>打开 / 关闭本帮助</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>关闭帮助浮层</td></tr>
     </table>
-    <div class="kpi-sub">1/2/3/4/0 在演示模式（--demo）下生效并联动剧本跳转；S 任意模式可用。</div>
+    <div class="kpi-sub">1/2/3/4/0 需在设置页开启「演示面板」后生效（联动剧本跳转；摄像头模式下为信号强制注入）；S 任意模式可用。</div>
   </div>
 </div>
 
 <footer class="foot">
   <span>数据本地处理 · 仅保存数值化指标，视频画面不出本机 · 支持隐私打码模式</span>
-  <span><a href="/evaluation" target="_blank">AI 评价</a> · <a href="/analytics" target="_blank">学习画像</a> · <a href="/reports" target="_blank">历史报告</a> · <a href="/group" target="_blank">学习小组</a> · <a href="/classroom" target="_blank">课堂模式</a> · <a href="/weekly" target="_blank">周报</a> · <a href="/screen" target="_blank">数据大屏</a> · <a href="/m" target="_blank">家长端</a> · <a href="/embed" target="_blank">嵌入示例</a> · v1.5.3</span>
+  <span><a href="/evaluation" target="_blank">AI 评价</a> · <a href="/analytics" target="_blank">学习画像</a> · <a href="/reports" target="_blank">历史报告</a> · <a href="/group" target="_blank">学习小组</a> · <a href="/classroom" target="_blank">课堂模式</a> · <a href="/weekly" target="_blank">周报</a> · <a href="/screen" target="_blank">数据大屏</a> · <a href="/m" target="_blank">家长端</a> · <a href="/embed" target="_blank">嵌入示例</a> · <a href="/settings" target="_blank">设置</a> · <a href="/about" target="_blank">关于</a> · v1.5.6</span>
 </footer>
 
-<script src="/static/js/charts.js?v=1.5.5"></script>
-<script src="/static/js/dashboard.js?v=1.5.5"></script>
+<script src="/static/js/charts.js?v=1.5.6"></script>
+<script src="/static/js/dashboard.js?v=1.5.6"></script>
 <script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;
 var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};
 setInterval(b,3000);b();})();</script>

@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 import config as app_config
 from backend import achievements as achievements_mod
 from backend import analytics
+from backend import app_settings
 from backend import classroom as classroom_mod
 from backend import coach
 from backend import evaluation
@@ -238,6 +239,18 @@ def create_app(cfg):
     async def embed_page():
         """iframe 嵌入示例「网课平台」：分心自动暂停、疲劳自动降速。"""
         return HTMLResponse(_embed_html())
+
+    @app.get("/settings", response_class=HTMLResponse)
+    async def settings_page():
+        """设置页：演示面板开关等运行时偏好（持久化到 data/settings.json）。"""
+        return HTMLResponse(_settings_html(app_settings.get_settings(),
+                                           demo_mode=pipeline.mode == "demo",
+                                           version=cfg.version))
+
+    @app.get("/about", response_class=HTMLResponse)
+    async def about_page():
+        """关于页：项目名、版本、作者与技术栈声明。"""
+        return HTMLResponse(_about_html(version=cfg.version))
 
     @app.get("/classroom", response_class=HTMLResponse)
     async def classroom_page():
@@ -480,6 +493,21 @@ def create_app(cfg):
         except Exception:
             body = {}
         return pipeline.set_privacy(body.get("enabled"), body.get("style"))
+
+    @app.get("/api/settings")
+    async def settings_get():
+        """应用设置（演示面板开关等），仪表盘启动时读取一次。"""
+        return {"ok": True, "settings": app_settings.get_settings()}
+
+    @app.post("/api/settings")
+    async def settings_set(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
+        return {"ok": True, "settings": app_settings.update_settings(body)}
 
     @app.post("/api/demo/trigger")
     async def demo_trigger(request: Request):
@@ -980,16 +1008,16 @@ h1 {{ font-size:23px; margin:0 0 4px; }}
 .meta {{ color:var(--muted); font-size:13px; }}
 .card {{ background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }}
 .card h2 {{ font-size:16px; margin:0 0 12px; }}
-input {{ background:var(--card-2); border:1px solid #24314f; color:var(--text); border-radius:10px;
+input {{ background:var(--card-2); border:1px solid var(--line); color:var(--text); border-radius:10px;
         padding:10px 12px; font-size:14px; margin:4px 8px 4px 0; outline:none; }}
 input:focus {{ border-color:#22d3ee; }}
 button {{ background:#0ea5b7; color:#fff; border:none; border-radius:10px; padding:10px 18px;
          font-size:14px; cursor:pointer; margin:4px 6px 4px 0; }}
 button:hover {{ background:#22d3ee; }}
-button.ghost {{ background:#1b2942; }}
-button.ghost:hover {{ background:#24314f; }}
+button.ghost {{ background:var(--card-hover); }}
+button.ghost:hover {{ background:var(--line); }}
 .code {{ font-size:34px; font-weight:700; color:var(--accent-2); letter-spacing:8px; }}
-.badge {{ display:inline-block; background:#1b2942; color:#93c5fd; border-radius:8px;
+.badge {{ display:inline-block; background:var(--card-hover); color:#93c5fd; border-radius:8px;
          padding:3px 10px; font-size:12px; margin-left:8px; vertical-align:3px; }}
 table {{ width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }}
 th, td {{ text-align:left; padding:10px 10px; border-bottom:1px solid var(--line); }}
@@ -1005,20 +1033,20 @@ a {{ color:#22d3ee; text-decoration:none; }}
 .empty {{ color:var(--dim); }}
 .scan-list {{ margin:10px 0 4px; min-height:52px; }}
 .disc-item {{ display:flex; align-items:center; justify-content:space-between; gap:12px;
-              background:var(--card-2); border:1px solid #24314f; border-radius:12px;
+              background:var(--card-2); border:1px solid var(--line); border-radius:12px;
               padding:10px 14px; margin-bottom:8px; }}
 .disc-item b {{ color:var(--accent-2); }}
 .disc-item button {{ margin:0; padding:7px 16px; }}
 .disc-item .kpi-sub {{ color:var(--muted); font-size:12.5px; margin-left:8px; }}
 .week-chip {{ display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px;
-             border:1px solid #24314f; color:var(--muted); margin-left:6px; }}
+             border:1px solid var(--line); color:var(--muted); margin-left:6px; }}
 .week-chip.hot {{ color:#f59e0b; border-color:#f59e0b88; }}
 .week-chip.ok {{ color:#22c55e; border-color:#22c55e88; }}
 .daybars {{ display:inline-flex; gap:3px; align-items:flex-end; height:26px; }}
 .daybars i {{ width:8px; background:var(--line); border-radius:2px; }}
 .daybars i.on {{ background:#22d3ee; }}
 .scanning {{ color:#38bdf8; font-size:13.5px; }}
-.spinner {{ display:inline-block; width:12px; height:12px; border:2px solid #24314f;
+.spinner {{ display:inline-block; width:12px; height:12px; border:2px solid var(--line);
             border-top-color:#22d3ee; border-radius:50%; margin-right:8px;
             animation:spin .8s linear infinite; vertical-align:-1px; }}
 @keyframes spin {{ to {{ transform:rotate(360deg); }} }}
@@ -1938,7 +1966,7 @@ def _widget_html():
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
 body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);padding:0}
-.card{background:linear-gradient(160deg,#101a2e,var(--bg));border:1px solid var(--line);border-radius:16px;
+.card{background:linear-gradient(160deg,var(--card-2),var(--bg));border:1px solid var(--line);border-radius:16px;
       padding:14px 16px;display:flex;align-items:center;gap:14px;max-width:360px}
 .ring{width:72px;height:72px;border-radius:50%;flex:none;position:relative;display:flex;
       align-items:center;justify-content:center;background:conic-gradient(#2dd4bf 0deg,var(--line) 0deg)}
@@ -1948,7 +1976,7 @@ body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);paddin
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
 .dot.on{background:#2dd4bf;box-shadow:0 0 0 3px #2dd4bf33}
 .t2{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.6}
-.badge{font-size:11px;background:#1b2942;color:#93c5fd;border-radius:999px;padding:1px 8px}
+.badge{font-size:11px;background:var(--card-hover);color:#93c5fd;border-radius:999px;padding:1px 8px}
 .warn{color:#fbbf24}
 .danger{color:#f87171}
 a{color:#22d3ee;text-decoration:none;font-size:11px}
@@ -2009,13 +2037,13 @@ h1{font-size:22px;margin:0 0 4px}
 .meta{color:var(--muted);font-size:13px;line-height:1.8}
 a{color:#22d3ee;text-decoration:none}
 .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0}
-button{background:#1b2942;color:var(--text);border:1px solid #24314f;border-radius:10px;
+button{background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:10px;
        padding:9px 16px;font-size:13px;cursor:pointer}
 button:hover{border-color:#22d3ee;color:#22d3ee}
 button.primary{background:#0ea5b7;border-color:#0ea5b7;color:#fff}
 button.primary:hover{background:#22d3ee;color:#062a33}
 button:disabled{opacity:.45;cursor:default}
-input{width:64px;background:var(--card-2);border:1px solid #24314f;color:var(--text);border-radius:10px;
+input{width:64px;background:var(--card-2);border:1px solid var(--line);color:var(--text);border-radius:10px;
       padding:9px 10px;font-size:13px;outline:none}
 #status{color:var(--muted);font-size:13px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
@@ -2037,7 +2065,7 @@ input{width:64px;background:var(--card-2);border:1px solid #24314f;color:var(--t
 .seat .score{font-size:30px;font-weight:700;margin:6px 0 2px}
 .seat .row{display:flex;justify-content:space-between;color:var(--muted);font-size:12.5px;margin-top:4px}
 .chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;
-      border:1px solid #24314f}
+      border:1px solid var(--line)}
 .chip.focused{color:#22c55e;border-color:#22c55e88}
 .chip.normal{color:#38bdf8;border-color:#38bdf888}
 .chip.distracted{color:#f59e0b;border-color:#f59e0b88}
@@ -2217,7 +2245,7 @@ body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei"
   <span><i class="conn" id="dot"></i><span id="connText">连接中…</span></span>
   <span id="clock">--:--:--</span>
   <button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()"
-    style="background:#1b2942;color:var(--text);border:1px solid #24314f;border-radius:8px;
+    style="background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:8px;
     padding:6px 12px;cursor:pointer;font-size:13px">全屏</button>
 </div>
 
@@ -2402,12 +2430,12 @@ a{color:#22d3ee;text-decoration:none}
 .speed{position:absolute;top:12px;right:12px;background:var(--bg)aa;border:1px solid #fbbf2455;
        color:#fbbf24;border-radius:999px;padding:3px 10px;font-size:12px;display:none}
 .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-button{background:#1b2942;color:var(--text);border:1px solid #24314f;border-radius:10px;
+button{background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:10px;
        padding:9px 14px;font-size:13px;cursor:pointer}
 button:hover{border-color:#22d3ee;color:#22d3ee}
 button.primary{background:#0ea5b7;border-color:#0ea5b7;color:#fff}
 button.primary:hover{background:#22d3ee;color:#062a33}
-input{background:var(--card-2);border:1px solid #24314f;color:var(--text);border-radius:10px;
+input{background:var(--card-2);border:1px solid var(--line);color:var(--text);border-radius:10px;
       padding:9px 12px;font-size:13px;outline:none;flex:1;min-width:160px}
 input:focus{border-color:#22d3ee}
 .marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -2577,5 +2605,202 @@ async function markChapter(){
 document.getElementById('chInput').addEventListener('keydown', ev => {
   if(ev.key === 'Enter') markChapter();
 });
+</script>
+</div></body></html>"""
+
+
+def _settings_html(settings, demo_mode=False, version=None):
+    """设置页：运行时偏好（演示面板开关）。开关即时保存，无需提交按钮。"""
+    ver = version or app_config.Config().version
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+{pages.CSS_LINK}
+<title>慧眸认知 · 设置</title>
+<style>
+.card {{ background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }}
+.card h2 {{ font-size:15.5px; margin:0 0 12px; }}
+.row {{ display:flex; align-items:flex-start; justify-content:space-between; gap:18px; }}
+.row .info {{ min-width:0; }}
+.row .info b {{ font-size:14px; display:block; margin-bottom:5px; }}
+.row .info p {{ margin:0; color:var(--muted); font-size:12.8px; line-height:1.85; }}
+.switch {{ position:relative; flex:none; width:46px; height:26px; margin-top:2px; }}
+.switch input {{ position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; z-index:2; }}
+.switch i {{ position:absolute; inset:0; background:var(--card-2); border:1px solid var(--line);
+  border-radius:999px; transition:background .18s, border-color .18s; }}
+.switch i::after {{ content:""; position:absolute; top:2px; left:2px; width:20px; height:20px;
+  border-radius:50%; background:#8b93a7; transition:transform .18s, background .18s; }}
+.switch input:checked + i {{ background:rgba(45,212,191,.22); border-color:rgba(45,212,191,.55); }}
+.switch input:checked + i::after {{ transform:translateX(20px); background:#2dd4bf; }}
+.switch input:focus-visible + i {{ outline:2px solid #22d3ee66; outline-offset:2px; }}
+.saved {{ color:var(--accent-2); font-size:12.5px; margin-left:10px; opacity:0; transition:opacity .25s; }}
+.saved.show {{ opacity:1; }}
+.chip {{ display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px;
+  border:1px solid var(--line); color:var(--muted); }}
+.chip.on {{ color:var(--accent-2); border-color:rgba(45,212,191,.5); background:rgba(45,212,191,.1); }}
+.hint {{ color:var(--muted); font-size:12.8px; line-height:1.9; }}
+.kbd {{ background:var(--card-2); border:1px solid var(--line); border-radius:6px;
+  padding:1px 7px; font-size:12px; font-family:var(--mono,monospace); }}
+a {{ color:#22d3ee; text-decoration:none; }}
+.links {{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }}
+.links a {{ background:var(--card-2); border:1px solid var(--line); border-radius:10px;
+  padding:7px 14px; font-size:13px; color:var(--text); }}
+.links a:hover {{ border-color:#22d3ee; color:#22d3ee; }}
+</style></head><body>
+{pages.topbar("settings")}
+<div class="page">
+<div class="page-head">
+  <div><h1>设置</h1><p class="meta">界面与演示偏好 · 保存于本机 data/settings.json</p></div>
+  <div class="actions"><span class="chip">版本 v{ver}</span>
+  <span class="chip {'on' if demo_mode else ''}">当前数据源：{'演示模式' if demo_mode else '摄像头模式'}</span></div>
+</div>
+
+<section class="card">
+  <h2>演示模式</h2>
+  <div class="row">
+    <div class="info">
+      <b>在仪表盘显示答辩演示面板</b>
+      <p>开启后，仪表盘右栏显示「答辩演示快捷键」面板（模拟分心 / 疲劳 / 他人干扰 / 离开 / 恢复），
+      快捷键 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span>
+      <span class="kbd">4</span> <span class="kbd">0</span> 同步生效；关闭后面板隐藏、快捷键停用，
+      日常学习不受干扰。演示触发在演示模式下会联动剧本跳转，摄像头模式下仅强制注入对应信号。</p>
+    </div>
+    <label class="switch" title="演示面板开关">
+      <input type="checkbox" id="demoPanel" {'checked' if settings.get('demo_panel') else ''}>
+      <i></i>
+    </label>
+  </div>
+  <p class="hint" style="margin-top:10px">状态：<span id="demoState">…</span><span class="saved" id="savedTip">已保存 ✓</span></p>
+</section>
+
+<section class="card">
+  <h2>隐私与数据</h2>
+  <p class="hint">所有画面仅在本机处理，只保存数值化指标；顶栏「打码」按钮可随时开启人脸模糊 / 骨架化。
+  历史会话可在 <a href="/reports">历史报告</a> 页逐条删除（记录 / 事件 / 评价一并清除）。</p>
+</section>
+
+<section class="card">
+  <h2>快捷入口</h2>
+  <div class="links">
+    <a href="/">仪表盘</a>
+    <a href="/analytics">学习画像</a>
+    <a href="/reports">历史报告</a>
+    <a href="/model">模型卡片</a>
+    <a href="/about">关于本系统</a>
+  </div>
+</section>
+</div>
+<script>
+const box = document.getElementById('demoPanel');
+const state = document.getElementById('demoState');
+const tip = document.getElementById('savedTip');
+let timer = null;
+function renderState(on) {{
+  state.textContent = on ? '已开启 · 仪表盘显示演示面板' : '已关闭 · 仪表盘隐藏演示面板';
+}}
+renderState(box.checked);
+box.addEventListener('change', async () => {{
+  renderState(box.checked);
+  try {{
+    const r = await fetch('/api/settings', {{method:'POST',
+      headers:{{'Content-Type':'application/json'}},
+      body: JSON.stringify({{demo_panel: box.checked}})}});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    tip.classList.add('show');
+    clearTimeout(timer);
+    timer = setTimeout(() => tip.classList.remove('show'), 1800);
+  }} catch (e) {{
+    state.textContent = '保存失败：' + e.message + '（将回退）';
+    box.checked = !box.checked;
+    renderState(box.checked);
+  }}
+}});
+</script>
+</div></body></html>"""
+
+
+def _about_html(version=None):
+    """关于页：项目名、版本、作者（Design by LHStudio）、技术栈与隐私声明。"""
+    ver = version or app_config.Config().version
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+{pages.CSS_LINK}
+<title>慧眸认知 · 关于</title>
+<style>
+.hero {{ display:flex; flex-direction:column; align-items:center; text-align:center;
+  padding:38px 16px 26px; }}
+.hero img {{ width:84px; height:84px; border-radius:22px;
+  box-shadow:0 12px 40px rgba(34,211,238,.16); }}
+.hero h1 {{ font-size:26px; margin:16px 0 4px; letter-spacing:.5px; }}
+.hero .en {{ color:var(--muted); font-size:13px; margin:0 0 10px; letter-spacing:1.5px;
+  text-transform:uppercase; }}
+.hero .slogan {{ color:var(--text); font-size:14px; margin:0 0 14px; opacity:.85; }}
+.ver {{ display:inline-block; padding:3px 14px; border-radius:999px; font-size:12.5px;
+  border:1px solid rgba(45,212,191,.5); color:var(--accent-2); background:rgba(45,212,191,.1); }}
+.author {{ margin-top:14px; font-size:14.5px; color:var(--text); }}
+.author b {{ color:var(--accent-2); }}
+.grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; margin-top:4px; }}
+.card {{ background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 18px; }}
+.card h2 {{ font-size:14.5px; margin:0 0 10px; }}
+.card p, .card li {{ color:var(--muted); font-size:12.8px; line-height:1.9; margin:0; }}
+.card ul {{ margin:0; padding-left:17px; }}
+.chips {{ display:flex; flex-wrap:wrap; gap:7px; }}
+.chips span {{ background:var(--card-2); border:1px solid var(--line); border-radius:999px;
+  padding:3px 11px; font-size:12px; color:var(--text); }}
+.foot {{ text-align:center; color:var(--dim); font-size:12px; margin-top:22px; line-height:2; }}
+a {{ color:#22d3ee; text-decoration:none; }}
+</style></head><body>
+{pages.topbar("about")}
+<div class="page">
+<div class="hero">
+  <img src="/static/img/logo.svg" alt="慧眸认知">
+  <h1>慧眸认知</h1>
+  <p class="en">HuiMou Cognition</p>
+  <p class="slogan">多模态学习状态感知系统 · 视线 / 头姿 / 眼动 / 表情 / 键鼠行为六维融合</p>
+  <span class="ver">版本 v{ver}</span>
+  <p class="author">Design by <b>LHStudio</b></p>
+</div>
+
+<div class="grid">
+  <section class="card">
+    <h2>技术栈</h2>
+    <div class="chips">
+      <span>Python</span><span>FastAPI</span><span>MediaPipe Face Mesh</span>
+      <span>OpenCV</span><span>NumPy</span><span>WebSocket</span>
+      <span>SQLite</span><span>纯 NumPy 自研时序模型</span>
+    </div>
+  </section>
+  <section class="card">
+    <h2>核心能力</h2>
+    <ul>
+      <li>实时注意力评分与状态机（专注 / 一般 / 分心 / 疲劳 / 离开）</li>
+      <li>30 秒分心预警（逻辑回归 + 时序卷积双模型选型）</li>
+      <li>番茄钟 / 学习目标 / 成就系统 / AI 学习教练</li>
+      <li>课堂模式、学习小组、家长端、数据大屏、周报</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>隐私声明</h2>
+    <p>全部画面仅在本机处理，不上传任何视频或图像；只保存数值化指标。
+    支持隐私打码模式（人脸模糊 / 骨架化）。AI 模型与数据来源声明见
+    <a href="https://github.com/LHStudio/huimou-cognition" target="_blank" rel="noopener">项目仓库</a> docs 目录。</p>
+  </section>
+  <section class="card">
+    <h2>运行环境</h2>
+    <ul>
+      <li>服务地址：<span id="hostInfo">…</span></li>
+      <li>数据目录：data/（SQLite 会话库 + 报告）</li>
+      <li>开源地址：<a href="https://github.com/LHStudio/huimou-cognition" target="_blank" rel="noopener">github.com/LHStudio/huimou-cognition</a></li>
+    </ul>
+  </section>
+</div>
+<p class="foot">慧眸认知 HuiMou Cognition v{ver} · Design by LHStudio ·
+仅供参考与研究使用，不构成医疗或健康建议</p>
+</div>
+<script>
+document.getElementById('hostInfo').textContent = location.host || '本机';
 </script>
 </div></body></html>"""

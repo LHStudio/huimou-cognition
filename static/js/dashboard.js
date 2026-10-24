@@ -59,6 +59,7 @@
   let ws = null;
   let wsRetry = 0;
   let sessionActive = false;
+  let startInFlight = false;   // 会话启动请求在途标志（防连点）
   let lastCalibActive = false;
   let lastT = 0;
   let eventTotal = 0;
@@ -94,6 +95,7 @@
       if (h.demo) {
         els.modeBadge.textContent = "演示模式";
         els.camInfo.textContent = "";
+        hideRetry();
         if (videoMode === "none") {
           setPlaceholder("演示模式 · 模拟数据流", "无需摄像头，所有指标由内置行为模型实时生成");
         }
@@ -126,6 +128,10 @@
   function startVideo() {
     if (videoMode === "mjpeg") return;
     videoMode = "mjpeg";
+    // 快照降级期间摄像头可能已自行恢复：切回 MJPEG 前清掉快照定时器与重试计数，
+    // 否则定时器永久残留（空转）且下次断流会跳过重试直接降级
+    if (snapshotTimer) { clearInterval(snapshotTimer); snapshotTimer = null; }
+    mjpegRetries = 0;
     els.videoFeed.onerror = () => {
       if (videoMode !== "mjpeg") return;
       videoMode = "none";
@@ -266,7 +272,12 @@
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 
   /* ---------------- WebSocket ---------------- */
+  let reconnectTimer = null;
   function connect() {
+    // 重入保护：已有连接在建立/可用中则跳过，并取消挂起的重连定时器，
+    // 防止异常路径下并发 connect() 造成多条并存连接（事件重复、曲线双倍 push）
+    if (ws && ws.readyState <= 1) return;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(proto + "://" + location.host + "/ws");
     const sock = ws;   // 捕获本次连接：陈旧 socket 的迟到 error 不应误关新建连接
@@ -289,7 +300,7 @@
       els.connDot.className = "dot off";
       els.connText.textContent = "已断开，重连中…";
       wsRetry = Math.min(wsRetry + 1, 6);
-      setTimeout(connect, 1000 * wsRetry);
+      reconnectTimer = setTimeout(connect, 1000 * wsRetry);
     };
 
     ws.onerror = () => { try { sock.close(); } catch (e) { /* 已关闭 */ } };
@@ -420,7 +431,7 @@
 
     // 环境（亮度 / 他人干扰）
     const env = m.env || {};
-    if (typeof env.brightness === "number" && env.brightness > 0) {
+    if (typeof env.brightness === "number" && env.brightness >= 0) {
       const bv = Math.round(env.brightness);
       els.brightVal.textContent = bv;
       els.brightVal.className = "kpi-main" + (bv < 55 ? " alert" : (bv < 80 ? " warn" : " good"));
@@ -478,7 +489,9 @@
         : (inp.rate >= 100 ? "高频操作 · 投入度佳" : "次/分 · 仅统计频次");
     }
     if (m.forced) {
-      els.presentText.textContent = "演示触发中：" + m.forced;
+      const FORCED_CN = { distracted: "分心", fatigued: "疲劳",
+                          extra_face: "他人干扰", away: "离开" };
+      els.presentText.textContent = "演示触发中：" + (FORCED_CN[m.forced] || m.forced);
     }
 
     // 隐私打码状态
@@ -525,16 +538,19 @@
       }
     }
 
-    // 图表
+    // 图表（push 返回是否有新数据：无新点不重绘，省掉 10Hz 空转）
     const t = m.t || 0;
     if (sessionActive && !prevActive) resetCharts();   // 新会话可能由其他端发起，本页需自行重置
+    let chartDirty = false;
     if (t >= lastT - 1) {
-      attChart.push(t, m.score || 0, m.state || "normal");
-      timeline.push(t, m.state || "normal");
+      if (attChart.push(t, m.score || 0, m.state || "normal")) chartDirty = true;
+      if (timeline.push(t, m.state || "normal")) chartDirty = true;
     }
     lastT = t;
-    attChart.draw();
-    timeline.draw();
+    if (chartDirty) {
+      attChart.draw();
+      timeline.draw();
+    }
   }
 
   function fmtSigned(v) {
@@ -604,6 +620,10 @@
   }
 
   async function startSession(withPlan) {
+    if (startInFlight) return;   // 请求在途时忽略连点/S 键连按，避免重复 POST
+    startInFlight = true;
+    els.btnStart.disabled = true;
+    els.btnStartPlan.disabled = true;
     try {
       const opts = { method: "POST" };
       if (withPlan) {
@@ -617,7 +637,12 @@
       }
       const res = await fetch("/api/session/start", opts);
       const data = await res.json();
-      if (!data.ok) { showBanner(data.error || "启动失败", false, 4000); return; }
+      if (!data.ok) {
+        showBanner(data.error || "启动失败", false, 4000);
+        els.btnStart.disabled = sessionActive;   // 会话可能已被其他端发起
+        els.btnStartPlan.disabled = sessionActive;
+        return;
+      }
       if (withPlan && els.pomoEnable.checked) {
         const focus = parseFloat(els.pomoFocus.value) || 25;
         const brk = parseFloat(els.pomoBreak.value) || 5;
@@ -642,6 +667,10 @@
       showBanner("会话已开始 · " + data.id, true, 4000);
     } catch (e) {
       showBanner("启动失败：" + e.message, false, 5000);
+      els.btnStart.disabled = false;
+      els.btnStartPlan.disabled = false;
+    } finally {
+      startInFlight = false;
     }
   }
 
@@ -666,6 +695,17 @@
     if (score >= 75) return "";
     if (score >= 55) return "mid";
     return "low";
+  }
+
+  // LLM 相关请求可能长时间挂起：带超时的 fetch，超时后恢复 UI 并提示
+  async function fetchTimeout(url, opts, ms) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms || 45000);
+    try {
+      return await fetch(url, Object.assign({}, opts, { signal: ctrl.signal }));
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function renderEvalList(el, items) {
@@ -785,11 +825,11 @@
       els.evalEngine.textContent = "AI 正在生成…";
       els.evalEngine.className = "eval-chip busy";
       try {
-        const res = await fetch("/api/evaluation/generate", {
+        const res = await fetchTimeout("/api/evaluation/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({}),
-        });
+        }, 60000);
         const data = await res.json();
         if (data.evaluation) {
           renderEvaluation(data.evaluation);
@@ -813,11 +853,11 @@
       els.evalAskOut.classList.remove("hidden");
       els.evalAskOut.textContent = "AI 思考中…";
       try {
-        const res = await fetch("/api/evaluation/ask", {
+        const res = await fetchTimeout("/api/evaluation/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question: q }),
-        });
+        }, 60000);
         const data = await res.json();
         if (!data.ok) { els.evalAskOut.textContent = data.error || "回答失败"; return; }
         const tools = (data.tools || []).map((t) => t.name).join("、");
@@ -864,13 +904,18 @@
   });
 
   els.btnCalibrate.addEventListener("click", async () => {
+    els.btnCalibrate.disabled = true;   // 校准进行中禁止重复触发（会重置 3 秒采集窗）
     try {
       const res = await fetch("/api/calibration/start", { method: "POST" });
       const data = await res.json();
       if (data.ok) showBanner("开始校准，请保持正视屏幕", true, 5000);
-      else showBanner("校准不可用（视频流未就绪）", false, 4000);
+      else {
+        showBanner("校准不可用（视频流未就绪）", false, 4000);
+        els.btnCalibrate.disabled = false;
+      }
     } catch (e) {
       showBanner("校准失败：" + e.message, false, 5000);
+      els.btnCalibrate.disabled = false;
     }
   });
 
@@ -936,6 +981,27 @@
     btn.addEventListener("click", () => demoTrigger(btn.dataset.demo));
   });
 
+  /* ---------------- 应用设置：演示面板开关（设置页控制显隐） ---------------- */
+  let demoPanelOn = false;
+  const demoCard = document.querySelector(".demo-card");
+
+  function applyDemoPanel(on) {
+    demoPanelOn = !!on;
+    if (demoCard) demoCard.classList.toggle("hidden", !demoPanelOn);
+  }
+
+  async function loadSettings() {
+    try {
+      const res = await fetch("/api/settings");
+      const data = await res.json();
+      if (data && data.settings) applyDemoPanel(!!data.settings.demo_panel);
+    } catch (e) { /* 读取失败保持默认（隐藏） */ }
+  }
+  // 设置页可能在另一标签页修改开关：回到本页时重新同步
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) loadSettings();
+  });
+
   /* ---------------- 快捷键帮助浮层（? / F1 打开，Esc 关闭） ---------------- */
   const helpModal = $("helpModal");
   const btnHelp = $("btnHelp");
@@ -966,7 +1032,7 @@
     }
     const map = { "1": "distracted", "2": "fatigued", "3": "extra_face",
                   "4": "away", "0": "focused" };
-    if (map[ev.key]) demoTrigger(map[ev.key]);
+    if (map[ev.key] && demoPanelOn) demoTrigger(map[ev.key]);
   });
 
   /* ---------------- 启动 ---------------- */
@@ -981,5 +1047,6 @@
   connect();
   refreshCameraStatus();
   loadAnalytics();
+  loadSettings();
   setInterval(loadAnalytics, 60000);
 })();

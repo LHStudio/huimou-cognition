@@ -22,6 +22,8 @@ NAV_ITEMS = (
     ("/screen", "数据大屏", "screen"),
     ("/m", "家长端", "mobile"),
     ("/embed", "嵌入示例", "embed"),
+    ("/settings", "设置", "settings"),
+    ("/about", "关于", "about"),
 )
 
 CSS_LINK = f'<link rel="stylesheet" href="/static/css/pages.css?v={VERSION}">'

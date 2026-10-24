@@ -165,6 +165,13 @@ class Pipeline:
             frame_i = 0
             last_t = t0
             read_fails = 0
+            # 自适应跳帧（性能兜底）：分析耗时占比过高（CPU 吃紧/低配机）时增大
+            # 跳帧步长，空闲后回落到用户设定的基线。分析器全部按 ts 计时，
+            # 跳帧不影响眨眼/PERCLOS/状态机的正确性，只降低时间分辨率。
+            base_skip = max(1, int(self.cfg.process_every_n))
+            self.eff_skip = base_skip
+            self._proc_ms_ema = 0.0
+            self._last_skip_adjust = t0
             while not self._stop.is_set():
                 ok, frame = cap.read()
                 if not ok or frame is None:
@@ -211,9 +218,13 @@ class Pipeline:
                 self.clock = now - t0
                 fa = None
                 face_pts = []
-                if analyzer is not None and frame_i % max(1, self.cfg.process_every_n) == 0:
+                if analyzer is not None and frame_i % self.eff_skip == 0:
                     try:
+                        _t_proc = time.monotonic()
                         fa, pts, extras = analyzer.process(frame, self.clock)
+                        # 分析耗时 EMA（ms）：自适应跳帧的输入信号
+                        self._proc_ms_ema = (self._proc_ms_ema * 0.9
+                                             + (time.monotonic() - _t_proc) * 1000.0 * 0.1)
                         fa.fps = round(self.fps, 1)
                         self.manager.on_frame(fa, self.fps)
                         if self.classroom is not None:
@@ -240,6 +251,17 @@ class Pipeline:
 
                 self._encode(frame, cv2)
                 frame_i += 1
+
+                # 每 2 秒评估一次是否调整跳帧步长：30fps 帧预算 33ms，
+                # 分析占比 >60% 加倍跳帧（上限 4），<25% 逐步回落基线
+                if analyzer is not None and now - self._last_skip_adjust >= 2.0:
+                    self._last_skip_adjust = now
+                    budget_ms = 1000.0 / 30.0
+                    if self._proc_ms_ema > budget_ms * 0.60 and self.eff_skip < 4:
+                        self.eff_skip += 1
+                    elif (self._proc_ms_ema < budget_ms * 0.25
+                          and self.eff_skip > base_skip):
+                        self.eff_skip -= 1
         except Exception as exc:
             # 采集/分析/编码任一环致命异常：记录错误并让前端降级为快照模式，
             # 而不是线程静默死亡（旧版还会跳过 cap.release / monitor.stop 造成资源泄漏）

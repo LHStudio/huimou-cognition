@@ -1,5 +1,5 @@
 /* ============================================================
-   慧眸认知 · 仪表盘样式 v1.5.1
+   慧眸认知 · 仪表盘样式
    与 pages.css 同一套设计令牌（Linear/Geist 式中性暗色 + 单强调色）
    ============================================================ */
 :root {
@@ -151,7 +151,7 @@ a:hover { color: var(--accent-2); }
   display: inline-flex; align-items: center; gap: 7px;
   font-size: 12px; color: var(--muted);
   border: 1px solid var(--line);
-  background: rgba(16, 26, 46, 0.8);
+  background: rgba(13, 13, 16, 0.85);
   border-radius: 999px; padding: 3px 11px;
 }
 .pomo-chip b { color: var(--accent-2); font-variant-numeric: tabular-nums; }
@@ -164,7 +164,7 @@ a:hover { color: var(--accent-2); }
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--muted);
   border: 1px solid var(--line);
-  background: rgba(16, 26, 46, 0.8);
+  background: rgba(13, 13, 16, 0.85);
   border-radius: 999px; padding: 3px 10px 3px 4px;
 }
 .goal-ring { width: 22px; height: 22px; transform: rotate(-90deg); }
@@ -345,7 +345,7 @@ a:hover { color: var(--accent-2); }
   position: relative;
   border-radius: 12px;
   overflow: hidden;
-  background: #060b16;
+  background: var(--bg-soft);
   aspect-ratio: 16 / 9;
 }
 .video-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -381,7 +381,7 @@ a:hover { color: var(--accent-2); }
 .chain-step {
   font-size: 11.5px; color: var(--muted);
   border: 1px solid var(--line);
-  background: rgba(16, 26, 46, 0.8);
+  background: rgba(13, 13, 16, 0.85);
   border-radius: 999px; padding: 4px 12px;
 }
 .chain-step b { color: var(--accent-2); margin-right: 4px; }
@@ -503,11 +503,11 @@ a:hover { color: var(--accent-2); }
 
 .legend { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
 .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
-.lg.focused { background: #34d399; }
+.lg.focused { background: #22c55e; }
 .lg.normal { background: #38bdf8; }
-.lg.distracted { background: #fbbf24; }
-.lg.fatigued { background: #f87171; }
-.lg.away { background: #64748b; }
+.lg.distracted { background: #f59e0b; }
+.lg.fatigued { background: #ef4444; }
+.lg.away { background: #71717a; }
 
 /* ---------------- 事件日志 ---------------- */
 .event-log {
@@ -679,7 +679,7 @@ a:hover { color: var(--accent-2); }
 }
 .toast {
   display: flex; align-items: center; gap: 9px;
-  background: rgba(16, 26, 46, 0.96);
+  background: rgba(17, 17, 20, 0.97);
   border: 1px solid var(--line);
   border-left: 3px solid var(--info);
   border-radius: 12px;

@@ -298,7 +298,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   border-radius: var(--radius);
   text-align: center;
   color: var(--muted);
-  background: rgba(16, 26, 46, 0.45);
+  background: rgba(13, 13, 16, 0.45);
 }
 .empty-box p { margin: 6px 0; }
 .empty-box .hint { font-size: 12.5px; }

@@ -1,0 +1,71 @@
+# -*- coding: utf-8 -*-
+"""应用级设置：少量用户偏好（演示面板开关等）持久化到 data/settings.json。
+
+与 config.py 的区别：config 是算法阈值/启动参数（改代码或命令行），本模块
+是运行时可改、立即生效并跨页面共享的用户设置。文件损坏/字段缺失一律回退默认值。
+"""
+import json
+import threading
+
+import config as app_config
+
+_LOCK = threading.Lock()
+
+# 全部设置项与默认值。新增设置只需在这里登记，GET/POST 自动生效。
+DEFAULTS = {
+    # 仪表盘是否显示「答辩演示快捷键」面板（1/2/3/4/0 快捷键同步生效/失效）
+    "demo_panel": False,
+}
+
+_PATH = app_config.DATA_DIR / "settings.json"
+
+# 内存覆盖层：磁盘写失败（只读目录/磁盘满）时本次运行内的修改依然生效
+_MEMORY = {}
+
+
+def _load_raw():
+    raw = dict(_MEMORY)
+    try:
+        with open(_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            for k, v in data.items():
+                raw.setdefault(k, v)
+    except Exception:
+        pass
+    return raw
+
+
+def get_settings():
+    """当前设置（缺省字段补默认值）。"""
+    with _LOCK:
+        raw = _load_raw()
+    out = dict(DEFAULTS)
+    for k in DEFAULTS:
+        if k in raw:
+            out[k] = raw[k]
+    # demo_panel 必须是布尔
+    out["demo_panel"] = bool(out["demo_panel"])
+    return out
+
+
+def update_settings(patch):
+    """合并写入设置，返回更新后的完整设置。仅接受已登记的字段。"""
+    if not isinstance(patch, dict):
+        patch = {}
+    with _LOCK:
+        for k in DEFAULTS:
+            if k in patch:
+                v = bool(patch[k]) if isinstance(DEFAULTS[k], bool) else patch[k]
+                _MEMORY[k] = v
+        raw = _load_raw()
+        for k in DEFAULTS:
+            if k in _MEMORY:
+                raw[k] = _MEMORY[k]
+        try:
+            app_config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with open(_PATH, "w", encoding="utf-8") as f:
+                json.dump(raw, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass   # 写盘失败不致命：内存覆盖层保证本次运行内仍然生效
+    return get_settings()
