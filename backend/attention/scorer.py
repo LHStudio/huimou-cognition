@@ -29,7 +29,8 @@ class AttentionScorer:
         self.last_switch_ts = start_ts if start_ts is not None else 0.0
         self.last_ts = None
         self.components = {"gaze": 0.7, "head": 0.7, "stability": 0.7,
-                           "alertness": 0.7, "engagement": 0.7, "expression": 0.7}
+                           "alertness": 0.7, "engagement": 0.7, "expression": 0.7,
+                           "posture": 0.7}
         self._cond_since = {}          # 状态条件计时
         self._closed_since = None      # 长闭眼计时（帧级信号）
         self.yawn_recent = []          # 近 60s 哈欠时间戳
@@ -93,6 +94,15 @@ class AttentionScorer:
             expr_comp = _clamp(1.0 - 0.70 * getattr(fa, "confusion", 0.0)
                                - 0.45 * getattr(fa, "boredom", 0.0)
                                + 0.12 * getattr(fa, "smile", 0.0), 0.05, 1.0)
+            # 身体姿态（v1.7.0 第 7 维）：手靠近面部（托腮/玩手机）与躯干倾斜扣分；
+            # Pose 关闭/不可用时取中性值，不误伤
+            if getattr(fa, "pose_ok", False):
+                hand = _clamp(getattr(fa, "hand_face", 0.0))
+                tilt = _clamp(abs(getattr(fa, "torso_tilt", 0.0))
+                              / max(1e-6, getattr(cfg, "torso_tilt_limit_deg", 30.0)))
+                posture_comp = _clamp(1.0 - 0.62 * hand ** 1.1 - 0.38 * tilt ** 1.2)
+            else:
+                posture_comp = 0.7
 
             weighted = (
                 cfg.w_gaze * gaze_comp
@@ -101,6 +111,7 @@ class AttentionScorer:
                 + cfg.w_alertness * alert_comp
                 + cfg.w_engagement * eng_comp
                 + cfg.w_expression * expr_comp
+                + getattr(cfg, "w_posture", 0.10) * posture_comp
             )
             # 视线门控：视线严重偏离时，其他维度得分不能独立撑起高分
             gate = cfg.gate_base + (1.0 - cfg.gate_base) * gaze_comp
@@ -122,6 +133,7 @@ class AttentionScorer:
                 "alertness": round(alert_comp, 3),
                 "engagement": round(eng_comp, 3),
                 "expression": round(expr_comp, 3),
+                "posture": round(posture_comp, 3),
             }
             self.absent_since = None
         else:
@@ -129,7 +141,8 @@ class AttentionScorer:
                 self.absent_since = ts
             raw = 0.0
             self.components = {"gaze": 0.0, "head": 0.0, "stability": 0.0,
-                               "alertness": 0.0, "engagement": 0.0, "expression": 0.0}
+                               "alertness": 0.0, "engagement": 0.0, "expression": 0.0,
+                               "posture": 0.0}
 
         # ---- 平滑（不对称 EMA：升分快、降分慢）----
         # 上升侧用更短的时间常数（ema_tau_up_s）：回到屏幕/专注时分数更快跟手；

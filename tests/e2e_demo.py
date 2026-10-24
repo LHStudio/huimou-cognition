@@ -220,9 +220,9 @@ def main():
                         "components", "pomodoro", "goal", "focus_streak", "env",
                         "expression", "input", "forecast"):
                 check(f"指标字段 {key}", key in last)
-            check("六维融合分", all(k in (last.get("components") or {})
-                                    for k in ("gaze", "head", "stability",
-                                              "alertness", "engagement", "expression")))
+            check("七维融合分", all(k in (last.get("components") or {})
+                                    for k in ("gaze", "head", "stability", "alertness",
+                                              "engagement", "expression", "posture")))
             expr_last = last.get("expression") or {}
             check("表情字段", all(k in expr_last for k in ("confusion", "boredom", "smile",
                                                             "label", "label_cn")), str(expr_last))

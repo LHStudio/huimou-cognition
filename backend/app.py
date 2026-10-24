@@ -445,7 +445,8 @@ def create_app(cfg):
                 "视线H", "视线V", "综合H", "综合V", "EAR", "PERCLOS", "眨眼频率",
                 "MAR", "小动作", "距离比", "人脸", "环境亮度", "他人干扰",
                 "困惑度", "无聊度", "微笑度", "表情", "键鼠频次", "分心风险",
-                "视线分", "头部分", "稳定分", "清醒分", "投入分", "表情分",
+                "视线分", "头部分", "稳定分", "清醒分", "投入分", "表情分", "姿态分",
+                "手脸接近", "躯干倾斜(°)",
                 "当前应用", "桌面分类",
             ])
             for r in records:
@@ -460,7 +461,8 @@ def create_app(cfg):
                     r.get("confusion", 0.0), r.get("boredom", 0.0), r.get("smile", 0.0),
                     r.get("expression", ""), r.get("input_rate", 0.0), r.get("risk", 0.0),
                     c.get("gaze"), c.get("head"), c.get("stability"), c.get("alertness"),
-                    c.get("engagement"), c.get("expression"),
+                    c.get("engagement"), c.get("expression"), c.get("posture"),
+                    r.get("hand_face", 0.0), r.get("torso_tilt", 0.0),
                     r.get("app", ""), r.get("app_category", ""),
                 ])
             return buf.getvalue()
@@ -2854,7 +2856,7 @@ a {{ color:#22d3ee; text-decoration:none; }}
   <img src="/static/img/logo.svg" alt="慧眸认知">
   <h1>慧眸认知</h1>
   <p class="en">HuiMou Cognition</p>
-  <p class="slogan">多模态学习状态感知系统 · 视线 / 头姿 / 眼动 / 表情 / 键鼠行为六维融合</p>
+  <p class="slogan">多模态学习状态感知系统 · 视线 / 头姿 / 眼动 / 表情 / 键鼠 / 身体姿态七维融合</p>
   <span class="ver">版本 v{ver}</span>
   <p class="author">Design by <b>LHStudio</b></p>
 </div>

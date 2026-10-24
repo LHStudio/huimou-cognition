@@ -55,6 +55,11 @@ class FrameAnalysis:
     # ---- 键盘鼠标行为（由桌面监控线程统计，仅计数）----
     input_rate: float = 0.0         # 键鼠输入频率（次/分）
 
+    # ---- 身体姿态（MediaPipe Pose，主脸单人；v1.7.0 第 7 维）----
+    pose_ok: bool = False           # 本帧是否取得有效姿态数据（关闭/不可用为 False）
+    hand_face: float = 0.0          # 手腕靠近面部程度 0~1（托腮/玩手机）
+    torso_tilt: float = 0.0         # 躯干（双肩连线）倾斜角（度）
+
     # ---- 执行层 ----
     fps: float = 0.0
     extra_analyses: object = None   # 其他人脸的轻量分析（课堂模式逐人统计用）

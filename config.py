@@ -82,7 +82,7 @@ class Config:
         self.host = "127.0.0.1"
         self.port = 8012
         self.open_browser = True
-        self.version = "1.6.1"
+        self.version = "1.7.0"
 
         # ---------------- 采集 ----------------
         self.camera_index = 0
@@ -126,13 +126,18 @@ class Config:
         self.fidget_window_s = 10.0        # 小动作（头部姿态波动）统计窗口
         self.fidget_high = 0.55            # 归一化小动作分 > 该值视为焦躁
 
-        # ---------------- 注意力融合（六维：视线/头部/稳定/清醒/键鼠/表情）----------------
-        self.w_gaze = 0.38
-        self.w_head = 0.20
-        self.w_stability = 0.15
-        self.w_alertness = 0.12
-        self.w_engagement = 0.09     # 键鼠活跃度（键盘鼠标行为融合）
-        self.w_expression = 0.06     # 表情状态（困惑/无聊/愉悦）
+        # ---------------- 注意力融合（七维：视线/头部/稳定/清醒/键鼠/表情/身体姿态）----------------
+        # v1.7.0 加入"身体姿态"维度（MediaPipe Pose，主脸单人），原六维按比例归一
+        self.w_gaze = 0.34
+        self.w_head = 0.18
+        self.w_stability = 0.14
+        self.w_alertness = 0.11
+        self.w_engagement = 0.08     # 键鼠活跃度（键盘鼠标行为融合）
+        self.w_expression = 0.05     # 表情状态（困惑/无聊/愉悦）
+        self.w_posture = 0.10        # 身体姿态（手脸距离/躯干倾斜）
+        # MediaPipe Pose 开关（关闭或模型不可用时该维度取中性值，不参与事件）
+        self.pose_enabled = True
+        self.torso_tilt_limit_deg = 30.0   # 躯干倾斜归一上限（度）
         self.ema_tau_s = 1.2               # 注意力分数下降侧平滑时间常数（防抖）
         self.ema_tau_up_s = 0.6            # 上升侧时间常数（更快，进入专注的分数响应更跟手）
         self.eye_deg_per_unit_h = 75.0     # 眼球水平归一化偏移 -> 角度
@@ -196,6 +201,14 @@ class Config:
         self.phone_suspect_deg = 28.0      # 低头角度阈值
         self.phone_suspect_hold_s = 8.0    # 持续时长
         self.phone_suspect_interval_s = 180.0  # 提醒间隔
+
+        # ---------------- 身体姿态提醒（MediaPipe Pose，v1.7.0） ----------------
+        self.hand_face_alert = 0.55        # 手脸接近度阈值（托腮/玩手机）
+        self.hand_face_hold_s = 8.0        # 持续时长
+        self.hand_face_interval_s = 180.0  # 提醒间隔
+        self.slouch_deg = 22.0             # 躯干倾斜阈值（转身/侧趴）
+        self.slouch_hold_s = 10.0
+        self.slouch_interval_s = 180.0
 
         # ---------------- 久坐提醒 ----------------
         self.sedentary_interval_s = 45 * 60.0   # 连续在座时长

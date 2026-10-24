@@ -213,7 +213,8 @@ def components_radar(component_avgs):
     cx, cy, R = 230, 162, 106
     labels = [("gaze", "视线聚焦"), ("head", "头部朝向"),
               ("stability", "姿态稳定"), ("alertness", "清醒程度"),
-              ("engagement", "键鼠投入"), ("expression", "表情状态")]
+              ("engagement", "键鼠投入"), ("expression", "表情状态"),
+              ("posture", "身体姿态")]
     parts = [f'<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" '
              f'font-family="ui-sans-serif,system-ui,sans-serif">']
     n = len(labels)

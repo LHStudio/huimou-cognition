@@ -25,30 +25,36 @@ PHASES = [
     (55, "focused", dict(h=0.0, hs=3.5, v=-1.0, vs=3.0, perclos=0.05,
                          blink=16.0, fidget=0.10, yawn=0.0, closeness=1.00,
                          present=True, bright=115.0, desk=DESKTOP_STUDY,
-                         conf=0.16, bore=0.05, smil=0.10, input=96.0)),
+                         conf=0.16, bore=0.05, smil=0.10, input=96.0,
+                         hand=0.05, tilt=2.0)),
     (25, "normal", dict(h=14.0, hs=6.0, v=-3.0, vs=5.0, perclos=0.08,
                         blink=14.0, fidget=0.30, yawn=0.0, closeness=1.02,
                         present=True, bright=112.0, desk=DESKTOP_STUDY,
-                        conf=0.20, bore=0.16, smil=0.05, input=34.0)),
+                        conf=0.20, bore=0.16, smil=0.05, input=34.0,
+                        hand=0.15, tilt=3.0)),
     # 低头阅读/记笔记：视线向下但姿态稳定 -> 阅读姿态识别，不算分心
     (35, "reading", dict(h=4.0, hs=3.0, v=-50.0, vs=4.0, perclos=0.06,
                          blink=14.0, fidget=0.14, yawn=0.0, closeness=1.02,
                          present=True, bright=110.0, desk=DESKTOP_PDF,
-                         conf=0.30, bore=0.08, smil=0.02, input=62.0)),
+                         conf=0.30, bore=0.08, smil=0.02, input=62.0,
+                         hand=0.10, tilt=2.0)),
     # 分心阶段中段模拟"他人进入画面"（他人干扰检测）；桌面切到娱乐应用
     (30, "distracted", dict(h=36.0, hs=8.0, v=-4.0, vs=7.0, perclos=0.06,
                             blink=19.0, fidget=0.38, yawn=0.0, closeness=1.05,
                             present=True, bright=108.0, desk=DESKTOP_FUN,
-                            conf=0.12, bore=0.52, smil=0.08, input=8.0)),
+                            conf=0.12, bore=0.52, smil=0.08, input=8.0,
+                            hand=0.72, tilt=10.0)),
     (40, "focused", dict(h=-1.0, hs=4.0, v=-1.0, vs=3.0, perclos=0.05,
                          blink=15.0, fidget=0.12, yawn=0.0, closeness=1.00,
                          present=True, bright=115.0, desk=DESKTOP_STUDY,
-                         conf=0.15, bore=0.06, smil=0.12, input=88.0)),
+                         conf=0.15, bore=0.06, smil=0.12, input=88.0,
+                         hand=0.05, tilt=2.0)),
     # 疲劳阶段：低头犯困（深度低头）+ 含"光线变暗"窗口（环境光线检测）
     (45, "fatigued", dict(h=5.0, hs=6.0, v=-46.0, vs=5.0, perclos=0.38,
                           blink=7.5, fidget=0.20, yawn=1.0, closeness=1.08,
                           present=True, bright=92.0, desk=DESKTOP_NOTES,
-                          conf=0.22, bore=0.62, smil=0.0, input=12.0)),
+                          conf=0.22, bore=0.62, smil=0.0, input=12.0,
+                          hand=0.58, tilt=14.0)),
     (12, "away", dict(h=0.0, hs=2.0, v=0.0, vs=2.0, perclos=0.05,
                       blink=16.0, fidget=0.0, yawn=0.0, closeness=1.0,
                       present=False, bright=100.0, desk=DESKTOP_IDLE,
@@ -56,11 +62,13 @@ PHASES = [
     (45, "focused", dict(h=-2.0, hs=4.0, v=-2.0, vs=3.5, perclos=0.06,
                          blink=16.0, fidget=0.12, yawn=0.0, closeness=0.98,
                          present=True, bright=115.0, desk=DESKTOP_STUDY,
-                         conf=0.18, bore=0.05, smil=0.10, input=92.0)),
+                         conf=0.18, bore=0.05, smil=0.10, input=92.0,
+                         hand=0.05, tilt=2.0)),
     (25, "normal", dict(h=14.0, hs=7.0, v=-3.0, vs=5.0, perclos=0.09,
                         blink=15.0, fidget=0.32, yawn=0.0, closeness=1.00,
                         present=True, bright=112.0, desk=DESKTOP_NOTES,
-                        conf=0.24, bore=0.20, smil=0.04, input=28.0)),
+                        conf=0.24, bore=0.20, smil=0.04, input=28.0,
+                        hand=0.18, tilt=4.0)),
 ]
 CYCLE = sum(p[0] for p in PHASES)   # 312 秒
 
@@ -247,4 +255,9 @@ class DemoSource:
 
         # ---- 键鼠活跃度（键盘鼠标行为融合）----
         fa.input_rate = max(0.0, P.get("input", 40.0) + rng.gauss(0, 4.0))
+
+        # ---- 身体姿态（v1.7.0 第 7 维剧本信号）----
+        fa.pose_ok = True
+        fa.hand_face = max(0.0, min(1.0, P.get("hand", 0.05) + rng.gauss(0, 0.03)))
+        fa.torso_tilt = max(0.0, P.get("tilt", 2.0) + rng.gauss(0, 1.0))
         return fa

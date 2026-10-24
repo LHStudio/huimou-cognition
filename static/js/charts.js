@@ -229,7 +229,7 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.values = { gaze: 0.7, head: 0.7, stability: 0.7, alertness: 0.7,
-                      engagement: 0.7, expression: 0.7 };
+                      engagement: 0.7, expression: 0.7, posture: 0.7 };
     }
     set(components) {
       if (components) this.values = Object.assign(this.values, components);
@@ -248,6 +248,7 @@
         ["alertness", "清醒程度"],
         ["engagement", "键鼠投入"],
         ["expression", "表情状态"],
+        ["posture", "身体姿态"],
       ];
       const n = axes.length;
       const angle = (i) => -Math.PI / 2 + (i * Math.PI * 2) / n;

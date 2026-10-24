@@ -70,6 +70,8 @@ class SessionManager:
         self._head_down_since = None
         self._tilt_since = None
         self._phone_since = None
+        self._hand_since = None
+        self._slouch_since = None
         self._sedentary_acc = 0.0
         self._away_since = None
 
@@ -121,6 +123,8 @@ class SessionManager:
             self._head_down_since = None
             self._tilt_since = None
             self._phone_since = None
+            self._hand_since = None
+            self._slouch_since = None
             self._sedentary_acc = 0.0
             self._away_since = None
             self.app_time = {}
@@ -398,6 +402,8 @@ class SessionManager:
                 self._head_down_since = None
                 self._tilt_since = None
                 self._phone_since = None
+                self._hand_since = None
+                self._slouch_since = None
                 # 离开超过阈值视为起身，重置久坐计时
                 if self._away_since is None:
                     self._away_since = st
@@ -511,6 +517,30 @@ class SessionManager:
         else:
             self._phone_since = None
 
+        # 手部靠近面部（托腮/玩手机；MediaPipe Pose 姿态维度，v1.7.0）
+        if (getattr(fa, "pose_ok", False)
+                and getattr(fa, "hand_face", 0.0) >= cfg.hand_face_alert):
+            if self._hand_since is None:
+                self._hand_since = st
+            elif st - self._hand_since >= cfg.hand_face_hold_s:
+                self._throttled(st, "hand_face", cfg.hand_face_interval_s,
+                                "检测到手部靠近面部（疑似托腮/玩手机），建议保持端正坐姿",
+                                "info")
+        else:
+            self._hand_since = None
+
+        # 躯干倾斜（转身/侧趴；姿态维度）
+        if (getattr(fa, "pose_ok", False)
+                and abs(getattr(fa, "torso_tilt", 0.0)) >= cfg.slouch_deg):
+            if self._slouch_since is None:
+                self._slouch_since = st
+            elif st - self._slouch_since >= cfg.slouch_hold_s:
+                self._throttled(st, "slouch", cfg.slouch_interval_s,
+                                "身体倾斜明显（躯干 %.0f°），建议转回正对屏幕的坐姿"
+                                % abs(fa.torso_tilt), "info")
+        else:
+            self._slouch_since = None
+
         # 头部倾斜
         if abs(fa.roll) > cfg.tilt_deg:
             if self._tilt_since is None:
@@ -550,6 +580,8 @@ class SessionManager:
             "smile": round(getattr(fa, "smile", 0.0), 3),
             "expression": getattr(fa, "expression", "neutral"),
             "input_rate": round(getattr(fa, "input_rate", 0.0), 1),
+            "hand_face": round(getattr(fa, "hand_face", 0.0), 3),
+            "torso_tilt": round(getattr(fa, "torso_tilt", 1), 1),
             "risk": round(float((self.forecast or {}).get("risk") or 0.0), 3),
             "app": (self.desktop or {}).get("app", ""),
             "app_category": (self.desktop or {}).get("category", ""),

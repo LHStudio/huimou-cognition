@@ -23,6 +23,16 @@ class Analyzer:
         self.yawns = blink.YawnDetector(cfg)
         self.fidget = behavior.FidgetTracker(cfg)
         self.expr = ExpressionAnalyzer(cfg)
+        # 身体姿态（v1.7.0 第 7 维，主脸单人）：模型缺失/关闭时为 None，评分取中性值
+        self.body_pose = None
+        if getattr(cfg, "pose_enabled", True):
+            try:
+                from backend.vision import pose as pose_mod
+                proc = pose_mod.PoseProcessor()
+                if proc.available:
+                    self.body_pose = proc
+            except Exception:
+                self.body_pose = None
 
         self.baseline = self._load_baseline()
         self.baseline = self.baseline or {}   # 空 dict = 未校准
@@ -331,6 +341,15 @@ class Analyzer:
         exc, exb, exs, exl = self.expr.update(ts, blendshapes=main_bs,
                                               pts=pts, face_h=face_h)
         fa.confusion, fa.boredom, fa.smile, fa.expression = exc, exb, exs, exl
+
+        # 5b-2) 身体姿态（MediaPipe Pose 单人；只服务主学习者，v1.7.0）
+        if self.body_pose is not None:
+            pf = self.body_pose.process(frame_bgr, ts)
+            if pf:
+                fa.pose_ok = True
+                fa.hand_face = pf["hand_face"]
+                fa.torso_tilt = pf["torso_tilt"]
+
         # 5c) 在线采样到表情分类头样本库（高置信帧，节流写入）
         if main_bs:
             try:

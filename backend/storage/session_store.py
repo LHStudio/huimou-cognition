@@ -63,7 +63,9 @@ RECORD_COLS = (
     "phase", "brightness", "extra_faces",
     "confusion", "boredom", "smile", "expression", "input_rate", "risk",
     "yawning", "app", "app_category",
-    "c_gaze", "c_head", "c_stability", "c_alertness", "c_engagement", "c_expression",
+    "hand_face", "torso_tilt",
+    "c_gaze", "c_head", "c_stability", "c_alertness", "c_engagement",
+    "c_expression", "c_posture",
 )
 
 # 旧版本数据库的增量迁移列
@@ -82,6 +84,9 @@ MIGRATION_COLS = (
     ("app_category", "TEXT"),
     ("c_engagement", "REAL"),
     ("c_expression", "REAL"),
+    ("hand_face", "REAL"),
+    ("torso_tilt", "REAL"),
+    ("c_posture", "REAL"),
 )
 
 
@@ -170,7 +175,7 @@ class SessionStore:
     @staticmethod
     def _record_val(r, col):
         if col in ("c_gaze", "c_head", "c_stability", "c_alertness",
-                   "c_engagement", "c_expression"):
+                   "c_engagement", "c_expression", "c_posture"):
             src = r.get("components") or {}
             return float(src.get(col[2:], 0.0))
         if col in ("present", "yawning"):
@@ -302,6 +307,7 @@ class SessionStore:
                 "gaze": rec.pop("c_gaze"), "head": rec.pop("c_head"),
                 "stability": rec.pop("c_stability"), "alertness": rec.pop("c_alertness"),
                 "engagement": rec.pop("c_engagement"), "expression": rec.pop("c_expression"),
+                "posture": rec.pop("c_posture"),
             }
             out.append(rec)
         return out

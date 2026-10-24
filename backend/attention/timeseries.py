@@ -176,7 +176,8 @@ def compute_summary(records, events, meta):
     minute_ys = [p["avg_score"] for p in per_minute]
     slope = linear_slope(minute_xs, minute_ys) if len(minute_xs) >= 2 else 0.0
 
-    comp_keys = ("gaze", "head", "stability", "alertness", "engagement", "expression")
+    comp_keys = ("gaze", "head", "stability", "alertness", "engagement",
+                 "expression", "posture")
     component_avgs = {}
     for k in comp_keys:
         vals = [(r.get("components") or {}).get(k) for r in records]
