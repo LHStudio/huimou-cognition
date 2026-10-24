@@ -316,6 +316,12 @@ class SessionManager:
         res = self.predictor.predict(self.records)
         if res is None:
             return
+        # 风险 EMA 平滑：单次推理抖动大，直接展示会"忽高忽低"；
+        # 平滑后再用于 KPI 展示与预警事件（首次直接采用）
+        prev = (self.forecast or {}).get("risk")
+        risk = res.get("risk")
+        if isinstance(risk, (int, float)) and isinstance(prev, (int, float)):
+            res = dict(res, risk=round(0.6 * risk + 0.4 * prev, 3))
         self.forecast = res
         if (self.active and res["risk"] >= self.cfg.predict_risk_warn
                 and self.scorer.state not in ("distracted", "fatigued", "away")):

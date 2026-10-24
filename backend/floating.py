@@ -71,6 +71,7 @@ class FloatingWidget:
         self._drag = None               # 拖动起点 {"x":..,"y":..,"wx":..,"wy":..,"moved":False}
         self._stop_flag = False         # 数据轮询线程退出标志
         self._root = None               # run() 内创建；request_stop 可能早于 run 调用
+        self._last_ball = None          # 圆球上次渲染值（去抖：值不变不重绘）
 
     def request_stop(self):
         """请求关闭悬浮窗（可在任意线程调用）：数据线程停止轮询，
@@ -95,7 +96,9 @@ class FloatingWidget:
         self.root = tk.Tk()
         self.root.overrideredirect(True)          # 无标题栏/边框
         self.root.attributes("-topmost", True)    # 悬浮在所有应用之上
+        self.root.configure(bg=BG_KEY)            # 根窗口底色=键色：未铺控件处透明（否则展开后露白块）
         self.root.attributes("-transparentcolor", BG_KEY)
+        self.root.resizable(False, False)
         sw = self.root.winfo_screenwidth()
         self.root.geometry("+%d+%d" % (sw - BALL - 36, 130))
 
@@ -112,7 +115,8 @@ class FloatingWidget:
             BALL // 2, BALL // 2 + 14, text="等待", fill="#04121a",
             font=("Microsoft YaHei", 9))
 
-        # 事件：拖动 / 单击展开 / 右键菜单
+        # 事件：拖动 / 单击展开 / 右键菜单（拖拽用屏幕坐标，见 _on_motion）
+        self.ball.configure(cursor="hand2")
         self.ball.bind("<ButtonPress-1>", self._on_press)
         self.ball.bind("<B1-Motion>", self._on_motion)
         self.ball.bind("<ButtonRelease-1>", self._on_release)
@@ -187,8 +191,12 @@ class FloatingWidget:
         else:
             self.panel.pack_forget()
             w, h = BALL, BALL
-        x = self.root.winfo_x()
-        y = self.root.winfo_y()
+        x, y = self.root.winfo_x(), self.root.winfo_y()
+        # 钳位在屏幕内（圆球保持在光标下，面板不伸出屏幕）
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        x = max(0, min(x, sw - w - 2))
+        y = max(0, min(y, sh - h - 2))
         self.root.geometry("%dx%d+%d+%d" % (w, h, x, y))
 
     def _open_main(self, event=None):
@@ -201,20 +209,20 @@ class FloatingWidget:
 
     # ---- 拖动与点击 ----
     def _on_press(self, ev):
-        self._drag = {"x": ev.x, "y": ev.y,
+        # 记录屏幕坐标（ev.x_root）：拖动窗口时组件相对坐标不变、屏幕坐标才真实反映移动量
+        self._drag = {"sx": ev.x_root, "sy": ev.y_root,
                       "wx": self.root.winfo_x(), "wy": self.root.winfo_y(),
                       "moved": False}
 
     def _on_motion(self, ev):
         if not self._drag:
             return
-        dx = (ev.x - self._drag["x"]) + (self.root.winfo_x() - self._drag["wx"])
-        dy = (ev.y - self._drag["y"]) + (self.root.winfo_y() - self._drag["wy"])
-        if abs(ev.x - self._drag["x"]) > 6 or abs(ev.y - self._drag["y"]) > 6:
+        dx = ev.x_root - self._drag["sx"]
+        dy = ev.y_root - self._drag["sy"]
+        if abs(dx) > 5 or abs(dy) > 5:
             self._drag["moved"] = True
         if self._drag["moved"]:
-            self.root.geometry("+%d+%d" % (self._drag["wx"] + ev.x - self._drag["x"],
-                                           self._drag["wy"] + ev.y - self._drag["y"]))
+            self.root.geometry("+%d+%d" % (self._drag["wx"] + dx, self._drag["wy"] + dy))
 
     def _on_release(self, ev):
         moved = bool(self._drag and self._drag["moved"])
@@ -245,22 +253,29 @@ class FloatingWidget:
         if not self._stop_flag:
             self.root.after(400, self._drain_queue)
 
+    def _set_ball(self, score, label, color):
+        """仅当显示值变化时才重配画布：transparentcolor 窗口重绘会引起闪烁，
+        空闲时分数几乎不动，跳过无效重绘可消除"鼠标一移就抽搐"的观感。"""
+        key = (score, label, color)
+        if key == self._last_ball:
+            return
+        self._last_ball = key
+        self.ball.itemconfigure(self._ring, fill=color)
+        self.ball.itemconfigure(self._ball_score, text=score)
+        self.ball.itemconfigure(self._ball_state, text=label)
+
     def _render(self):
         d = self._data
         if not d:
-            self.ball.itemconfigure(self._ring, fill=STATE_COLORS["unknown"])
-            self.ball.itemconfigure(self._ball_score, text="--", fill=MUTED)
-            self.ball.itemconfigure(self._ball_state, text="离线", fill=TEXT)
+            self._set_ball("--", "离线", STATE_COLORS["unknown"])
             return
         state = d.get("state") or "unknown"
         color = STATE_COLORS.get(state, STATE_COLORS["unknown"])
         # 始终显示实时分数（评分链路在未开会话时也在运行），会话中是主要场景
         score = "%.1f" % (d.get("score") or 0.0)
         label = STATE_LABELS.get(state, state)
+        self._set_ball(score, label, color)
 
-        self.ball.itemconfigure(self._ring, fill=color)
-        self.ball.itemconfigure(self._ball_score, text=score)
-        self.ball.itemconfigure(self._ball_state, text=label)
         self._p_score.configure(text=score, fg=color)
         self._p_state.configure(text=label + (" · 学习中" if d.get("session_active") else " · 未开始会话"),
                                 fg=color if d.get("session_active") else MUTED)

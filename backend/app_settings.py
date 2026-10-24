@@ -17,6 +17,11 @@ DEFAULTS = {
     "demo_panel": False,
     # 桌面悬浮窗：run_app.py 启动时读取，置顶小球实时显示分数（重启应用后生效）
     "floating": False,
+    # AI 大模型（DeepSeek 等 OpenAI 兼容端点）：设置页可改，覆盖 .env 同名变量；
+    # API key 为敏感信息，API 层脱敏（读取只返回是否已设置），文件不进版本库
+    "llm_base_url": "",
+    "llm_api_key": "",
+    "llm_model": "",
 }
 
 _PATH = app_config.DATA_DIR / "settings.json"

@@ -56,6 +56,18 @@ def build_config(args):
     cfg.host = args.host
     cfg.port = args.port
     cfg.open_browser = not args.no_browser
+    # 设置页保存的 LLM 配置优先于 .env（非空才覆盖；空值=未在界面设置，走 env 兜底）
+    try:
+        from backend import app_settings
+        s = app_settings.get_settings()
+        if s.get("llm_base_url"):
+            cfg.llm_base_url = s["llm_base_url"]
+        if s.get("llm_api_key"):
+            cfg.llm_api_key = s["llm_api_key"]
+        if s.get("llm_model"):
+            cfg.llm_model = s["llm_model"]
+    except Exception:
+        pass
     return cfg
 
 

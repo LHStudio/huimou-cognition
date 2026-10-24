@@ -96,19 +96,19 @@
         ctx.fillStyle = TEXT;
         ctx.fillText(fmtTime(t), x, h - B + 4);
       }
-      // 均值线（可见窗口内的动态平均值，随数据实时调整）
+      // 均值线（可见窗口内的动态平均值）：虚线画在数据层之下，
+      // 数值文字记录位置、最后再画，避免被面积/曲线盖住
+      let avgLabel = null;
       if (this.data.length) {
         let sum = 0;
         for (const p of this.data) sum += p.score;
         const avg = sum / this.data.length;
         const ya = Y(avg);
+        avgLabel = { y: ya, text: "均值 " + avg.toFixed(1) };
         ctx.setLineDash([4, 6]);
         ctx.strokeStyle = "rgba(245,158,11,0.45)";
         ctx.beginPath(); ctx.moveTo(L, ya); ctx.lineTo(w - R, ya); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = "rgba(245,158,11,0.85)";
-        ctx.textAlign = "left"; ctx.textBaseline = "bottom";
-        ctx.fillText("均值 " + avg.toFixed(1), L + 4, ya - 3);
       }
 
       if (this.data.length < 2) return;
@@ -157,6 +157,18 @@
       ctx.arc(X(last.t), Y(last.score), 4, 0, Math.PI * 2);
       ctx.fillStyle = STATE_COLORS[last.state] || ACCENT;
       ctx.fill();
+
+      // 均值文字最后绘制（永远在面积/曲线之上），带半透明底避免与网格混叠
+      if (avgLabel) {
+        ctx.font = "11px sans-serif";
+        const tw = ctx.measureText(avgLabel.text).width;
+        const ty = Math.max(T + 12, avgLabel.y - 4);
+        ctx.fillStyle = "rgba(9,9,11,0.75)";
+        ctx.fillRect(L + 2, ty - 12, tw + 10, 15);
+        ctx.fillStyle = "rgba(245,158,11,0.95)";
+        ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+        ctx.fillText(avgLabel.text, L + 7, ty + 1);
+      }
     }
   }
 

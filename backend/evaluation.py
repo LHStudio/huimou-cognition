@@ -386,43 +386,16 @@ def _agent_review(cfg, rule_eval, ctx):
                              "highlights", "issues", "actions")},
                            ensure_ascii=False))},
         ],
-        "tools": _AGENT_TOOLS,
-        "tool_choice": "auto",
+        # v1.7.1 提速：单轮直出 JSON。统计数据与规则草稿已在提示词里，
+        # 之前最多 3 轮工具调用让一次评价 30~90 秒（每轮都是一次完整 LLM 往返）；
+        # 工具对评价质量没有可感知增益，去掉后延迟约降为原来的 1/3
         "temperature": 0.3,
-        "max_tokens": 900,
+        "max_tokens": 800,
     }
-    tools_used = []
-    for _ in range(3):
-        data = coach._http_chat(cfg, payload)
-        msg = (data.get("choices") or [{}])[0].get("message") or {}
-        calls = msg.get("tool_calls") or []
-        if not calls:
-            obj = _parse_json(msg.get("content") or "")
-            if not obj:
-                return None, tools_used
-            return obj, tools_used
-        payload["messages"].append({"role": "assistant", "content": msg.get("content") or "",
-                                    "tool_calls": calls})
-        for call in calls[:3]:
-            fn = (call.get("function") or {})
-            name = str(fn.get("name") or "")
-            try:
-                args = json.loads(fn.get("arguments") or "{}")
-                if not isinstance(args, dict):
-                    args = {}
-            except Exception:
-                args = {}
-            try:
-                result = coach._run_tool(name, args, ctx)
-                ok = True
-            except Exception:
-                result, ok = {"error": "工具执行失败"}, False
-            tools_used.append({"name": name, "ok": ok})
-            payload["messages"].append({
-                "role": "tool", "tool_call_id": str(call.get("id") or ""),
-                "content": json.dumps(result, ensure_ascii=False, default=str)[:2000],
-            })
-    return None, tools_used
+    data = coach._http_chat(cfg, payload)
+    msg = (data.get("choices") or [{}])[0].get("message") or {}
+    obj = _parse_json(msg.get("content") or "")
+    return (obj, []) if obj else (None, [])
 
 
 def _as_list(v, limit=3, maxlen=60):

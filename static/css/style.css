@@ -333,7 +333,7 @@ a:hover { color: var(--accent-2); }
 /* ---------------- 主区：视频 + 右列 ---------------- */
 .grid-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1.08fr) 380px;
   gap: 14px;
 }
 @media (max-width: 1080px) {

@@ -45,3 +45,4 @@ id_ed25519
 
 # 用户本地课程资料/错题本（个人内容，不入库）
 data/notes/
+data/settings.json

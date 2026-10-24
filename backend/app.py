@@ -498,8 +498,11 @@ def create_app(cfg):
 
     @app.get("/api/settings")
     async def settings_get():
-        """应用设置（演示面板开关等），仪表盘启动时读取一次。"""
-        return {"ok": True, "settings": app_settings.get_settings()}
+        """应用设置（演示面板/悬浮窗/LLM 配置等）。API key 脱敏：只返回是否已设置。"""
+        s = app_settings.get_settings()
+        s["llm_api_key"] = ""
+        s["llm_api_key_set"] = bool(cfg.llm_api_key)
+        return {"ok": True, "settings": s}
 
     @app.post("/api/settings")
     async def settings_set(request: Request):
@@ -509,7 +512,21 @@ def create_app(cfg):
             body = {}
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
-        return {"ok": True, "settings": app_settings.update_settings(body)}
+        # llm_api_key 为空 = 保持现有值不变（避免"只改模型"把 key 清掉）
+        if not str(body.get("llm_api_key") or "").strip():
+            body.pop("llm_api_key", None)
+        s = app_settings.update_settings(body)
+        # LLM 配置即时生效（coach/评价每次调用都读 cfg）
+        if s.get("llm_base_url"):
+            cfg.llm_base_url = s["llm_base_url"]
+        if s.get("llm_api_key"):
+            cfg.llm_api_key = s["llm_api_key"]
+        if s.get("llm_model"):
+            cfg.llm_model = s["llm_model"]
+        s = dict(s)
+        s["llm_api_key"] = ""
+        s["llm_api_key_set"] = bool(cfg.llm_api_key)
+        return {"ok": True, "settings": s}
 
     @app.post("/api/demo/trigger")
     async def demo_trigger(request: Request):
@@ -2748,6 +2765,31 @@ a {{ color:#22d3ee; text-decoration:none; }}
 </section>
 
 <section class="card">
+  <h2>AI 大模型（DeepSeek 等，可选）</h2>
+  <div class="row">
+    <div class="info" style="flex:1">
+      <b>评价/教练智能体接入配置</b>
+      <p>填 OpenAI 兼容端点（推荐 DeepSeek：https://api.deepseek.com/v1 + deepseek-chat）。
+      保存后<b>立即生效</b>并持久化，重启不再依赖 .env；三项留空 = 未启用（走离线规则引擎）。
+      API Key 只显示是否已设置，输入框留空即保持现有 Key 不变。</p>
+    </div>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px">
+    <input id="llmUrl" placeholder="Base URL（如 https://api.deepseek.com/v1）"
+           style="flex:1 1 260px; background:var(--card-2); border:1px solid var(--line);
+                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
+    <input id="llmKey" type="password" placeholder="API Key（留空保持不变）"
+           style="flex:1 1 200px; background:var(--card-2); border:1px solid var(--line);
+                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
+    <input id="llmModel" placeholder="模型名（如 deepseek-chat）"
+           style="flex:1 1 160px; background:var(--card-2); border:1px solid var(--line);
+                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
+    <button id="btnLlmSave" class="btn primary" style="padding:9px 20px">保存</button>
+  </div>
+  <p class="hint" style="margin-top:10px">状态：<span id="llmState">…</span><span class="saved" id="llmTip">已保存 ✓</span></p>
+</section>
+
+<section class="card">
   <h2>隐私与数据</h2>
   <p class="hint">所有画面仅在本机处理，只保存数值化指标；顶栏「打码」按钮可随时开启人脸模糊 / 骨架化。
   历史会话可在 <a href="/reports">历史报告</a> 页逐条删除（记录 / 事件 / 评价一并清除）。</p>
@@ -2797,6 +2839,49 @@ demoBox.addEventListener('change', async () => {{
   renderDemo(demoBox.checked);
   const ok = await saveSetting('demo_panel', demoBox.checked, demoState, demoTip);
   if (!ok) {{ demoBox.checked = !demoBox.checked; renderDemo(demoBox.checked); }}
+}});
+
+/* AI 大模型配置（回填脱敏值；key 留空=保持不变） */
+const llmUrl = document.getElementById('llmUrl');
+const llmKey = document.getElementById('llmKey');
+const llmModel = document.getElementById('llmModel');
+const llmState = document.getElementById('llmState');
+const llmTip = document.getElementById('llmTip');
+let llmKeySet = false;
+async function loadLlm() {{
+  try {{
+    const s = (await (await fetch('/api/settings')).json()).settings || {{}};
+    llmUrl.value = s.llm_base_url || '';
+    llmModel.value = s.llm_model || '';
+    llmKeySet = !!s.llm_api_key_set;
+  }} catch (e) {{}}
+  try {{
+    const st = (await (await fetch('/api/coach/status')).json()) || {{}};
+    llmState.textContent = st.engine === 'llm'
+      ? '已接入 · 智能体模式（模型 ' + (st.model || '') + '）'
+      : '未接入 · 离线规则引擎（填写并保存后自动切换）';
+  }} catch (e) {{
+    llmState.textContent = '状态未知';
+  }}
+}}
+loadLlm();
+document.getElementById('btnLlmSave').addEventListener('click', async () => {{
+  const btn = document.getElementById('btnLlmSave');
+  btn.disabled = true;
+  try {{
+    const body = {{llm_base_url: llmUrl.value.trim(), llm_model: llmModel.value.trim()}};
+    if (llmKey.value.trim()) body.llm_api_key = llmKey.value.trim();
+    const r = await fetch('/api/settings', {{method:'POST',
+      headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(body)}});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    llmKey.value = '';
+    llmTip.classList.add('show');
+    setTimeout(() => llmTip.classList.remove('show'), 1800);
+    await loadLlm();
+  }} catch (e) {{
+    llmState.textContent = '保存失败：' + e.message;
+  }}
+  btn.disabled = false;
 }});
 
 /* 桌面悬浮窗开关 */

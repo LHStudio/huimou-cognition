@@ -234,7 +234,7 @@ def _floating_watcher(url, state):
             widget = state.get("widget")
             if on and widget is None:
                 try:
-                    w = FloatingWidget(url, opener=lambda: _open_main_window(url))
+                    w = FloatingWidget(url, opener=state.get("opener"))
 
                     def _run_widget(w=w):
                         try:
@@ -254,6 +254,25 @@ def _floating_watcher(url, state):
                 state["widget"] = None
                 _log("悬浮窗已关闭")
         time.sleep(3.0)
+
+
+def _focus_native_window():
+    """把 pywebview 主窗口调回前台（最小化则先还原）——悬浮窗"双击回桌面端"。"""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        SW_RESTORE = 9
+        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        if not hwnd:
+            return False
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, SW_RESTORE)
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
 
 
 def _open_main_window(url):
@@ -459,7 +478,16 @@ def main():
             app_settings.update_settings({"floating": True})
         except Exception:
             pass
-    floating_state = {}   # {"widget": FloatingWidget|None, "ever_started": bool}
+    floating_state = {"native": False}   # {"widget":.., "ever_started":.., "native": bool}
+
+    def _opener():
+        # 悬浮窗"回主界面"：原生窗口模式聚焦已有桌面端窗口（不开浏览器）；
+        # 找不到窗口（尚未创建/异常）或浏览器回退模式才用 Edge/Chrome app 窗口
+        if floating_state.get("native") and _focus_native_window():
+            return
+        _open_main_window(url)
+
+    floating_state["opener"] = _opener
     threading.Thread(target=_floating_watcher, args=(url, floating_state),
                      name="huimou-floating-watch", daemon=True).start()
 
@@ -474,7 +502,11 @@ def main():
 
     # 优先原生窗口（pywebview / WebView2：独立进程与任务栏图标，非浏览器）
     if not args.browser:
-        if _run_native_window(url):
+        floating_state["native"] = True
+        opened = _run_native_window(url)
+        if not opened:
+            floating_state["native"] = False
+        if opened:
             _stop_server(proc)
             if floating_state.get("ever_started"):
                 # 悬浮窗可能代开过 Edge 主窗口：收尾时清理（仅此路径需要扫描）

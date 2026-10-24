@@ -228,10 +228,12 @@
   function speak(msg) {
     if (!soundOn || !msg || !("speechSynthesis" in window)) return;
     const now = Date.now();
-    if (now - lastSpeak < 6000) return;   // 语音节流，避免连续轰炸
+    if (now - lastSpeak < 8000) return;   // 语音节流，避免连续轰炸
+    // 播报中/有待播内容时直接跳过本条：cancel+重启会把上一句拦腰截断，
+    // 是"播报卡顿、切字"的根源；宁可不播也不打断
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
     lastSpeak = now;
     try {
-      window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(msg);
       u.lang = "zh-CN";
       u.rate = 1.05;
@@ -240,8 +242,12 @@
     } catch (e) { /* 忽略语音错误 */ }
   }
 
+  let lastBeep = 0;
   function beep(kind) {
     if (!soundOn) return;
+    const wall = Date.now();
+    if (wall - lastBeep < 6000) return;   // 蜂鸣节流：事件密集时不再"滴滴"连响
+    lastBeep = wall;
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       const now = audioCtx.currentTime;
@@ -252,15 +258,15 @@
         o.type = "sine";
         o.frequency.value = f;
         g.gain.setValueAtTime(0.001, start);
-        g.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.001, start + 0.32);
+        g.gain.exponentialRampToValueAtTime(0.10, start + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.26);
         o.connect(g);
         g.connect(audioCtx.destination);
         o.start(start);
-        o.stop(start + 0.36);
+        o.stop(start + 0.30);
       };
       play(now, freq);
-      if (kind === "alert") play(now + 0.42, freq);
+      if (kind === "alert") play(now + 0.34, freq);
     } catch (e) { /* 忽略音频错误 */ }
   }
 
@@ -583,9 +589,7 @@
     toast(ev.msg || ev.etype, ev.level, ev.t);
     if (ev.level === "alert") beep("alert");
     else if (ev.level === "ok" || BEEP_ETYPES.indexOf(ev.etype) >= 0) beep("warn");
-    if (SPEAK_LEVELS[ev.level] || BEEP_ETYPES.indexOf(ev.etype) >= 0) {
-      speak(ev.msg || "");
-    }
+    if (SPEAK_LEVELS[ev.level]) speak(ev.msg || "");   // 语音只播警告/严重事件，info 不出声
   }
 
   /* ---------------- 跨会话统计 ---------------- */

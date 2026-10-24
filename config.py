@@ -82,7 +82,7 @@ class Config:
         self.host = "127.0.0.1"
         self.port = 8012
         self.open_browser = True
-        self.version = "1.7.0"
+        self.version = "1.7.1"
 
         # ---------------- 采集 ----------------
         self.camera_index = 0
@@ -231,8 +231,8 @@ class Config:
         self.predict_window_s = 30.0       # 特征窗口
         self.predict_horizon_s = 30.0      # 预警提前量（未来 30 秒）
         self.predict_interval_s = 2.0      # 预测频率
-        self.predict_risk_warn = 0.65      # 触发预警的风险阈值
-        self.predict_risk_high = 0.85      # 高风险阈值
+        self.predict_risk_warn = 0.72      # 触发预警的风险阈值（v1.7.1 上调，降低误报）
+        self.predict_risk_high = 0.90      # 高风险阈值（v1.7.1 上调）
         self.predict_min_samples = 60      # 少于该样本量退化为启发式模型
         # 时序卷积模型（双模型选型）：样本足够时与逻辑回归做时间切分回测对比
         self.predict_temporal_min_samples = 120   # 训练时序模型所需最少样本量
