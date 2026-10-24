@@ -16,6 +16,9 @@ data/expression_head.json
 
 # 临时目录（含浏览器用户配置：Login Data / Cookies / History 等，绝不入库）
 .tmp-design/
+# 赛事通知等外部文件的 PDF 文本提取产物（非本团队原创，绝不入库/入提交包）
+.tmp-pdftext/
+.dsh-office-*/
 
 # 数据库与日志副产物
 *.db-journal

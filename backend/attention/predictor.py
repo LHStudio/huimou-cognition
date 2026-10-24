@@ -71,11 +71,12 @@ def _records_features(records):
     mean = sum(scores) / n
     var = sum((s - mean) ** 2 for s in scores) / n
     t0, t1 = float(records[0].get("t") or 0.0), float(records[-1].get("t") or 0.0)
-    span_min = max(1e-3, (t1 - t0) / 60.0)
+    span_min = (t1 - t0) / 60.0
     half = max(1, n // 2)
     early = sum(scores[:half]) / half
     late = sum(scores[half:]) / max(1, n - half)
-    slope = (late - early) / span_min / 20.0          # 每分钟变化 / 20 归一
+    # 时间戳缺失/退化（span≈0）时趋势无意义，置 0 而不是放大 50 倍污染特征
+    slope = ((late - early) / span_min / 20.0) if span_min > 1e-3 else 0.0
     perclos = sum(float(r.get("perclos") or 0.0) for r in records) / n
     blink = sum(float(r.get("blink_rate") or 0.0) for r in records) / n
     fidget = sum(float(r.get("fidget") or 0.0) for r in records) / n
@@ -98,7 +99,10 @@ def _records_features(records):
 
 
 def _is_distracted(r):
-    return r.get("state") == "distracted" or float(r.get("score") or 100.0) < 45.0
+    # score==0.0（长时间离开后 EMA 衰减到 0）是有效低分，不能被 or 误当缺省 100
+    sc = r.get("score")
+    sc = 100.0 if sc is None else float(sc)
+    return r.get("state") == "distracted" or sc < 45.0
 
 
 class DistractionPredictor:
@@ -116,7 +120,10 @@ class DistractionPredictor:
         try:
             with open(MODEL_PATH, "r", encoding="utf-8") as f:
                 m = json.load(f)
-            if isinstance(m, dict) and len(m.get("w", [])) == len(FEATURES):
+            # 旧格式文件可能缺 mean/std：predict() 会直接下标它们，必须先校验
+            if (isinstance(m, dict) and len(m.get("w", [])) == len(FEATURES)
+                    and len(m.get("mean", [])) == len(FEATURES)
+                    and len(m.get("std", [])) == len(FEATURES)):
                 self.model = m
         except Exception:
             self.model = None
@@ -453,7 +460,8 @@ class DistractionPredictor:
                     continue
                 preds += 1
                 t_end = float(window[-1].get("t") or 0.0)
-                if any(r.get("t") and t_end < r["t"] <= t_end + fut and _is_distracted(r)
+                if any(r.get("t") is not None and t_end < float(r["t"]) <= t_end + fut
+                       and _is_distracted(r)
                        for r in records[start + win:]):
                     hits += 1
         return {
@@ -484,7 +492,8 @@ class DistractionPredictor:
         arch = "heuristic" if not trained else "logistic"
         # 逻辑回归风险（始终可算，作为集成与回退的基础）
         w, b = model["w"], model["b"]
-        mean, std = model["mean"], model["std"]
+        mean = model.get("mean") or [0.0] * len(FEATURES)
+        std = model.get("std") or [1.0] * len(FEATURES)
         z = b
         for i in range(len(FEATURES)):
             z += w[i] * (x[i] - mean[i]) / (std[i] or 1.0)

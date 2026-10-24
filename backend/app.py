@@ -4,9 +4,11 @@ import asyncio
 import csv
 import io
 import json
+import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
+from html import escape as _esc
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import (FileResponse, HTMLResponse, Response,
@@ -83,11 +85,16 @@ def create_app(cfg):
         local = None
         if gstate["role"] == "host" and gstate["code"] == (code or "").upper():
             local = (gstate["name"], _local_stats())
-            group_history.record(code, "host", local[0], local[1])
+            # 看板每 3 秒轮询一次，逐次写库既是写放大也会阻塞事件循环：5 秒节流
+            now = time.time()
+            if now - _board_payload.last_record >= 5.0:
+                _board_payload.last_record = now
+                group_history.record(code, "host", local[0], local[1])
         b = group_store.board(code, local)
         if b is not None:
             b["week"] = group_history.weekly_board(code)
         return b
+    _board_payload.last_record = 0.0
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -97,6 +104,16 @@ def create_app(cfg):
         yield
         discovery.stop()
         notifier.stop()
+        # 关闭前落盘进行中的会话：Ctrl+C 直接退出时避免整场学习记录丢失
+        try:
+            if manager.active:
+                manager.stop_session()
+        except Exception:
+            logging.exception("关闭时保存进行中会话失败")
+        try:
+            classroom.stop()
+        except Exception:
+            pass
         pipeline.stop()
         _group_leave_internal()
 
@@ -129,12 +146,10 @@ def create_app(cfg):
 
     @app.get("/video_feed")
     async def video_feed():
-        # 摄像头/模型初始化可能需要数秒，等待而非立即返回 404
+        # 摄像头/模型初始化（或占用后的重试期）可能需要数秒，等待而非立即返回 404
         t0 = time.time()
         while not pipeline.video_available and time.time() - t0 < 6.0:
             if pipeline.mode == "demo":
-                break
-            if pipeline.error and not pipeline.camera_ready:
                 break
             await asyncio.sleep(0.25)
         if not pipeline.video_available:
@@ -142,11 +157,22 @@ def create_app(cfg):
 
         async def mjpeg_gen():
             last_seq = -1
+            stall_since = None
             while True:
                 jpeg, seq = pipeline.get_jpeg()
                 if jpeg is None or seq == last_seq:
-                    await asyncio.sleep(0.008)
+                    # 视频流长时间停滞（摄像头线程已死/停止）时结束生成器，
+                    # 让客户端收到流结束并触发前端降级，而不是永远挂着冻结画面
+                    if not pipeline.video_available:
+                        if stall_since is None:
+                            stall_since = time.time()
+                        elif time.time() - stall_since > 5.0:
+                            return
+                    else:
+                        stall_since = None
+                    await asyncio.sleep(0.03)
                     continue
+                stall_since = None
                 last_seq = seq
                 yield (BOUNDARY + b"\r\nContent-Type: image/jpeg\r\nContent-Length: "
                        + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n")
@@ -179,8 +205,8 @@ def create_app(cfg):
 
     @app.get("/analytics", response_class=HTMLResponse)
     async def analytics_page():
-        data = analytics.overview(store, days=7)
-        ach = achievements_mod.overview(store, cfg)
+        data, ach = await asyncio.to_thread(
+            lambda: (analytics.overview(store, days=7), achievements_mod.overview(store, cfg)))
         return HTMLResponse(_analytics_html(data, ach))
 
     @app.get("/m", response_class=HTMLResponse)
@@ -261,7 +287,7 @@ def create_app(cfg):
             if sid:
                 await asyncio.to_thread(evaluation.generate, store, cfg, sid, _agent_services())
         except Exception:
-            pass
+            logging.exception("会话 %s 自动生成评价失败", res.get("id"))
         return res
 
     @app.post("/api/session/chapter")
@@ -323,7 +349,7 @@ def create_app(cfg):
 
     @app.get("/api/analytics/overview")
     async def analytics_overview(days: int = 7):
-        return analytics.overview(store, days=days)
+        return await asyncio.to_thread(analytics.overview, store, days)
 
     @app.get("/model", response_class=HTMLResponse)
     async def model_page():
@@ -363,40 +389,57 @@ def create_app(cfg):
             raise HTTPException(status_code=404, detail="会话不存在")
         return sess
 
+    @app.delete("/api/session/{sid}")
+    async def session_delete(sid: str):
+        """删除历史会话（级联清理记录/事件/章节/评价，隐私清除用）。"""
+        sess = store.get_session(sid)
+        if sess is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        if sid == manager.session_id:
+            raise HTTPException(status_code=400, detail="不能删除进行中的会话，请先结束")
+        await asyncio.to_thread(store.delete_session, sid)
+        return {"ok": True, "id": sid}
+
     @app.get("/api/session/{sid}/export.csv")
     async def session_export(sid: str):
         sess = store.get_session(sid)
         if sess is None:
             raise HTTPException(status_code=404, detail="会话不存在")
-        records = store.get_records(sid)
-        buf = io.StringIO()
-        buf.write("\ufeff")  # Excel 中文兼容
-        writer = csv.writer(buf)
-        writer.writerow([
-            "时间(s)", "注意力", "状态", "阶段", "偏航", "俯仰", "侧倾",
-            "视线H", "视线V", "综合H", "综合V", "EAR", "PERCLOS", "眨眼频率",
-            "MAR", "小动作", "距离比", "人脸", "环境亮度", "他人干扰",
-            "困惑度", "无聊度", "微笑度", "表情", "键鼠频次", "分心风险",
-            "视线分", "头部分", "稳定分", "清醒分", "投入分", "表情分",
-            "当前应用", "桌面分类",
-        ])
-        for r in records:
-            c = r.get("components", {})
+
+        def _build_csv():
+            records = store.get_records(sid)
+            buf = io.StringIO()
+            buf.write("\ufeff")  # Excel 中文兼容
+            writer = csv.writer(buf)
             writer.writerow([
-                r["t"], r["score"], r["state"], r.get("phase", "focus"),
-                r["yaw"], r["pitch"], r["roll"],
-                r["gaze_h"], r["gaze_v"], r["combined_h"], r["combined_v"],
-                r["ear"], r["perclos"], r["blink_rate"], r["mar"], r["fidget"],
-                r["closeness"], int(r["present"]),
-                r.get("brightness", 0.0), int(r.get("extra_faces", 0)),
-                r.get("confusion", 0.0), r.get("boredom", 0.0), r.get("smile", 0.0),
-                r.get("expression", ""), r.get("input_rate", 0.0), r.get("risk", 0.0),
-                c.get("gaze"), c.get("head"), c.get("stability"), c.get("alertness"),
-                c.get("engagement"), c.get("expression"),
-                r.get("app", ""), r.get("app_category", ""),
+                "时间(s)", "注意力", "状态", "阶段", "偏航", "俯仰", "侧倾",
+                "视线H", "视线V", "综合H", "综合V", "EAR", "PERCLOS", "眨眼频率",
+                "MAR", "小动作", "距离比", "人脸", "环境亮度", "他人干扰",
+                "困惑度", "无聊度", "微笑度", "表情", "键鼠频次", "分心风险",
+                "视线分", "头部分", "稳定分", "清醒分", "投入分", "表情分",
+                "当前应用", "桌面分类",
             ])
+            for r in records:
+                c = r.get("components", {})
+                writer.writerow([
+                    r["t"], r["score"], r["state"], r.get("phase", "focus"),
+                    r["yaw"], r["pitch"], r["roll"],
+                    r["gaze_h"], r["gaze_v"], r["combined_h"], r["combined_v"],
+                    r["ear"], r["perclos"], r["blink_rate"], r["mar"], r["fidget"],
+                    r["closeness"], int(r["present"]),
+                    r.get("brightness", 0.0), int(r.get("extra_faces", 0)),
+                    r.get("confusion", 0.0), r.get("boredom", 0.0), r.get("smile", 0.0),
+                    r.get("expression", ""), r.get("input_rate", 0.0), r.get("risk", 0.0),
+                    c.get("gaze"), c.get("head"), c.get("stability"), c.get("alertness"),
+                    c.get("engagement"), c.get("expression"),
+                    r.get("app", ""), r.get("app_category", ""),
+                ])
+            return buf.getvalue()
+
+        # 长会话上万行记录的读取与重组放工作线程，避免阻塞事件循环
+        payload = await asyncio.to_thread(_build_csv)
         headers = {"Content-Disposition": f'attachment; filename="{sid}.csv"'}
-        return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv; charset=utf-8",
+        return StreamingResponse(iter([payload]), media_type="text/csv; charset=utf-8",
                                  headers=headers)
 
     # ------------------------------------------------------------------
@@ -652,8 +695,10 @@ def create_app(cfg):
         expr = _expr_analyzer()
         store = expr.head_store if expr is not None else head_mod.SampleStore()
         try:
-            meta = head_mod.train(store=store, use_distill=True,
-                                  min_samples=int(getattr(cfg, "expression_head_min_samples", 200)))
+            # 训练含多轮迭代，放工作线程执行，避免冻结事件循环（WS/全部接口）
+            meta = await asyncio.to_thread(
+                head_mod.train, store=store, use_distill=True,
+                min_samples=int(getattr(cfg, "expression_head_min_samples", 200)))
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc))
         if not meta:
@@ -779,11 +824,14 @@ def create_app(cfg):
             body = {}
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="请求体必须是 JSON 对象")
-        ok = group_store.report(code, body.get("member_id") or "",
-                                body.get("name"), body.get("stats"))
+        member_id = str(body.get("member_id") or "")
+        if member_id.strip().lower() == "host":
+            # "host" 是组长本人在周榜中的保留主键，成员冒用会污染组长记录
+            raise HTTPException(status_code=400, detail="该成员 ID 为保留字，请换一个")
+        ok = group_store.report(code, member_id, body.get("name"), body.get("stats"))
         if not ok:
             raise HTTPException(status_code=404, detail="小组码不存在或已过期")
-        group_history.record(code, body.get("member_id") or "", body.get("name"),
+        group_history.record(code, member_id, body.get("name"),
                              group_mod.sanitize_stats(body.get("stats")))
         return {"ok": True}
 
@@ -1514,13 +1562,14 @@ def _evaluation_html(rows, latest):
             '<span class="dbar"><i class="%s" style="width:%.1f%%"></i></span>'
             '<span class="dval">%.1f</span>'
             '<span class="ddetail">%s</span></div>'
-            % (d.get("label") or d.get("key"), cls, max(0.0, min(100.0, sc)), sc,
-               d.get("detail") or ""))
+            % (_esc(str(d.get("label") or d.get("key") or "")), cls, max(0.0, min(100.0, sc)), sc,
+               _esc(str(d.get("detail") or ""))))
 
     def _notes(title, cls, items):
-        lis = "".join("<li>%s</li>" % i for i in (items or [])) or "<li>—</li>"
+        # 评价文本可能来自大模型输出（可被窗口标题等外部数据间接污染），一律转义
+        lis = "".join("<li>%s</li>" % _esc(str(i)) for i in (items or [])) or "<li>—</li>"
         return ('<div class="note"><span class="ntitle %s">%s</span><ul>%s</ul></div>'
-                % (cls, title, lis))
+                % (cls, _esc(title), lis))
 
     st = latest.get("stats") or {}
     is_llm = latest.get("engine") == "llm"
@@ -1535,10 +1584,10 @@ def _evaluation_html(rows, latest):
     <div class="ring-in"><span>{total:.1f}</span><small>分</small></div>
   </div>
   <div class="hero-meta">
-    <span class="grade{gcls}">{grade}</span>
-    <p class="headline">{latest.get('headline') or '--'}</p>
-    <p class="summary">{latest.get('summary') or ''}</p>
-    <p class="hint">{meta} · 评价来源：{'大模型智能体（按需取数）' if is_llm else '离线规则引擎'}</p>
+    <span class="grade{gcls}">{_esc(str(grade))}</span>
+    <p class="headline">{_esc(str(latest.get('headline') or '--'))}</p>
+    <p class="summary">{_esc(str(latest.get('summary') or ''))}</p>
+    <p class="hint">{_esc(meta)} · 评价来源：{'大模型智能体（按需取数）' if is_llm else '离线规则引擎'}</p>
   </div>
 </div>
 <div class="dims">{''.join(dims)}</div>
@@ -1557,10 +1606,10 @@ def _evaluation_html(rows, latest):
         trs.append(
             '<tr><td><a href="/report/%s">%s</a></td><td>%s</td>'
             '<td>%s</td><td>%s</td><td class="hl">%s</td></tr>'
-            % (r.get("session_id"), r.get("session_id"), ts,
+            % (_esc(str(r.get("session_id") or "")), _esc(str(r.get("session_id") or "")), ts,
                ("%.1f" % float(r["total_score"])) if r.get("total_score") is not None else "-",
-               r.get("grade_label") or "-",
-               (r.get("headline") or "")[:48]))
+               _esc(str(r.get("grade_label") or "-")),
+               _esc((r.get("headline") or "")[:48])))
     table = ("<table class='hist'><thead><tr><th>会话</th><th>生成时间</th><th>总分</th>"
              "<th>等级</th><th>总评</th></tr></thead><tbody>%s</tbody></table>"
              % ("".join(trs) or
@@ -1642,10 +1691,12 @@ def _reports_list_html(sessions):
         avg = f"{s['avg_score']:.1f}" if s["avg_score"] is not None else "-"
         mode = "演示" if s["mode"] == "demo" else "摄像头"
         rows.append(
-            f'<tr><td><a href="/report/{s["id"]}">{s["id"]}</a></td>'
-            f"<td>{started}</td><td>{dur_txt}</td><td>{avg}</td><td>{mode}</td></tr>"
+            f'<tr data-sid="{_esc(str(s["id"]))}">'
+            f'<td><a href="/report/{_esc(str(s["id"]))}">{_esc(str(s["id"]))}</a></td>'
+            f"<td>{started}</td><td>{dur_txt}</td><td>{avg}</td><td>{mode}</td>"
+            f'<td><button class="del" data-sid="{_esc(str(s["id"]))}" title="删除该会话及其全部数据">删除</button></td></tr>'
         )
-    body = "".join(rows) or '<tr><td colspan="5" class="empty">暂无历史会话</td></tr>'
+    body = "".join(rows) or '<tr><td colspan="6" class="empty">暂无历史会话</td></tr>'
     return f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1661,13 +1712,40 @@ table {{ width:100%; border-collapse:collapse; margin-top:18px; font-size:14px; 
 th, td {{ text-align:left; padding:10px 12px; border-bottom:1px solid #1e2a44; }}
 th {{ color:#94a3b8; font-weight:500; }}
 .empty {{ color:#64748b; }}
+button.del {{ background:transparent; color:#f87171; border:1px solid #7f1d1d; border-radius:8px;
+  padding:4px 10px; font-size:12px; cursor:pointer; }}
+button.del:hover {{ background:rgba(239,68,68,.12); }}
 </style></head><body>
 {pages.topbar("reports")}
 <div class="page">
 <h1>历史报告</h1>
-<p style="color:#94a3b8;font-size:13px">点击会话编号查看完整学习报告</p>
-<table><thead><tr><th>会话</th><th>开始时间</th><th>时长</th><th>平均注意力</th><th>模式</th></tr></thead>
-<tbody>{body}</tbody></table></div></body></html>"""
+<p style="color:#94a3b8;font-size:13px">点击会话编号查看完整学习报告；「删除」会连同记录/事件/评价一并清除（隐私清理）</p>
+<table><thead><tr><th>会话</th><th>开始时间</th><th>时长</th><th>平均注意力</th><th>模式</th><th></th></tr></thead>
+<tbody id="rows">{body}</tbody></table></div>
+<script>
+document.getElementById('rows').addEventListener('click', async (ev) => {{
+  const btn = ev.target.closest('button.del');
+  if (!btn) return;
+  const sid = btn.dataset.sid || '';
+  if (!confirm('确定删除会话 ' + sid + ' 的全部数据？此操作不可恢复。')) return;
+  btn.disabled = true;
+  try {{
+    const res = await fetch('/api/session/' + encodeURIComponent(sid), {{ method: 'DELETE' }});
+    if (res.ok) {{
+      const tr = btn.closest('tr');
+      if (tr) tr.remove();
+    }} else {{
+      const d = await res.json().catch(() => ({{}}));
+      alert('删除失败：' + (d.detail || res.status));
+      btn.disabled = false;
+    }}
+  }} catch (e) {{
+    alert('删除失败：' + e.message);
+    btn.disabled = false;
+  }}
+}});
+</script>
+</body></html>"""
 
 
 def _mobile_html():
@@ -2445,9 +2523,10 @@ document.addEventListener('keydown', ev => {
 const COURSE_S = 32 * 60;
 let chapters = [];
 function fmtTs(s){ s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); }
+function escHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]); }
 function renderMarks(){
   document.getElementById('marks').innerHTML = chapters.map((c, i) =>
-    `<span>${i+1}. 会话 ${fmtTs(c.t)} 《${c.title}》 · 视频 ${fmtTs(c.course_pos || 0)}</span>`
+    `<span>${i+1}. 会话 ${fmtTs(c.t)} 《${escHtml(c.title)}》 · 视频 ${fmtTs(c.course_pos || 0)}</span>`
   ).join('');
 }
 async function markChapter(){

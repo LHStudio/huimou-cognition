@@ -73,7 +73,9 @@ class DemoSource:
     def __init__(self, cfg, seed=20261018):
         self.cfg = cfg
         self.t = 0.0
-        self._closed_left = 0
+        self._closed_until = None    # 闭眼结束的模拟时刻（时间驱动，不依赖 tick 频率）
+        self._blink_pending = False  # 当前闭眼是否应计为一次眨眼（长闭眼不计）
+        self._yawn_times = []        # 5 分钟窗内的哈欠时刻（yawn_rate 口径与真实检测器一致）
         self._next_blink = 2.0
         self._next_yawn = 6.0
         self.blink_total = 0
@@ -179,19 +181,27 @@ class DemoSource:
         else:
             fa.gaze_zone = f"{h_zone}_{v_zone}"
 
-        # ---- 眨眼模拟（泊松近似）----
+        # ---- 眨眼模拟（泊松近似；闭眼时长按模拟时钟驱动）----
         p_blink = P["blink"] / 60.0 * dt
-        if self._closed_left > 0:
-            self._closed_left -= 1
+        fa.blink = 0
+        if self._closed_until is not None and t >= self._closed_until:
+            # 闭眼结束帧计一次眨眼（与真实 BlinkDetector 的结束帧语义一致）
+            if self._blink_pending:
+                self.blink_total += 1
+                fa.blink = 1
+                self._blink_pending = False
+            self._closed_until = None
+        if self._closed_until is not None:
             fa.eye_closed = True
         elif rng.random() < p_blink:
-            self._closed_left = 1
+            self._closed_until = t + rng.uniform(0.08, 0.25)   # 真实眨眼 40~800ms
+            self._blink_pending = True
             fa.eye_closed = True
-            self.blink_total += 1
-            fa.blink = 1
-        # 疲劳期偶发长闭眼
+        # 疲劳期偶发长闭眼（~2.5s，触发真实管线的长闭眼检测；长闭眼不计为眨眼）
         if P["perclos"] > 0.3 and rng.random() < 0.004:
-            self._closed_left = 25  # ~2.5s
+            self._closed_until = t + 2.5
+            self._blink_pending = False
+            fa.eye_closed = True
         fa.ear = 0.12 if fa.eye_closed else 0.30 + rng.gauss(0, 0.012)
         fa.ear_baseline = 0.30
         fa.perclos = max(0.0, P["perclos"] + rng.gauss(0, 0.015))
@@ -204,9 +214,12 @@ class DemoSource:
             fa.yawning = True
             fa.mar = 0.72
             self.yawn_total += 1
+            self._yawn_times.append(t)
         else:
             fa.mar = 0.12 + abs(rng.gauss(0, 0.04))
-        fa.yawn_rate = (P["yawn"]) * 3.0
+        self._yawn_times = [x for x in self._yawn_times if t - x <= 300.0]
+        span = min(300.0, max(20.0, t - self._yawn_times[0] + 1.0)) if self._yawn_times else 0.0
+        fa.yawn_rate = len(self._yawn_times) * 60.0 / span if span else 0.0
         fa.yawn_total = self.yawn_total
 
         # ---- 小动作 / 距离 ----

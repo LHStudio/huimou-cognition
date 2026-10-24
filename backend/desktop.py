@@ -62,10 +62,10 @@ def classify(title, app, cfg):
 
 
 def idle_seconds():
-    """系统无键盘/鼠标输入的时长（秒）。"""
+    """系统无键盘/鼠标输入的时长（秒）；失败/平台不支持返回 None（区别于"刚有输入"的 0）。"""
     _init_win()
     if _user32 is None:
-        return 0.0
+        return None
     try:
         class LASTINPUTINFO(ctypes.Structure):
             _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
@@ -73,11 +73,11 @@ def idle_seconds():
         lii = LASTINPUTINFO()
         lii.cbSize = ctypes.sizeof(lii)
         if not _user32.GetLastInputInfo(ctypes.byref(lii)):
-            return 0.0
+            return None
         tick = _kernel32.GetTickCount()
         return max(0.0, (tick - lii.dwTime) / 1000.0)
     except Exception:
-        return 0.0
+        return None
 
 
 def foreground_info():
@@ -107,7 +107,9 @@ def foreground_info():
                     app = Path(path_buf.value).stem.lower()
             finally:
                 _kernel32.CloseHandle(h)
-        return {"title": title, "app": app, "idle_s": round(idle_seconds(), 1)}
+        idle_s = idle_seconds()
+        return {"title": title, "app": app,
+                "idle_s": round(idle_s, 1) if idle_s is not None else None}
     except Exception:
         return None
 
@@ -117,15 +119,15 @@ def snapshot(cfg):
     info = foreground_info()
     if info is None:
         return None
-    idle = info.get("idle_s", 0.0)
-    if idle >= cfg.desktop_idle_s:
+    idle = info.get("idle_s")
+    if idle is not None and idle >= cfg.desktop_idle_s:
         category = "idle"
     else:
         category = classify(info.get("title"), info.get("app"), cfg)
     return {
         "title": info.get("title", ""),
         "app": info.get("app", ""),
-        "idle_s": idle,
+        "idle_s": idle if idle is not None else 0.0,
         "category": category,
         "category_label": CATEGORY_LABELS.get(category, category),
         "ts": time.time(),
@@ -147,6 +149,9 @@ class InputActivityTracker:
 
     def tick(self):
         idle = idle_seconds()
+        if idle is None:
+            # API 失败不能当成"持续活跃"（否则 rate 永久虚高），跳过本次采样
+            return
         now = time.monotonic()
         if self._last_idle is not None and idle < self._last_idle - 0.01:
             self._times.append(now)

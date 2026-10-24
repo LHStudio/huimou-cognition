@@ -69,8 +69,12 @@ class Pipeline:
         try:
             self.stop(timeout=8.0)
             if self._thread and self._thread.is_alive():
-                # 老线程卡死：放弃重启，避免双线程争抢摄像头
+                # 老线程卡死：放弃重启，避免双线程争抢摄像头。
+                # 必须同步清掉可用标志，否则 /api/snapshot 会一直吐陈旧帧、
+                # health 谎报可用，前端永远等不到恢复。
                 self.error = "摄像头线程未能停止，请重启服务"
+                self.camera_ready = False
+                self.video_available = False
                 return False
             self.error = None
             self.camera_ready = False
@@ -160,11 +164,39 @@ class Pipeline:
             t0 = time.monotonic()
             frame_i = 0
             last_t = t0
+            read_fails = 0
             while not self._stop.is_set():
                 ok, frame = cap.read()
                 if not ok or frame is None:
+                    read_fails += 1
+                    if read_fails >= 100:
+                        # 连续约 5 秒读不到帧：摄像头大概率被拔出/被占用。
+                        # 不能无限静默重试（画面冻结无任何提示），转回打开重试循环
+                        self.error = "摄像头读取失败（可能被拔出或占用），正在重连…"
+                        self.camera_ready = False
+                        self.video_available = False
+                        try:
+                            cap.release()
+                        except Exception:
+                            pass
+                        cap = None
+                        while not self._stop.is_set() and cap is None:
+                            cap = self._open_capture(cv2)
+                            if cap is None:
+                                for _ in range(50):
+                                    if self._stop.is_set():
+                                        return
+                                    time.sleep(0.1)
+                        if cap is None:
+                            return
+                        self.camera_ready = True
+                        self.error = None
+                        self.video_available = True
+                        read_fails = 0
+                        continue
                     time.sleep(0.05)
                     continue
+                read_fails = 0
                 now = time.monotonic()
                 dt = max(1e-3, now - last_t)
                 last_t = now
@@ -277,8 +309,17 @@ class Pipeline:
                 with self._lock:
                     self._jpeg = buf.tobytes()
                     self._seq += 1
+                self._encode_fails = 0
+            else:
+                self._note_encode_failure()
         except Exception:
-            pass
+            self._note_encode_failure()
+
+    def _note_encode_failure(self):
+        """编码持续失败不能无声吞掉：累计后反映到 error，便于排查（如帧尺寸异常）。"""
+        self._encode_fails = getattr(self, "_encode_fails", 0) + 1
+        if self._encode_fails == 50:
+            self.error = "视频编码连续失败，画面流可能异常（指标计算不受影响）"
 
     def get_jpeg(self):
         with self._lock:

@@ -58,7 +58,7 @@ class AttentionScorer:
                 gv_raw = abs(cv_)
             else:
                 gv_raw = max(0.0, abs(cv_) - cfg.gaze_down_free_deg)
-            gv = _clamp(gv_raw / max(1e-6, cfg.head_pitch_free_deg))
+            gv = _clamp(gv_raw / max(1e-6, getattr(cfg, "gaze_v_limit_deg", 38.0)))
             # 偏离惩罚曲线：指数 >1 时对小偏差更宽容，远离屏幕仍重罚
             gh = gh ** cfg.gaze_dev_exp
             gv = gv ** cfg.gaze_dev_exp
@@ -138,10 +138,15 @@ class AttentionScorer:
 
         # ---- 状态机 ----
         absent_dur = (ts - self.absent_since) if self.absent_since is not None else 0.0
+        # 疲劳滞回：进入用 perclos_fatigue，已处于疲劳时用更低的解除阈值
+        # perclos_fatigue_exit，避免 PERCLOS 在阈值附近漂移导致状态反复翻转
+        fatigue_exit_thr = getattr(cfg, "perclos_fatigue_exit", None)
+        fatigue_thr = fatigue_exit_thr if (fatigue_exit_thr and self.state == "fatigued") \
+            else cfg.perclos_fatigue
         conditions = {
             "away": fa.present is False and absent_dur >= cfg.away_hold_s,
             "fatigued": fa.present and (
-                fa.perclos >= cfg.perclos_fatigue
+                fa.perclos >= fatigue_thr
                 or (self._closed_since is not None and (ts - self._closed_since) > 2.0)
             ),
             "distracted": fa.present and self.score < cfg.score_distracted,

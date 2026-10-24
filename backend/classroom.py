@@ -78,7 +78,8 @@ class ClassroomTracker:
             "total_s": 0.0,
             "focus_s": 0.0,
             "distracted_s": 0.0,
-            "present": self.mode == "camera" and sid == "S1",
+            # 初始不在场：无人时不虚增班级均值/在场人数，首帧人脸到来再置 True
+            "present": False,
             "hist": [],
             "last_ts": None,
         }

@@ -407,6 +407,11 @@ class GroupHistory:
         now = _now()
         prev = self._last_seen.get((code, member_id))
         self._last_seen[(code, member_id)] = (now, active)
+        # 顺手清理过期的上次上报记录：成员换名/重启会换 member_id，
+        # 只增不减会让该字典在长挂机进程里持续膨胀
+        if len(self._last_seen) > 64:
+            self._last_seen = {k: v for k, v in self._last_seen.items()
+                               if now - v[0] < self.MEMBER_TTL}
         add_s = 0.0
         if active:
             if prev is None or not prev[1]:

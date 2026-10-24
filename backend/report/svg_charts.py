@@ -296,7 +296,7 @@ def blink_perclos_chart(per_minute):
                          f'r="3" fill="#f59e0b"><title>第 {p["minute"] + 1} 分钟 · '
                          f'PERCLOS {p.get("perclos", 0.0) * 100:.0f}%</title></circle>')
     step = max(1, n // 12)
-    for i in range(0, n, step):
+    for i in range(0, len(per_minute), step):
         parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" font-size="11" '
                      f'text-anchor="middle">{per_minute[i]["minute"] + 1}</text>')
     parts.append(f'<text x="{W - R + 10}" y="{py_perclos(0.35):.1f}" fill="#f59e0b" '
@@ -344,7 +344,7 @@ def per_minute_bars(per_minute):
     parts.append(f'<line x1="{L}" y1="{y60:.1f}" x2="{W - R}" y2="{y60:.1f}" '
                  f'stroke="#f59e0b" stroke-width="1" stroke-dasharray="4 6" opacity="0.5"/>')
     step = max(1, n // 14)
-    for i in range(0, n, step):
+    for i in range(0, len(per_minute), step):
         parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" font-size="11" '
                      f'text-anchor="middle">{per_minute[i]["minute"] + 1}</text>')
     parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" font-size="11.5">'
@@ -497,7 +497,7 @@ def brightness_chart(per_minute):
         parts.append(f'<text x="{W / 2}" y="{T + ph / 2}" fill="{TEXT}" font-size="13" '
                      f'text-anchor="middle">本次会话无亮度数据</text>')
     step = max(1, n // 14)
-    for i in range(0, n, step):
+    for i in range(0, len(per_minute), step):
         parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" font-size="11" '
                      f'text-anchor="middle">{per_minute[i]["minute"] + 1}</text>')
     parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" font-size="11.5">'

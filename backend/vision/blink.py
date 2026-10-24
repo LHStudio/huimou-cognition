@@ -44,6 +44,7 @@ class BlinkDetector:
         self.last_closure_ms = 0.0
         self.total = 0
         self.yawn_like_closures = 0
+        self.first_ts = None           # 观测起点（blink_rate 分母用）
 
     def _prune(self, ts):
         win = self.cfg.perclos_window_s
@@ -54,6 +55,8 @@ class BlinkDetector:
 
     def update(self, ts, ear, baseline_ear):
         """返回 dict(blink, closed, perclos, blink_rate, prolonged)。"""
+        if self.first_ts is None:
+            self.first_ts = ts
         thr = max(self.cfg.ear_min_baseline, baseline_ear * self.cfg.ear_close_ratio)
         closed = ear is not None and ear < thr
 
@@ -87,8 +90,10 @@ class BlinkDetector:
             perclos = 0.0
 
         if self.blink_times:
-            span = min(60.0, max(1.0, ts - self.blink_times[0] + 0.5))
-            blink_rate = len(self.blink_times) * 60.0 / span
+            # 分母必须是观测时长（自首个样本起、封顶 60s 窗口），
+            # 用"首次眨眼时刻"会把单次眨眼虚报成 60 次/分
+            obs = max(1.0, min(60.0, ts - self.first_ts))
+            blink_rate = len(self.blink_times) * 60.0 / obs
         else:
             blink_rate = 0.0
 
@@ -125,6 +130,8 @@ class YawnDetector:
                 self.open_since = None
         while self.times and ts - self.times[0] > 300.0:
             self.times.popleft()
-        span = 300.0 if (self.times and ts - self.times[0] > 20.0) else max(20.0, ts + 1.0)
+        # 频率 = 窗口内哈欠数 / 观测时长（20s 起步、封顶 5 分钟），
+        # 不随会话绝对时刻跳变
+        span = min(300.0, max(20.0, ts - self.times[0] + 1.0))
         rate = len(self.times) * 60.0 / span
         return {"yawn": yawn, "yawn_rate": rate, "yawn_total": self.total}

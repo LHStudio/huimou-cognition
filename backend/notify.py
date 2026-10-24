@@ -64,12 +64,14 @@ class DailyNotifier:
                 continue
             if self.last_sent == today:
                 continue
-            # 当天没有任何专注数据则跳过
-            report = self.build_report(today)
-            if report["sessions"] <= 0:
-                self.last_sent = today
-                continue
+            # build_report 同样可能因 DB 抖动抛错：必须兜住，否则调度线程
+            # 静默死亡，此后每日日报永久停发且无任何状态暴露
             try:
+                # 当天没有任何专注数据则跳过
+                report = self.build_report(today)
+                if report["sessions"] <= 0:
+                    self.last_sent = today
+                    continue
                 self.send(report=report)
                 self.last_sent = today
             except Exception as exc:
@@ -183,8 +185,12 @@ class DailyNotifier:
             server = smtplib.SMTP(host, port, timeout=15)
             try:
                 server.starttls()
-            except Exception:
-                pass
+            except Exception as exc:
+                # STARTTLS 失败后继续明文连接会把口令明文出网：带账号时直接报错
+                if self.cfg.smtp_user:
+                    raise RuntimeError(
+                        "SMTP 服务器不支持 STARTTLS（端口 %s），拒绝明文发送登录口令：%s"
+                        % (port, exc)) from exc
         try:
             if self.cfg.smtp_user:
                 server.login(self.cfg.smtp_user, self.cfg.smtp_pass)

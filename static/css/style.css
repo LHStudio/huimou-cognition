@@ -535,7 +535,7 @@ body[data-state="focused"] .state-card { border-color: rgba(34, 197, 94, .45); }
 .kpi .kpi-main.alert { color: #fca5a5; }
 .kpi .kpi-main.good { color: #86efac; }
 
-/* ---------------- v1.3: ����Ԥ�� / ��ʾ��ݼ� ---------------- */
+/* ---------------- v1.3: 分心预测 / 提示语义集 ---------------- */
 .forecast-box {
   margin-top: 10px; padding: 9px 12px; border-radius: 10px;
   background: #0d1526; border: 1px solid var(--line);

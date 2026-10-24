@@ -152,6 +152,11 @@ def _fold_back(dpatches, T, C, k):
     dpad = np.zeros((dpatches.shape[0], Tp, C), dtype=np.float64)
     for kk in range(k):
         dpad[:, kk:kk + T, :] += dpatches[:, :, kk, :]
+    if pad:
+        # 前向是 edge padding（边界样本被复制到 pad 区），pad 区的梯度
+        # 必须累加回被复制的源位置，否则序列首尾的梯度被系统性丢弃
+        dpad[:, pad, :] += dpad[:, :pad, :].sum(axis=1)
+        dpad[:, Tp - pad - 1, :] += dpad[:, Tp - pad:, :].sum(axis=1)
     return dpad[:, pad:pad + T, :]
 
 
@@ -277,7 +282,8 @@ class TemporalCNN:
                          + l2 * sum(float((p_ * p_).sum()) for p_ in self._params()))
             grad = (p - yt) * w / len(yt)
             grads = self._backward(cache, grad)
-            grads = [g + l2 * p_ for g, p_ in zip(grads, self._params())]
+            # d(l2·||p||²)/dp = 2·l2·p，与损失项 l2·sum(p²) 严格对应
+            grads = [g + 2.0 * l2 * p_ for g, p_ in zip(grads, self._params())]
             opt.step(grads)
             if log_every and (ep % log_every == 0 or ep == int(epochs) - 1):
                 vl = None

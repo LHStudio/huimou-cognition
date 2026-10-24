@@ -269,6 +269,7 @@
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(proto + "://" + location.host + "/ws");
+    const sock = ws;   // 捕获本次连接：陈旧 socket 的迟到 error 不应误关新建连接
 
     ws.onopen = () => {
       wsRetry = 0;
@@ -291,7 +292,7 @@
       setTimeout(connect, 1000 * wsRetry);
     };
 
-    ws.onerror = () => { if (ws) ws.close(); };
+    ws.onerror = () => { try { sock.close(); } catch (e) { /* 已关闭 */ } };
   }
 
   function handleHello(msg) {
@@ -306,6 +307,13 @@
   function handleMetrics(m) {
     const prevActive = sessionActive;
     sessionActive = !!m.session_active;
+    // 会话可能由其他端（手机/另一标签页）发起或结束：按钮状态必须跟随 WS 广播同步，
+    // 否则本页按钮会卡死在错误的可用态
+    if (sessionActive !== prevActive) {
+      els.btnStart.disabled = sessionActive;
+      els.btnStartPlan.disabled = sessionActive;
+      els.btnStop.disabled = !sessionActive;
+    }
     if (m.video_available && videoMode === "none") schedulePoll(300);
     els.sessionTimer.textContent = fmtClock(m.t || 0);
     els.fpsText.textContent = (m.fps || 0).toFixed(1) + " FPS";
@@ -415,7 +423,7 @@
     if (typeof env.brightness === "number" && env.brightness > 0) {
       const bv = Math.round(env.brightness);
       els.brightVal.textContent = bv;
-      els.brightVal.className = "kpi-main" + (bv < 55 ? " warn" : (bv < 80 ? " warn" : " good"));
+      els.brightVal.className = "kpi-main" + (bv < 55 ? " alert" : (bv < 80 ? " warn" : " good"));
       els.brightBar.style.width = clamp(bv / 255 * 100, 0, 100) + "%";
       els.brightBar.className = bv < 55 ? "red" : (bv < 80 ? "amber" : "green");
       els.brightHint.textContent = bv < 55 ? "光线偏暗，建议补光" : (bv < 80 ? "光线略暗" : "光线正常");
@@ -614,12 +622,17 @@
         const focus = parseFloat(els.pomoFocus.value) || 25;
         const brk = parseFloat(els.pomoBreak.value) || 5;
         try {
-          await fetch("/api/pomodoro/start", {
+          const pomRes = await fetch("/api/pomodoro/start", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ focus_min: focus, break_min: brk }),
           });
-          els.planHint.textContent = "番茄钟已启动：" + focus + " 分钟专注 / " + brk + " 分钟休息";
+          const pomData = await pomRes.json().catch(() => ({}));
+          if (pomData.ok === false) {
+            showBanner(pomData.error || "番茄钟启动失败", false, 4000);
+          } else {
+            els.planHint.textContent = "番茄钟已启动：" + focus + " 分钟专注 / " + brk + " 分钟休息";
+          }
         } catch (e) { /* 番茄钟失败不影响会话 */ }
       }
       resetCharts();
@@ -637,7 +650,17 @@
 
   /* ---------------- AI 学习评价（会话结束自动生成） ---------------- */
   let evalPollTimer = null;
-  let evalLastEngine = "";
+  let coachAgentCache = null;   // /api/coach/status 的 agent 标志（null=未查询）
+
+  async function coachAgentEnabled() {
+    if (coachAgentCache !== null) return coachAgentCache;
+    try {
+      const r = await fetch("/api/coach/status");
+      const s = await r.json();
+      coachAgentCache = !!s.agent;
+    } catch (e) { coachAgentCache = false; }
+    return coachAgentCache;
+  }
 
   function evalLevelClass(score) {
     if (score >= 75) return "";
@@ -699,13 +722,26 @@
       const row = document.createElement("div");
       row.className = "eval-dim";
       const sc = Number(d.score || 0);
-      row.innerHTML =
-        '<span class="eval-dim-name">' + (d.label || d.key) + "</span>" +
-        '<span class="eval-dim-bar"><i class="' + evalLevelClass(sc) + '"></i></span>' +
-        '<span class="eval-dim-val">' + sc.toFixed(1) + "</span>" +
-        '<span class="eval-dim-detail">' + (d.detail || "") + "</span>";
+      // 全部 textContent 构建：评价文本可能来自大模型输出，不能拼 innerHTML
+      const name = document.createElement("span");
+      name.className = "eval-dim-name";
+      name.textContent = d.label || d.key || "";
+      const barWrap = document.createElement("span");
+      barWrap.className = "eval-dim-bar";
+      const bar = document.createElement("i");
+      bar.className = evalLevelClass(sc);
+      barWrap.appendChild(bar);
+      const val = document.createElement("span");
+      val.className = "eval-dim-val";
+      val.textContent = sc.toFixed(1);
+      const det = document.createElement("span");
+      det.className = "eval-dim-detail";
+      det.textContent = d.detail || "";
+      row.appendChild(name);
+      row.appendChild(barWrap);
+      row.appendChild(val);
+      row.appendChild(det);
       els.evalDims.appendChild(row);
-      const bar = row.querySelector("i");
       setTimeout(() => { bar.style.width = Math.max(0, Math.min(100, sc)) + "%"; }, 40);
     });
 
@@ -720,9 +756,9 @@
       const data = await res.json();
       const ev = data.evaluation || null;
       renderEvaluation(ev);
-      evalLastEngine = ev ? (ev.engine || "") : "";
-      // 规则评价先出、智能体评价后台补齐：轮询等待升级
-      if (ev && ev.engine !== "llm" && !evalPollTimer) {
+      // 规则评价先出、智能体评价后台补齐：轮询等待升级。
+      // 离线部署（未配 HM_LLM_*）下智能体永远不会产出，跳过轮询避免 20 次空转
+      if (ev && ev.engine !== "llm" && !evalPollTimer && (await coachAgentEnabled())) {
         let tries = 0;
         evalPollTimer = setInterval(async () => {
           tries += 1;

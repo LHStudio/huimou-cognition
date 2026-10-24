@@ -20,6 +20,7 @@
 前端轮询 /api/evaluation/current 即可看到"生成中 → 已完成"的状态流转。
 """
 import json
+import logging
 import re
 import threading
 import time
@@ -516,7 +517,7 @@ def _spawn_agent(store, cfg, sid, rule, services):
 
 
 def regenerate(store, cfg, sid, services=None, timeout_s=45.0):
-    """手动重新生成（含智能体，等待其返回）。"""
+    """手动重新生成（含智能体，等待其返回，超时回退规则评价）。"""
     rule = build_rule_evaluation(store, sid)
     if rule is None:
         return None
@@ -525,14 +526,22 @@ def regenerate(store, cfg, sid, services=None, timeout_s=45.0):
     if not coach.agent_enabled(cfg):
         return rule
     ctx = {"store": store, "cfg": cfg, "sid": rule["session_id"], "services": services or {}}
+    # 智能体最多 3 轮 × LLM 超时，最坏 ~90s；限时 timeout_s 避免请求端无限转圈
+    import concurrent.futures
     try:
-        obj, tools_used = _agent_review(cfg, rule, ctx)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
+            fut = ex.submit(_agent_review, cfg, rule, ctx)
+            try:
+                obj, tools_used = fut.result(timeout=max(1.0, float(timeout_s)))
+            except concurrent.futures.TimeoutError:
+                logging.exception("智能体评价超时（%.0fs），保留规则评价", timeout_s)
+                return rule
         merged = merge_agent(rule, obj, tools_used)
         if merged:
             _save(store, rule["session_id"], merged)
             return merged
     except Exception:
-        pass
+        logging.exception("智能体评价失败，保留规则评价")
     return rule
 
 

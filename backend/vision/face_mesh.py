@@ -172,18 +172,22 @@ class FaceMeshProcessor:
             if len(shapes) != len(lms_list):
                 shapes = None
 
-        faces = []
-        for lms in lms_list:
+        # faces 与 blendshapes 必须同步过滤/排序：只过滤 faces 会让表情系数
+        # 整体错位一格，把 A 脸的表情安到 B 脸上
+        pairs = []
+        bs_list = shapes if shapes is not None else [None] * len(lms_list)
+        for lms, bs in zip(lms_list, bs_list):
             pts = np.array([(lm.x * w, lm.y * h) for lm in lms], dtype=np.float64)
             if pts.shape[0] >= 468:
-                faces.append(pts)
+                pairs.append((pts, bs))
         # 主脸 = 画面中最大的一张（通常是用户本人）
-        order = sorted(range(len(faces)),
-                       key=lambda i: float(faces[i][:, 1].max() - faces[i][:, 1].min()),
+        order = sorted(range(len(pairs)),
+                       key=lambda i: float(pairs[i][0][:, 1].max() - pairs[i][0][:, 1].min()),
                        reverse=True)
-        faces = [faces[i] for i in order]
+        pairs = [pairs[i] for i in order]
+        faces = [p[0] for p in pairs]
         if shapes is not None:
-            shapes = [shapes[i] for i in order if i < len(shapes)]
+            shapes = [p[1] for p in pairs]
         return faces, shapes
 
     def process_multi(self, frame_bgr):

@@ -27,7 +27,7 @@ class Analyzer:
         self.baseline = self._load_baseline()
         self.baseline = self.baseline or {}   # 空 dict = 未校准
         self.last_hv = (0.0, 0.0)
-        self._extra_expr = {}   # 其他人脸的表情平滑器（课堂模式逐人统计）
+        self._extra_track = []   # 他人脸有状态分析器（按质心就近匹配，含头姿/表情）
 
         # 校准状态
         self.calib_active = False
@@ -152,6 +152,8 @@ class Analyzer:
             fa.extra_faces = 0
             if self.absent_since is None:
                 self.absent_since = ts
+            # 人脸消失较久后，姿态 EMA 保留的旧值已无意义，回来时重新收敛
+            self.pose.reset()
             # 眨眼器在无人脸时送入 None，不污染 PERCLOS
             upd = self.blinks.update(ts, None, self._ear_baseline())
             fa.perclos = upd["perclos"]
@@ -187,8 +189,10 @@ class Analyzer:
         ear = blink.compute_ear(pts)
         if ear is not None:
             fa.ear = ear
-        # 自动 EAR 基线：未校准时用睁眼滚动上四分位近似
-        self.ear_samples.append(fa.ear or 0.0)
+        # 自动 EAR 基线：未校准时用睁眼滚动上四分位近似。
+        # 失败帧（ear 无效为 0）不入样本，否则 0 会把 80 分位基线拉低、闭眼误判正反馈
+        if fa.ear and fa.ear > 0:
+            self.ear_samples.append(fa.ear)
         if len(self.ear_samples) > 300:
             # 只保留最近 300 个（_ear_baseline 只读尾部）；旧版无限增长是内存泄漏
             del self.ear_samples[:-300]
@@ -256,11 +260,33 @@ class Analyzer:
         fa.extra_analyses = self._analyze_extras(extras, shapes, ts, w, h, fa.brightness)
         return fa, pts, extras
 
+    def _extra_slot(self, cx, cy, ts):
+        """按质心就近匹配他人脸的有状态分析器（头姿 EMA / 表情平滑）。
+
+        按帧内序号缓存会在两人前后位置互换时把 A 的平滑状态串到 B 头上；
+        与主脸共用同一个 HeadPoseEstimator 更会让他人姿态持续拉扯主脸 EMA。
+        """
+        best, best_d = None, 1e9
+        for t in self._extra_track:
+            d = abs(t["cx"] - cx) + abs(t["cy"] - cy)
+            if d < best_d:
+                best, best_d = t, d
+        if best is not None and best_d < 0.25:
+            best["cx"], best["cy"], best["last_ts"] = cx, cy, ts
+            return best
+        t = {"cx": cx, "cy": cy, "last_ts": ts,
+             "pose": head_pose.HeadPoseEstimator(self.cfg),
+             "expr": ExpressionAnalyzer(self.cfg)}
+        self._extra_track.append(t)
+        return t
+
     def _analyze_extras(self, pts_list, shapes, ts, w, h, brightness):
         """其他人脸的轻量分析（姿态/视线/眼部/表情），供课堂模式逐人统计。"""
         out = []
         if not pts_list:
             return out
+        # 清理 2 秒未更新的踪迹（人脸已离开）
+        self._extra_track = [t for t in self._extra_track if ts - t["last_ts"] < 2.0]
         yaw0 = float(self.baseline.get("yaw0", 0.0))
         pitch0 = float(self.baseline.get("pitch0", 0.0))
         fh0 = float(self.baseline.get("face_h0", 0.0))
@@ -269,7 +295,9 @@ class Analyzer:
                 ef = FrameAnalysis(ts=ts)
                 ef.present = True
                 ef.brightness = brightness
-                pose = self.pose.estimate(pts, w, h) or (0.0, 0.0, 0.0)
+                _fh, cx, cy = behavior.face_metrics(pts)
+                slot = self._extra_slot(cx / max(1, w), cy / max(1, h), ts)
+                pose = slot["pose"].estimate(pts, w, h) or (0.0, 0.0, 0.0)
                 ef.yaw = pose[0] - yaw0
                 ef.pitch = pose[1] - pitch0
                 ef.roll = pose[2]
@@ -284,11 +312,7 @@ class Analyzer:
                 ef.face_h = face_h
                 ef.closeness = face_h / fh0 if fh0 > 1.0 else 1.0
                 bs = shapes[i + 1] if (shapes and i + 1 < len(shapes)) else None
-                ex = self._extra_expr.get(i)
-                if ex is None:
-                    ex = ExpressionAnalyzer(self.cfg)
-                    self._extra_expr[i] = ex
-                exc, exb, exs, exl = ex.update(ts, blendshapes=bs, pts=pts, face_h=face_h)
+                exc, exb, exs, exl = slot["expr"].update(ts, blendshapes=bs, pts=pts, face_h=face_h)
                 ef.confusion, ef.boredom, ef.smile, ef.expression = exc, exb, exs, exl
                 out.append(ef)
             except Exception:

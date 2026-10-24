@@ -127,6 +127,12 @@ class SessionManager:
             self._fun_since = None
             self._last_cat = None
             self._app_switch_count = 0
+            # 事件节流时间戳与会话相对时间绑定，必须随会话重置，
+            # 否则上一会话的大数值 st 会压制新会话的全部节流告警
+            self._last_frames = {}
+            self._close_notified = 0.0
+            self.desktop = None
+            self._input_rate = 0.0
             self.store.create_session(sid, self.start_wall, self.mode)
             return {"ok": True, "id": sid, "started_at": self.start_wall,
                     "goal": self.goal}
@@ -160,14 +166,21 @@ class SessionManager:
             pom = self.pomodoro.snapshot()
             goal = dict(self.goal) if self.goal else None
             study_time = self.study_time
+            # 桌面统计在锁内拷贝：锁外读取可能与紧随其到的 start_session 竞态
+            mode = self.mode
+            start_wall = self.start_wall
+            app_time = dict(self.app_time)
+            app_usage = dict(self.app_usage)
+            fun_time = self.fun_time
+            app_switch_count = self._app_switch_count
             self.active = False
             self.session_id = None
             self.pomodoro.stop()
 
         from backend.attention import timeseries
         meta = {
-            "mode": self.mode,
-            "started_at": self.start_wall,
+            "mode": mode,
+            "started_at": start_wall,
             "ended_at": time.time(),
             "records": len(records),
             "goal": goal,
@@ -179,19 +192,25 @@ class SessionManager:
             },
             "study_time": round(study_time, 1),
             "desktop": {
-                "category_time": {k: round(v, 1) for k, v in self.app_time.items()},
+                "category_time": {k: round(v, 1) for k, v in app_time.items()},
                 "top_apps": sorted(
-                    ({"app": k, "s": round(v, 1)} for k, v in self.app_usage.items()),
+                    ({"app": k, "s": round(v, 1)} for k, v in app_usage.items()),
                     key=lambda x: x["s"], reverse=True)[:8],
-                "fun_time": round(self.fun_time, 1),
-                "switches": self._app_switch_count,
-            } if (self.app_time or self.app_usage) else None,
+                "fun_time": round(fun_time, 1),
+                "switches": app_switch_count,
+            } if (app_time or app_usage) else None,
         }
         summary = timeseries.compute_summary(records, events, meta)
         avg = summary.get("avg_score", 0.0) if not summary.get("empty") else 0.0
-        self.store.insert_records(sid, records)
-        self.store.insert_events(sid, events)
-        self.store.finish_session(sid, time.time(), duration, avg, summary)
+        persist_error = None
+        try:
+            self.store.insert_records(sid, records)
+            self.store.insert_events(sid, events)
+            self.store.finish_session(sid, time.time(), duration, avg, summary)
+        except Exception:
+            # DB 抖动（磁盘满/锁超时）不应让整场会话数据无声丢失
+            import logging
+            logging.exception("会话 %s 落库失败（%d 条记录）", sid, len(records))
         # 每次会话结束后增量重训分心预测模型（后台线程，不阻塞响应）
         self.predictor.train_async(self.store)
         return {"ok": True, "id": sid, "duration": duration, "summary": summary,
@@ -541,10 +560,10 @@ class SessionManager:
 
     def _push_event(self, st, etype, msg, level):
         ev = {"t": round(st, 1), "etype": etype, "msg": msg, "level": level}
-        self.events.append(ev)
-        self.new_events.append(ev)
-        # 持锁广播：订阅/退订会改动 _event_queues，无锁迭代可能跨队列跳过（RLock 可重入）
+        # 持锁写入并广播：订阅/退订会改动 _event_queues，无锁迭代可能跨队列跳过（RLock 可重入）
         with self._lock:
+            self.events.append(ev)
+            self.new_events.append(ev)
             for q in self._event_queues:
                 q.append(ev)
 

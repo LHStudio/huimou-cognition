@@ -41,6 +41,39 @@ def _load_dotenv(path=None):
 _load_dotenv()
 
 
+def _env_int(key, default):
+    """环境变量安全转 int：空串/非法值回退默认值，而不是让启动崩溃。"""
+    raw = os.environ.get(key)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        return int(str(raw).strip())
+    except ValueError:
+        print(f"[配置] 环境变量 {key}={raw!r} 不是合法整数，使用默认值 {default}")
+        return default
+
+
+def _env_float(key, default):
+    raw = os.environ.get(key)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        return float(str(raw).strip())
+    except ValueError:
+        print(f"[配置] 环境变量 {key}={raw!r} 不是合法数字，使用默认值 {default}")
+        return default
+
+
+def _env_flag(key, default=False):
+    """布尔型环境变量：'1/true/yes/on' 开、'0/false/no/off' 关（未设置/空串回退默认值）。"""
+    raw = str(os.environ.get(key, "")).strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
 class Config:
     """运行时配置对象，由 run.py 按命令行参数覆盖。"""
 
@@ -105,6 +138,7 @@ class Config:
         self.eye_deg_per_unit_v = 60.0     # 眼球垂直归一化偏移 -> 角度
         self.gaze_center_tol_deg = 15.0    # 视线"在屏"容差
         self.gaze_h_limit_deg = 42.0       # 水平偏航归一上限
+        self.gaze_v_limit_deg = 38.0       # 垂直视线归一上限（独立于头部俯仰参数，垂直眼动范围略小于水平）
         self.head_yaw_free_deg = 38.0      # 头部旋转归一上限
         self.head_pitch_free_deg = 32.0
         self.score_focused = 75.0          # 进入专注的分数阈值
@@ -242,17 +276,17 @@ class Config:
         # ---------------- 学习小组（局域网自动发现）----------------
         # 同一 WiFi 下的实例通过 UDP 广播互相发现（无需手输 IP/端口）；
         # 组播/广播被网络环境禁用时，仍可在小组页面手填地址加入。
-        self.group_discovery_port = int(os.environ.get("HM_GROUP_DISCOVERY_PORT", "45888"))
+        self.group_discovery_port = _env_int("HM_GROUP_DISCOVERY_PORT", 45888)
 
         # ---------------- 每日学习日报（SMTP 邮件 / Webhook 推送）----------------
         # 可推送给家长或自己；敏感口令优先从环境变量读取，不写入代码库：
         #   HM_SMTP_HOST / HM_SMTP_PORT / HM_SMTP_USER / HM_SMTP_PASS / HM_SMTP_TO
         #   HM_WEBHOOK（企业微信/钉钉/飞书等机器人 Webhook 地址）
-        self.daily_report_enabled = bool(os.environ.get("HM_DAILY_ENABLED"))
-        self.daily_report_hour = int(os.environ.get("HM_DAILY_HOUR", "21"))
-        self.daily_report_minute = int(os.environ.get("HM_DAILY_MINUTE", "0"))
+        self.daily_report_enabled = _env_flag("HM_DAILY_ENABLED", False)
+        self.daily_report_hour = max(0, min(23, _env_int("HM_DAILY_HOUR", 21)))
+        self.daily_report_minute = max(0, min(59, _env_int("HM_DAILY_MINUTE", 0)))
         self.smtp_host = os.environ.get("HM_SMTP_HOST", "")
-        self.smtp_port = int(os.environ.get("HM_SMTP_PORT", "465"))
+        self.smtp_port = _env_int("HM_SMTP_PORT", 465)
         self.smtp_user = os.environ.get("HM_SMTP_USER", "")
         self.smtp_pass = os.environ.get("HM_SMTP_PASS", "")
         self.smtp_to = os.environ.get("HM_SMTP_TO", "")
@@ -264,10 +298,10 @@ class Config:
         self.llm_base_url = os.environ.get("HM_LLM_BASE_URL", "").strip()
         self.llm_api_key = os.environ.get("HM_LLM_API_KEY", "")
         self.llm_model = os.environ.get("HM_LLM_MODEL", "").strip()
-        self.llm_timeout_s = float(os.environ.get("HM_LLM_TIMEOUT", "30") or "30")
+        self.llm_timeout_s = _env_float("HM_LLM_TIMEOUT", 30.0)
         # 智能体（Agent）模式：LLM 可用时教练通过工具调用主动取数/执行动作
-        self.llm_agent_enabled = os.environ.get("HM_LLM_AGENT", "1").strip() not in ("0", "false", "no")
-        self.llm_agent_rounds = int(os.environ.get("HM_LLM_AGENT_ROUNDS", "4") or "4")   # 工具调用最大轮次
+        self.llm_agent_enabled = _env_flag("HM_LLM_AGENT", True)
+        self.llm_agent_rounds = max(1, _env_int("HM_LLM_AGENT_ROUNDS", 4))   # 工具调用最大轮次
         self.coach_history_max = 12          # 服务端多轮对话记忆条数上限
 
     def ensure_dirs(self):

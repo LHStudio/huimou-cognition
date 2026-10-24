@@ -68,7 +68,9 @@ def draw_face(frame, pts, fa, cfg):
     ang_h = math.radians(fa.combined_h)
     ang_v = math.radians(fa.combined_v)
     length_px = 90.0
-    ex = int(nose[0] + math.sin(ang_h) * length_px)
+    # combined_h>0 = 用户向自己的右侧看；镜像画面右=用户右，非镜像画面则相反
+    mirror_dx = 1.0 if getattr(cfg, "mirror", True) else -1.0
+    ex = int(nose[0] + mirror_dx * math.sin(ang_h) * length_px)
     ey = int(nose[1] - math.sin(ang_v) * length_px)
     cv2.arrowedLine(frame, nose, (ex, ey), STATE_BGR.get(fa.state, CYAN), 2, cv2.LINE_AA, tipLength=0.22)
 

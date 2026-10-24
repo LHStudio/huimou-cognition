@@ -63,6 +63,9 @@ class PomodoroTimer:
         self.active = False
         self.phase = "focus"
         self._last_adapt_ts = None
+        # 完成数随停止清零：新会话未开番茄钟时，顶栏不应显示上一会话的"完成 N 个"
+        self.cycle = 0
+        self.adapted = 0
 
     # ------------------------------------------------------------------
     def tick(self, ts):
