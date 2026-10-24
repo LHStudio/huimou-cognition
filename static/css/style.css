@@ -464,6 +464,7 @@ a:hover { color: var(--accent-2); }
 .state-pill.away { background: var(--line); color: var(--muted); }
 
 .state-card canvas { display: block; width: 100%; }
+.chart-card canvas { display: block; width: 100%; }
 
 .forecast-box {
   display: flex; align-items: center; gap: 10px;
@@ -483,7 +484,7 @@ a:hover { color: var(--accent-2); }
 /* ---------------- 图表区 ---------------- */
 .grid-charts {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .grid-bottom {

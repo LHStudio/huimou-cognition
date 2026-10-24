@@ -44,7 +44,7 @@ STATE_LABELS = {
 }
 
 BALL = 84          # 圆球直径
-PANEL_W, PANEL_H = 224, 330
+PANEL_W, PANEL_H = 240, 470   # 展开面板：加大到 7 行数值全部可见
 _STOP_SENTINEL = "__stop__"    # 关闭悬浮窗的队列哨兵（request_stop → UI 线程销毁窗口）
 
 
@@ -102,10 +102,10 @@ class FloatingWidget:
         sw = self.root.winfo_screenwidth()
         self.root.geometry("+%d+%d" % (sw - BALL - 36, 130))
 
-        # ---- 圆球层 ----
+        # ---- 圆球层（place 锚定：展开/收起时球的屏幕位置保持不动）----
         self.ball = tk.Canvas(self.root, width=BALL, height=BALL,
                               bg=BG_KEY, highlightthickness=0)
-        self.ball.pack()
+        self.ball.place(x=0, y=0)
         self._ring = self.ball.create_oval(6, 6, BALL - 6, BALL - 6,
                                            fill=STATE_COLORS["unknown"], outline="")
         self._ball_score = self.ball.create_text(
@@ -122,7 +122,7 @@ class FloatingWidget:
         self.ball.bind("<ButtonRelease-1>", self._on_release)
         self.ball.bind("<Button-3>", self._on_menu)
 
-        # ---- 详情面板（初始隐藏）----
+        # ---- 详情面板（初始隐藏；展开时 place 到球下方）----
         self.panel = tk.Frame(self.root, bg=PANEL_BG, bd=0,
                               highlightbackground=LINE, highlightthickness=1)
         head = tk.Frame(self.panel, bg=PANEL_BG2)
@@ -184,20 +184,32 @@ class FloatingWidget:
 
     # ---- 展开 / 收起 ----
     def _set_expand(self, expand):
+        """展开/收起面板。核心约束：圆球在屏幕上的位置保持不动（用户单击后
+        不应看到球跳位）。展开方向自适应：球在屏幕右半边时面板向左展开
+        （球锚在窗口右上），左半边时向右展开（球锚在左上）。"""
         self._expanded = expand
-        if expand:
-            self.panel.pack(fill="both", expand=True)
-            w, h = PANEL_W, PANEL_H
-        else:
-            self.panel.pack_forget()
-            w, h = BALL, BALL
-        x, y = self.root.winfo_x(), self.root.winfo_y()
-        # 钳位在屏幕内（圆球保持在光标下，面板不伸出屏幕）
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
-        x = max(0, min(x, sw - w - 2))
-        y = max(0, min(y, sh - h - 2))
-        self.root.geometry("%dx%d+%d+%d" % (w, h, x, y))
+        # 球当前屏幕坐标（= 窗口原点 + 球在窗口内的偏移）
+        bx = self.root.winfo_x() + self.ball.winfo_x()
+        by = self.root.winfo_y() + self.ball.winfo_y()
+        if expand:
+            # 展开方向：左边放得下就向左，否则向右
+            if bx - (PANEL_W - BALL) >= 0:
+                wx, ball_ox = bx + BALL - PANEL_W, PANEL_W - BALL
+            else:
+                wx, ball_ox = bx, 0
+            wy = max(0, min(by, sh - PANEL_H - 2))
+            wx = max(0, min(wx, sw - PANEL_W - 2))
+            self.ball.place(x=ball_ox, y=0)
+            self.panel.place(x=0, y=BALL, width=PANEL_W, height=PANEL_H - BALL)
+            self.root.geometry("%dx%d+%d+%d" % (PANEL_W, PANEL_H, wx, wy))
+        else:
+            self.panel.place_forget()
+            self.ball.place(x=0, y=0)
+            wx = max(0, min(bx, sw - BALL - 2))
+            wy = max(0, min(by, sh - BALL - 2))
+            self.root.geometry("%dx%d+%d+%d" % (BALL, BALL, wx, wy))
 
     def _open_main(self, event=None):
         if self.opener:
