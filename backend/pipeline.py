@@ -82,6 +82,9 @@ class Pipeline:
             self.frames_total = 0
             self.last_frame_ts = 0.0
             self.analyzer = None
+            self._last_fa = None
+            self._last_pts = None
+            self._last_extras = []
             self.start()
             return True
         finally:
@@ -165,13 +168,17 @@ class Pipeline:
             frame_i = 0
             last_t = t0
             read_fails = 0
-            # 自适应跳帧（性能兜底）：分析耗时占比过高（CPU 吃紧/低配机）时增大
-            # 跳帧步长，空闲后回落到用户设定的基线。分析器全部按 ts 计时，
-            # 跳帧不影响眨眼/PERCLOS/状态机的正确性，只降低时间分辨率。
+            # 自适应跳帧（性能兜底）：仅在分析占用的 CPU 份额过高（低配机带不动）
+            # 时增大跳帧步长，空闲后回落。分析器全部按 ts 计时，跳帧不影响
+            # 眨眼/PERCLOS/状态机的正确性，只降低时间分辨率。
             base_skip = max(1, int(self.cfg.process_every_n))
             self.eff_skip = base_skip
             self._proc_ms_ema = 0.0
             self._last_skip_adjust = t0
+            # 最近一次分析结果缓存：跳帧帧复用它重绘叠加层（防"检测↔未检测"闪烁）
+            self._last_fa = None
+            self._last_pts = None
+            self._last_extras = []
             while not self._stop.is_set():
                 ok, frame = cap.read()
                 if not ok or frame is None:
@@ -222,13 +229,16 @@ class Pipeline:
                     try:
                         _t_proc = time.monotonic()
                         fa, pts, extras = analyzer.process(frame, self.clock)
-                        # 分析耗时 EMA（ms）：自适应跳帧的输入信号
+                        # 分析耗时 EMA（ms/次）：跳帧自适应的输入信号
                         self._proc_ms_ema = (self._proc_ms_ema * 0.9
                                              + (time.monotonic() - _t_proc) * 1000.0 * 0.1)
                         fa.fps = round(self.fps, 1)
                         self.manager.on_frame(fa, self.fps)
                         if self.classroom is not None:
                             self.classroom.feed_camera(fa, getattr(fa, "extra_analyses", None))
+                        self._last_fa = fa
+                        self._last_pts = pts
+                        self._last_extras = extras or []
                         if pts is not None:
                             overlay.draw_face(frame, pts, self._with_scored(fa), self.cfg)
                             face_pts.append(pts)
@@ -239,7 +249,22 @@ class Pipeline:
                     except Exception as exc:
                         self._draw_once(frame, overlay, f"analysis error: {exc}")
                 else:
-                    overlay.draw_hud(frame, self._with_scored(fa))
+                    # 跳帧帧必须复用上一次分析结果重绘，否则画面会在
+                    # 「人脸网格+已检测 ↔ 空面板+未检测」之间高频闪烁，
+                    # 隐私打码也会跟着漏人脸。scorer 更新的是同一个 fa 对象，
+                    # 缓存里的分数/状态始终是最新值。
+                    fa = self._last_fa
+                    if fa is not None:
+                        fa.fps = round(self.fps, 1)
+                        if self._last_pts is not None:
+                            overlay.draw_face(frame, self._last_pts, fa, self.cfg)
+                            face_pts.append(self._last_pts)
+                        if self._last_extras:
+                            overlay.draw_extra_faces(frame, self._last_extras)
+                            face_pts.extend(self._last_extras)
+                        overlay.draw_hud(frame, fa)
+                    else:
+                        overlay.draw_hud(frame, self._with_scored(None))
                     if analyzer is None:
                         overlay.draw_notice(frame, "Face Mesh unavailable - install mediapipe")
 
@@ -252,15 +277,16 @@ class Pipeline:
                 self._encode(frame, cv2)
                 frame_i += 1
 
-                # 每 2 秒评估一次是否调整跳帧步长：30fps 帧预算 33ms，
-                # 分析占比 >60% 加倍跳帧（上限 4），<25% 逐步回落基线
+                # 每 2 秒评估一次跳帧步长。判据 = 分析占用的 CPU 份额
+                # （单次耗时 × 实际分析频率），>60% 加大步长、<30% 回落：
+                # 两个阈值相差 2 倍而每加一档负载近似减半，天然滞回不抖动。
+                # 正常机器分析耗时虽不低但 CPU 份额远到不了 60%，不会触发跳帧。
                 if analyzer is not None and now - self._last_skip_adjust >= 2.0:
                     self._last_skip_adjust = now
-                    budget_ms = 1000.0 / 30.0
-                    if self._proc_ms_ema > budget_ms * 0.60 and self.eff_skip < 4:
+                    load = self._proc_ms_ema * self.fps / max(1, self.eff_skip)
+                    if load > 600.0 and self.eff_skip < 4:
                         self.eff_skip += 1
-                    elif (self._proc_ms_ema < budget_ms * 0.25
-                          and self.eff_skip > base_skip):
+                    elif load < 300.0 and self.eff_skip > base_skip:
                         self.eff_skip -= 1
         except Exception as exc:
             # 采集/分析/编码任一环致命异常：记录错误并让前端降级为快照模式，

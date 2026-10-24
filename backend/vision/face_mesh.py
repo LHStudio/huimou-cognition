@@ -15,21 +15,39 @@ from pathlib import Path
 
 import numpy as np
 
-try:
-    import mediapipe as mp
-    _MP_AVAILABLE = True
-except Exception:  # pragma: no cover - 缺依赖时降级
-    mp = None
-    _MP_AVAILABLE = False
+# mediapipe 导入需要 1-3 秒：必须在模块顶层惰性加载，否则会阻塞
+# `from backend.app import create_app`（服务启动关键路径）。available() 用
+# find_spec 只查元数据（毫秒级），真正 import 推迟到 FaceMeshProcessor 构造
+# （摄像头线程内，那时服务已就绪、窗口已打开）。
+_mp = None   # 成功加载后为模块；加载失败为 False
+
+
+def _load_mp():
+    global _mp
+    if _mp is None:
+        try:
+            import mediapipe as mp_mod
+        except Exception:  # pragma: no cover - 缺依赖时降级
+            mp_mod = False
+        _mp = mp_mod
+    return _mp or None
+
+
+def available() -> bool:
+    """mediapipe 是否已安装（不真正导入，避免拖慢服务启动）。"""
+    if _mp is not None:
+        return bool(_mp)
+    try:
+        import importlib.util
+        return importlib.util.find_spec("mediapipe") is not None
+    except Exception:
+        return False
+
 
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/"
              "face_landmarker/float16/1/face_landmarker.task")
 MODEL_DIR = Path(__file__).resolve().parent.parent.parent / "models"
 MODEL_PATH = MODEL_DIR / "face_landmarker.task"
-
-
-def available() -> bool:
-    return _MP_AVAILABLE
 
 
 def _ascii_safe(path) -> bool:
@@ -92,8 +110,10 @@ class FaceMeshProcessor:
     """对 BGR 帧做人脸网格推理，返回 (N, 2) 像素坐标（N=478）。"""
 
     def __init__(self):
-        if not _MP_AVAILABLE:
+        mp = _load_mp()
+        if mp is None:
             raise RuntimeError("mediapipe 未安装，无法启用人脸网格")
+        self._mp = mp
         self._api = None
         self._mesh = None
         self._landmarker = None
@@ -151,6 +171,7 @@ class FaceMeshProcessor:
             lms_list = [lm.landmark for lm in results.multi_face_landmarks]
             shapes = None
         else:
+            mp = self._mp
             ts_ms = int(time.monotonic() * 1000)
             if ts_ms <= self._last_ts_ms:
                 ts_ms = self._last_ts_ms + 1

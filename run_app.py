@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import webbrowser
@@ -96,7 +97,7 @@ def _alert(title, message):
 
 
 def _server_ready(url, timeout_s=45.0):
-    """轮询健康检查直到服务就绪。"""
+    """轮询健康检查直到服务就绪（0.12s 间隔：服务就绪后尽快开窗）。"""
     deadline = time.time() + timeout_s
     health = url.rstrip("/") + "/api/health"
     while time.time() < deadline:
@@ -105,7 +106,7 @@ def _server_ready(url, timeout_s=45.0):
                 if resp.status == 200:
                     return True
         except Exception:
-            time.sleep(0.3)
+            time.sleep(0.12)
     return False
 
 
@@ -152,27 +153,50 @@ def _app_status(url):
         return None
 
 
-def _watch_until_closed(url, proc, win=None, no_life_timeout=8.0):
+def _watch_until_closed(url, proc, win=None):
     """看护应用窗口直到真正无人使用：以静默 WS 连接 + 页面心跳为准。
 
     浏览器进程退出不可作为判据（可能只是转交给已存在的同配置进程）；
     每个打开的页面都持有一条静默 WS（关窗即断、最小化不断），辅以
-    3 秒一次的 beacon 兜底——两者都消失超过宽限期才停止后台服务。
+    3 秒一次的 beacon 兜底。
+
+    关闭速度：轮询 1s；页面加载完成（出现过首次心跳）后宽限期 4s，且
+    窗口进程已退出 + 心跳已停 2.5 秒即立刻收尾——常规「关窗即退」约
+    3 秒完成（旧版最长 8s 宽限 + 2s 轮询 ≈ 10 秒）。首次心跳出现前
+    （窗口尚未加载完成/转交托管冷启动）用 12s 宽限期，避免误杀。
+    返回是否检测到「窗口被同配置残留进程转交托管」（决定收尾清理方式）。
     """
     last_alive = time.time()
+    ever_alive = False
+    win_dead_since = None
+    delegated = False
     while True:
         if win is not None and win.poll() is not None:
-            win = None   # 进程退出≠窗口关闭，继续看心跳
+            if win_dead_since is None:
+                win_dead_since = time.time()
+        else:
+            win_dead_since = None
         st = _app_status(url)
         if st is not None:
             ws = int(st.get("ws_clients") or 0)
             age = st.get("ping_age_s")
             if ws > 0 or (age is not None and float(age) < 5.0):
                 last_alive = time.time()
-        if time.time() - last_alive > no_life_timeout:
+                ever_alive = True
+        idle = time.time() - last_alive
+        if idle > (4.0 if ever_alive else 12.0):
             break
-        time.sleep(2.0)
+        if ever_alive and win_dead_since is not None and idle >= 2.5:
+            break   # 窗口进程已退出且心跳已停：不必等满宽限期
+        # 转交托管判定：win 进程已退出 ≥3 秒但页面心跳仍在流（窗口实际
+        # 由同配置残留进程托管）。要求 ≥3 秒以避免「正常关闭窗口」时
+        # 心跳尚未过期的窗口期被误判。
+        if (win_dead_since is not None and time.time() - win_dead_since >= 3.0
+                and idle < 2.0):
+            delegated = True
+        time.sleep(1.0)
     _stop_server(proc)
+    return delegated
 
 
 def _install_shortcut():
@@ -258,8 +282,10 @@ def main():
 
     url = "http://%s:%d" % (args.host, args.port)
 
-    # 清理上一轮异常退出留下的僵尸应用窗口（避免 msedge 转交后立即退出）
-    _close_app_windows()
+    # 清理上一轮异常退出留下的僵尸应用窗口（避免 msedge 转交后立即退出）。
+    # CIM 查询本身要 1-3 秒：放到后台线程与服务启动并行，不挡开窗关键路径；
+    # 即使扫描未完成时发生窗口转交，在场心跳看护也能正确处理该情况。
+    threading.Thread(target=_close_app_windows, daemon=True).start()
 
     # ---- 1) 后台静默启动本地服务 ----
     # --restart 默认开启：上次闪退/强杀遗留的旧实例占着端口时自动清理
@@ -323,13 +349,26 @@ def main():
         webbrowser.open(url)
 
     # ---- 3) 看护到应用窗口真正关闭（页面心跳/WS 在场判断）----
+    delegated = False
     try:
-        _watch_until_closed(url, proc, win)
+        delegated = _watch_until_closed(url, proc, win)
     except KeyboardInterrupt:
-        pass
+        delegated = True   # Ctrl+C 中断：保守起见按需做完整清理
     finally:
         _stop_server(proc)
-        _close_app_windows()
+        if delegated:
+            # 窗口由同配置残留进程托管：只有全量 CIM 扫描能找到并结束它（慢，~1-3s）
+            _close_app_windows()
+        elif win is not None and win.poll() is None:
+            # 常规路径：直接结束自己拉起的窗口进程，不再做全量扫描拖慢退出
+            try:
+                if sys.platform == "win32":
+                    subprocess.run(["taskkill", "/PID", str(win.pid), "/T", "/F"],
+                                   capture_output=True, timeout=10)
+                else:
+                    win.terminate()
+            except Exception:
+                pass
     return 0
 
 
