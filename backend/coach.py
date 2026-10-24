@@ -53,7 +53,8 @@ def status(cfg):
         "engine": eng,
         "configured": eng == "llm",
         "agent": agent,
-        "tools": [t["function"]["name"] for t in _AGENT_TOOLS] if agent else [],
+        # 注册的工具全集（智能体模式可用；离线模式下仅展示工具清单）
+        "tools": [t["function"]["name"] for t in _AGENT_TOOLS],
         "model": (getattr(cfg, "llm_model", "") or "") if eng == "llm" else "",
         "samples": list(AGENT_SAMPLE_QUESTIONS if agent else SAMPLE_QUESTIONS),
     }
@@ -475,6 +476,14 @@ _AGENT_TOOLS = [
             "focus_min": {"type": "number", "description": "专注分钟数，5-120，默认 25"},
             "break_min": {"type": "number", "description": "休息分钟数，1-30，默认 5"}},
             "additionalProperties": False}}},
+    {"type": "function", "function": {
+        "name": "search_notes",
+        "description": "检索用户本地课程资料/错题本（data/notes 目录下的 .md/.txt）。"
+                       "当用户提问涉及具体知识点、题目、课程内容（如\"顶点式怎么配方\"\"这道题为什么错\"）"
+                       "时调用，把资料里的相关段落作为讲题依据",
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "检索关键词或问题，如：二次函数 顶点 判别式"}},
+            "required": ["query"], "additionalProperties": False}}},
 ]
 
 # 服务端多轮对话记忆（内存态，重启即清空；key = 会话 id 或 "global"）
@@ -650,7 +659,26 @@ def _run_tool(name, args, ctx):
         return _tool_model_card(ctx)
     if name == "start_pomodoro":
         return _tool_start_pomodoro(ctx, args)
+    if name == "search_notes":
+        return _tool_search_notes(ctx, args)
     return {"error": "未知工具: %s" % name}
+
+
+def _tool_search_notes(ctx, args):
+    """本地课程资料/错题本检索（轻量 RAG）：问题关键词 → 最相关段落。"""
+    query = str((args or {}).get("query") or "").strip()
+    if not query:
+        return {"error": "query 不能为空"}
+    try:
+        from backend import notes as notes_mod
+        hits = notes_mod.search(query)
+        st = notes_mod.status()
+        if not hits:
+            return {"results": [], "note_dir": st["dir"],
+                    "hint": "资料库中无命中；用户可在 %s 放入 .md/.txt 课程笔记或错题" % st["dir"]}
+        return {"results": hits, "note_dir": st["dir"], "files": st["files"]}
+    except Exception as exc:
+        return {"error": _brief_error(exc)}
 
 
 # ---------------------------------------------------------- Agent 主循环

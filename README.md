@@ -23,7 +23,7 @@
 | 表情识别 | Blendshapes → 困惑/无聊/微笑强度 + **自训练分类头**（规则蒸馏冷启动 + 在线采样 + 人工标注增量训练）双路融合 |
 | 番茄钟与目标 | 25/5 专注-休息循环，**自适应模式**（疲劳趋势自动缩短专注、延长休息）；目标时长×目标分数进度环，达成触发祝贺 |
 | AI 学习评价 | 会话结束自动生成六维评分 + 亮点/待改进/下一步动作；规则引擎（离线可复现）先出、大模型智能体补总评，支持追问 |
-| AI 学习教练 | 智能体模式：8 个工具主动取数 + 动作执行 + 多轮记忆；接国产大模型（DeepSeek 等 OpenAI 兼容端点），未配置自动回退离线规则引擎 |
+| AI 学习教练 | 智能体模式：9 个工具主动取数（含**本地课程资料/错题本检索** search_notes）+ 动作执行 + 多轮记忆；接国产大模型（DeepSeek 等 OpenAI 兼容端点），未配置自动回退离线规则引擎 |
 | 桌面活动监控 | 前台窗口分类（学习/娱乐/其他/挂机，仅本机、不截屏），娱乐停留过久提醒；键鼠仅统计频次不记录内容 |
 | 环境与同伴感知 | 光线不足提醒、第二张人脸检测（他人干扰，计分 0.72 折扣）、**疑似使用手机启发式**（深度低头+无键鼠+非学习应用，自律参考） |
 | 学习小组 | 同 WiFi 自动发现（UDP 广播，免输 IP），数值上报（无画面），实时排行 + 本周专注榜/打卡/连续天数 |
@@ -44,7 +44,7 @@
 | `/reports` | 历史报告 | 会话列表，CSV 导出 / 删除（隐私清理） |
 | `/model` | 模型卡片 | 特征权重、双模型回测对比、表情分类头混淆矩阵 |
 | `/group` | 学习小组 | 创建/加入/排行榜/周榜打卡 |
-| `/classroom` | 课堂模式 | 教师端逐人注意力看板 |
+| `/classroom` | 课堂模式 | 教师端逐人注意力看板：**座位布局视图**（讲台+按排就座）+ **考勤签到表**（签到时间/累计在场/到课率） |
 | `/weekly` | 周报 | 近 7 天 vs 上一周 |
 | `/screen` | 数据大屏 | 投影/展台实时视图 |
 | `/m` | 家长端 | 手机只读视图 |
@@ -195,6 +195,7 @@ huimou-cognition/
 │   ├── desktop.py             # 桌面活动监控（窗口分类 + 键鼠频次）
 │   ├── group.py / classroom.py / achievements.py / analytics.py
 │   ├── coach.py / evaluation.py / notify.py / pomodoro.py
+│   ├── notes.py               # 本地课程资料/错题本检索（教练 search_notes 工具，轻量 RAG）
 │   ├── vision/                # face_mesh / head_pose / gaze / blink / behavior /
 │   │                          # expression / expression_head / analyzer / overlay
 │   ├── attention/             # scorer / predictor / temporal / timeseries
@@ -405,11 +406,46 @@ HM_LLM_AGENT_ROUNDS=4
 
 ## 二次开发方向
 
-- 时序模型升级：`backend/attention/temporal.py` 接口已按可替换设计，可换更强序列模型；
-- 头姿/视线 CNN 化：大角度场景可引入 6DRepNet 级轻量模型作为"二档"（ONNX CPU）；
-- 课堂场景身体姿态特征（举手/转身/趴桌）与稳定多目标跟踪（ByteTrack 级）；
-- 考勤签到与课堂座位布局视图；
-- 教练对话接入 RAG（课程资料/错题本）。
+### 已实现（v1.6.0 起内置）
+
+- **课堂考勤签到 + 座位布局视图**：`/classroom` 按教室方位渲染座位图（讲台 + 每排 3 席），
+  自动记录每人首次出现时刻（签到）、累计在场时长，看板给出到课人数与到课率；
+  数据在 `GET /api/classroom/board` 的 `attendance` 与逐行 `first_seen/present_s` 字段。
+- **教练本地资料检索（轻量 RAG）**：把课程笔记/错题整理放入 `data/notes/`（.md/.txt，
+  支持子目录，已自动生成示例错题本），智能体模式下的 `search_notes` 工具会按关键词
+  检索最相关段落作为讲题依据——"哪里不懂问哪里"。检索零依赖：段落切块 + 中英文
+  2-gram 关键词命中打分（`backend/notes.py`，30s 缓存自动感知文件增改）。
+
+### 待办与实现指引
+
+- **时序模型升级（LSTM/GRU）**：在 `backend/attention/temporal.py` 旁新增同接口类
+  （`train(samples) / forecast(seq) / to_dict() / from_dict()`），训练仍用纯 NumPy BPTT；
+  `predictor.py` 的双模型回测选型与 Platt 校准无需改动，选型规则建议沿用
+  "F1 ≥ 基线-0.02 且虚警率 ≤ 基线×1.5"。
+- **头姿/视线 CNN 化（大角度二档）**：`pip install onnxruntime`，用 6DRepNet 的
+  deploy/ONNX 权重，在 `vision/head_pose.py` 增加 `CnnHeadPose`（接口与 solvePnP 版
+  一致：`estimate(pts, w, h) → (yaw, pitch, roll)`），`config.py` 加开关，建议仅在
+  `|yaw| > 25°` 时启用 CNN 输出做融合，避免常速场景额外开销。
+- **课堂身体姿态特征（举手/转身/趴桌）**：引入 MediaPipe Pose（upper_body_only），
+  在 `pipeline` 的分析帧上补跑上半身关键点，特征 = 手腕相对肩/耳高度、躯干倾角，
+  逐人接入 `classroom.ClassroomTracker`（干扰脸已有逐人槽位机制 `_extra_slot` 可复用）；
+  跟踪增强可基于 `analyzer._match_tracks` 的质心贪心框架扩展特征维度。
+- **多摄像头/多源**：把 `Pipeline` 的摄像头源抽象为 Source 接口（camera/demo 已是
+  两个实现），每源一条采集线程 + 独立 seat 映射，`/classroom` 看板按源分列。
+
+## 更新日志
+
+### v1.6.0（2026-10-24）
+
+- **课堂考勤签到 + 座位布局视图**：教师端 `/classroom` 改为座位布局视图
+  （讲台 + 每排 3 席，与教室方位一致），自动记录每名学生首次被检测到的时间
+  （签到）与累计在场时长，新增「考勤签到」表与到课人数/到课率 KPI；
+  `/api/classroom/board` 新增 `attendance` 汇总与逐行 `first_seen/present_s`。
+- **教练本地资料检索（轻量 RAG）**：新增 `data/notes/` 本地资料库（.md/.txt，
+  首次启动自动生成示例错题本），AI 学习教练新增第 9 个工具 `search_notes`——
+  涉及具体知识点/题目的问题自动检索最相关段落作为讲题依据；零外部依赖
+  （段落切块 + 中英文 2-gram 关键词打分，`backend/notes.py`）。
+- `/api/coach/status` 的 `tools` 字段改为始终列出注册工具全集（离线模式下亦可见）。
 
 ## 作者
 

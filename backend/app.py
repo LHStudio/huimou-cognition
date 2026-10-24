@@ -2057,6 +2057,15 @@ input{width:64px;background:var(--card-2);border:1px solid var(--line);color:var
 .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:12.5px}
 .legend b{color:var(--text);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.podium{text-align:center;background:var(--card-2);border:1px solid var(--line);border-radius:10px;
+       padding:7px 0;letter-spacing:10px;color:var(--muted);font-size:13px;margin-bottom:14px}
+.seat-row{display:grid;grid-template-columns:56px repeat(3,1fr);gap:12px;margin-bottom:12px;align-items:stretch}
+.row-tag{color:var(--dim);font-size:12px;display:flex;align-items:center}
+.att{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.att th,.att td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+.att th{color:var(--muted);font-weight:500;font-size:12.5px}
+.att td.on{color:var(--accent-2)}
+.att td.off{color:var(--dim)}
 .seat{background:var(--card-2);border:1px solid var(--line);border-radius:14px;padding:14px}
 .seat.risk{border-color:#ef444488;box-shadow:0 0 0 1px #ef444433 inset}
 .seat .top{display:flex;justify-content:space-between;align-items:baseline}
@@ -2091,6 +2100,7 @@ input{width:64px;background:var(--card-2);border:1px solid var(--line);color:var
   <div class="kpi"><div class="kpi-value" id="kAvg">--</div><div class="kpi-label">班级平均注意力</div></div>
   <div class="kpi"><div class="kpi-value" id="kFocus">--</div><div class="kpi-label">专注率（当前专注人数占比）</div></div>
   <div class="kpi"><div class="kpi-value" id="kRisk">--</div><div class="kpi-label">需关注人数</div></div>
+  <div class="kpi"><div class="kpi-value" id="kArrived">--</div><div class="kpi-label">到课人数（累计签到）</div></div>
 </div>
 
 <section class="card">
@@ -2100,8 +2110,14 @@ input{width:64px;background:var(--card-2);border:1px solid var(--line);color:var
 </section>
 
 <section class="card">
-  <h2>逐人注意力</h2>
-  <div class="grid" id="grid"><div class="empty">点击「开始课堂」启动逐人统计。</div></div>
+  <h2>逐人注意力（座位布局视图）</h2>
+  <div id="grid"><div class="empty">点击「开始课堂」启动逐人统计。</div></div>
+</section>
+
+<section class="card">
+  <h2>考勤签到 <span class="chip" id="attSummary" style="margin-left:8px">—</span></h2>
+  <table class="att"><thead><tr><th>座位</th><th>姓名</th><th>签到时间</th><th>累计在场</th><th>专注占比</th><th>状态</th></tr></thead>
+  <tbody id="attRows"><tr><td colspan="6" class="empty">点击「开始课堂」后自动记录签到。</td></tr></tbody></table>
 </section>
 
 <script>
@@ -2147,6 +2163,9 @@ function render(b){
     ? '--' : Math.round(b.focus_ratio * 100) + '%';
   document.getElementById('kRisk').textContent = (b.at_risk || []).length +
     ((b.at_risk || []).length ? '（' + b.at_risk.join('、') + '）' : '');
+  const att = b.attendance || {};
+  document.getElementById('kArrived').textContent = att.of
+    ? att.arrived + ' / ' + att.of : '--';
 
   const total = Object.values(dist).reduce((a, x) => a + x, 0) || 1;
   document.getElementById('distbar').innerHTML = Object.keys(LABELS).map(k =>
@@ -2156,13 +2175,43 @@ function render(b){
     '<span><b style="color:' + COLORS[k] + '">■</b> ' + LABELS[k] + ' ' + (dist[k] || 0) + '</span>'
   ).join('');
 
+  // 座位布局视图：讲台在上方，每排 3 席（S1~S3 最前排），与教室方位一致
+  const perRow = 3;
+  let seatHtml = '<div class="podium">讲 台</div>';
+  for (let i = 0; i < rows.length; i += perRow) {
+    seatHtml += '<div class="seat-row"><span class="row-tag">第 ' + (i / perRow + 1) + ' 排</span>' +
+      rows.slice(i, i + perRow).map(seatCard).join('') + '</div>';
+  }
   document.getElementById('grid').innerHTML = rows.length
-    ? rows.map(seatCard).join('')
+    ? seatHtml
     : '<div class="empty">暂无学生数据。</div>';
+
+  // 考勤签到表
+  document.getElementById('attSummary').textContent = att.of
+    ? '到课 ' + att.arrived + ' / ' + att.of + '（' + Math.round((att.ratio || 0) * 100) + '%）' : '—';
+  document.getElementById('attRows').innerHTML = rows.length
+    ? rows.map(r => {
+        const came = r.first_seen != null;
+        const t = came ? new Date(r.first_seen * 1000).toTimeString().slice(0, 8) : '—';
+        const ps = came ? fmtPS(r.present_s) : '—';
+        const stCls = came ? (r.present ? 'on' : '') : 'off';
+        return '<tr><td>' + esc(r.seat) + '</td><td>' + esc(r.name) + '</td>' +
+          '<td class="' + stCls + '">' + t + '</td><td>' + ps + '</td>' +
+          '<td>' + Math.round((r.focus_ratio || 0) * 100) + '%</td>' +
+          '<td class="' + stCls + '">' + (came ? esc(r.state_label) : '未到课') + '</td></tr>';
+      }).join('')
+    : '<tr><td colspan="6" class="empty">暂无数据</td></tr>';
+
   document.getElementById('status').textContent = b.active
     ? '进行中 · ' + (b.mode === 'demo' ? '演示模式（6 人教室模拟）' : '摄像头模式') + ' · 已更新 ' +
       new Date((b.updated || 0) * 1000).toLocaleTimeString()
     : '已结束（显示最后一次统计）';
+}
+
+function fmtPS(s){
+  s = Math.max(0, Math.round(s || 0));
+  if (s < 60) return s + ' 秒';
+  return Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒';
 }
 
 async function refresh(){

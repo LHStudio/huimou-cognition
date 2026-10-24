@@ -82,6 +82,9 @@ class ClassroomTracker:
             "present": False,
             "hist": [],
             "last_ts": None,
+            # 考勤：首次出现（墙钟，签到时间）与累计在场时长
+            "first_seen": None,
+            "present_s": 0.0,
         }
 
     def tick_demo(self, dt_sim):
@@ -128,6 +131,8 @@ class ClassroomTracker:
                 fa.eye_closed = upd["closed"]
                 fa.fidget = st["fidget"].update(ts, fa.yaw, fa.pitch)
             st["scorer"].update(fa, ts)
+        if st["first_seen"] is None:
+            st["first_seen"] = time.time()   # 签到：首次被检测到的墙钟时刻
         st["score"] = round(float(fa.score), 1)
         st["state"] = fa.state or "normal"
         st["present"] = True
@@ -138,6 +143,7 @@ class ClassroomTracker:
             prev = st["last_ts"]
             d = 0.5 if prev is None else max(0.0, min(1.0, ts - prev))
         st["total_s"] += d
+        st["present_s"] += d
         if st["state"] == "focused":
             st["focus_s"] += d
         elif st["state"] == "distracted":
@@ -168,9 +174,18 @@ class ClassroomTracker:
                     "focus_s": round(st["focus_s"]),
                     "distracted_s": round(st["distracted_s"]),
                     "present": st["present"],
+                    # 考勤字段：签到时刻（墙钟）与累计在场秒数（从未到课为 None）
+                    "first_seen": st["first_seen"],
+                    "present_s": round(st["present_s"]),
                     "hist": st["hist"][-60::4],
                 })
             present = [r for r in rows if r["present"]]
+            arrived = [r for r in rows if r["first_seen"] is not None]
+            attendance = {
+                "arrived": len(arrived),
+                "of": len(rows) or self.seat_count,
+                "ratio": round(len(arrived) / max(1, len(rows) or self.seat_count), 2),
+            }
             class_avg = (round(sum(r["score"] for r in present) / len(present), 1)
                          if present else None)
             focus_ratio = (round(sum(1 for r in present if r["state"] == "focused")
@@ -188,5 +203,6 @@ class ClassroomTracker:
                 "focus_ratio": focus_ratio,
                 "at_risk": at_risk,
                 "distribution": dist,
+                "attendance": attendance,
                 "rows": rows,
             }

@@ -339,6 +339,9 @@ def main():
         cst = json.loads(body)
         check("教练状态接口", status == 200 and cst.get("engine") in ("llm", "offline")
               and len(cst.get("samples") or []) >= 1, str(cst.get("engine")))
+        # v1.6.0 轻量 RAG：search_notes 工具注册 + 本地资料检索可用
+        check("教练含资料检索工具", "search_notes" in (cst.get("tools") or []),
+              str((cst.get("tools") or [])[-2:]))
 
         status, body = http("POST", "/api/coach/chat",
                             payload={"question": "我为什么这段时间分心？", "session_id": sid})
@@ -644,9 +647,17 @@ def main():
               and sum(cboard["distribution"].values()) == 6,
               f"avg={cboard.get('class_avg')} dist={cboard.get('distribution')}")
         check("逐人轨迹与镜头位", all(len(r.get("hist") or []) >= 2 for r in crows))
+        # v1.6.0 考勤签到：演示模式全员自动签到，含到课率与逐人签到/在场时长
+        att = cboard.get("attendance") or {}
+        check("考勤签到统计", att.get("arrived") == 6 and att.get("of") == 6
+              and att.get("ratio") == 1.0, str(att))
+        check("逐人签到字段", all(r.get("first_seen") is not None
+                                  and (r.get("present_s") or 0) >= 0 for r in crows))
         status, html = http("GET", "/classroom")
         check("教师端页面", status == 200 and "课堂模式" in html
               and "逐人注意力" in html and "api/classroom" in html)
+        check("座位布局视图与签到表", "podium" in html and "seat-row" in html
+              and "考勤签到" in html and "attRows" in html)
         status, body = http("GET", "/api/health")
         check("健康检查含课堂状态", (json.loads(body).get("classroom") or {}).get("active") is True)
         status, body = http("POST", "/api/classroom/stop")
