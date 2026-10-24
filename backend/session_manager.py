@@ -207,7 +207,10 @@ class SessionManager:
             } if (app_time or app_usage) else None,
         }
         summary = timeseries.compute_summary(records, events, meta)
-        avg = summary.get("avg_score", 0.0) if not summary.get("empty") else 0.0
+        # 空会话（无采样记录）avg_score 落 NULL：以「-」显示在历史列表，
+        # 且被分析/评价/成就的 avg_score IS NOT NULL 过滤自然排除——
+        # 落 0.0 会让误触的几秒会话显示成「平均注意力 0.0 分」
+        avg = summary.get("avg_score") if not summary.get("empty") else None
         persist_error = None
         try:
             self.store.insert_records(sid, records)

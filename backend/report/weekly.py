@@ -226,7 +226,7 @@ def build_weekly_html(payload):
 
   <footer>
     数据说明：基于本机已完成的会话 summary 聚合（不包含画面数据）。
-    慧眸认知 v1.3 · <a href="/">返回仪表盘</a> · <a href="/analytics">学习画像</a> · <a href="/reports">历史报告</a> · <a href="/weekly">刷新周报</a>
+    慧眸认知 v{pages.VERSION} · <a href="/">返回仪表盘</a> · <a href="/analytics">学习画像</a> · <a href="/reports">历史报告</a> · <a href="/weekly">刷新周报</a>
   </footer>
 </div>
 </body>

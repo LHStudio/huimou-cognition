@@ -105,22 +105,16 @@ def _listen_pid(port):
             raw = subprocess.run(
                 ["netstat", "-ano", "-p", "TCP"],
                 capture_output=True, timeout=15, creationflags=_NOWIN,
-            ).stdout.decode("utf-8", "ignore")
+            ).stdout
         except Exception:
             return None
-        for line in raw.splitlines():
-            parts = line.split()
-            if len(parts) < 5 or parts[0].upper() != "TCP":
-                continue
-            # 状态列在中文系统上是“侦听”，英文是 LISTENING
-            if parts[3].upper() not in ("LISTENING", "侦听"):
-                continue
-            local = parts[1].rsplit(":", 1)[-1]
-            if local == str(port):
-                try:
-                    return int(parts[4])
-                except ValueError:
-                    return None
+        # 中文系统状态列输出「侦听」（GBK 字节）：utf-8 解码会变乱码导致整行
+        # 匹配不上，--restart 的自动清理随之失效。先按 utf-8 试，找不到
+        # LISTENING/侦听 行再用 GBK 重解一遍（西文系统第一次即命中）。
+        for enc in ("utf-8", "gbk"):
+            pid = _parse_netstat(raw.decode(enc, "ignore"), port)
+            if pid is not None:
+                return pid
         return None
 
     # Linux / macOS
@@ -143,6 +137,24 @@ def _listen_pid(port):
                         break
                 if digits:
                     return int(digits)
+    return None
+
+
+def _parse_netstat(text, port):
+    """从 netstat -ano 文本中找监听 port 的 PID（无匹配返回 None）。"""
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[0].upper() != "TCP":
+            continue
+        # 状态列在中文系统上是“侦听”，英文是 LISTENING
+        if parts[3].upper() not in ("LISTENING", "侦听"):
+            continue
+        local = parts[1].rsplit(":", 1)[-1]
+        if local == str(port):
+            try:
+                return int(parts[4])
+            except ValueError:
+                return None
     return None
 
 

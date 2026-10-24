@@ -163,7 +163,9 @@ class PoseProcessor:
             score = _clamp(1.0 - (d_norm - 0.55) / 1.05)
             if not raised:
                 score *= 0.35
-            best = min(best, score) if best < 99.0 else score
+            # 任一只手靠近面部即命中（托腮/撑头是单手动作）；
+            # 旧版取两手 min，另一只手放桌面（分数≈0）会把整体拉到 0，单手托腮全漏检
+            best = score if best >= 99.0 else max(best, score)
         hand_face = 0.0 if best >= 99.0 else best
 
         # 躯干倾斜：双肩连线与水平面的夹角（度）
