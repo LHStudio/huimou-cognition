@@ -258,10 +258,22 @@ a:hover { color: var(--accent-2); }
 }
 
 /* ---------------- KPI 紧凑条 ---------------- */
+.grid-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 1080px) {
+  .grid-top { grid-template-columns: 1fr; }
+}
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));   /* 14 项 → 5/5/4 三排 */
   gap: 10px;
+}
+@media (max-width: 1080px) {
+  .kpi-strip { grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); }
 }
 .kpi-chip { padding: 11px 13px; border-radius: 12px; }
 .kpi-label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }

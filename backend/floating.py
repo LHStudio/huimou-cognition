@@ -43,8 +43,8 @@ STATE_LABELS = {
     "fatigued": "疲劳", "away": "离开", "unknown": "等待",
 }
 
-BALL = 84          # 圆球直径
-PANEL_W, PANEL_H = 240, 470   # 展开面板：加大到 7 行数值全部可见
+BALL = 96          # 圆球直径
+PANEL_W, PANEL_H = 300, 600   # 展开面板（v1.7.3 整体放大：字体/间距同步加大）
 _STOP_SENTINEL = "__stop__"    # 关闭悬浮窗的队列哨兵（request_stop → UI 线程销毁窗口）
 
 
@@ -72,6 +72,7 @@ class FloatingWidget:
         self._stop_flag = False         # 数据轮询线程退出标志
         self._root = None               # run() 内创建；request_stop 可能早于 run 调用
         self._last_ball = None          # 圆球上次渲染值（去抖：值不变不重绘）
+        self._pre_expand = None         # 展开前的球位置（收起时还原，避免抽动）
 
     def request_stop(self):
         """请求关闭悬浮窗（可在任意线程调用）：数据线程停止轮询，
@@ -100,7 +101,8 @@ class FloatingWidget:
         self.root.attributes("-transparentcolor", BG_KEY)
         self.root.resizable(False, False)
         sw = self.root.winfo_screenwidth()
-        self.root.geometry("+%d+%d" % (sw - BALL - 36, 130))
+        # 默认靠右但预留展开余量：展开面板以球为中心需两侧各 PANEL_W/2
+        self.root.geometry("+%d+%d" % (sw - BALL - 200, 130))
 
         # ---- 圆球层（place 锚定：展开/收起时球的屏幕位置保持不动）----
         self.ball = tk.Canvas(self.root, width=BALL, height=BALL,
@@ -109,11 +111,11 @@ class FloatingWidget:
         self._ring = self.ball.create_oval(6, 6, BALL - 6, BALL - 6,
                                            fill=STATE_COLORS["unknown"], outline="")
         self._ball_score = self.ball.create_text(
-            BALL // 2, BALL // 2 - 7, text="--", fill=TEXT,
-            font=("Segoe UI", 17, "bold"))
+            BALL // 2, BALL // 2 - 8, text="--", fill=TEXT,
+            font=("Segoe UI", 21, "bold"))
         self._ball_state = self.ball.create_text(
-            BALL // 2, BALL // 2 + 14, text="等待", fill="#04121a",
-            font=("Microsoft YaHei", 9))
+            BALL // 2, BALL // 2 + 16, text="等待", fill="#04121a",
+            font=("Microsoft YaHei", 10, "bold"))
 
         # 事件：拖动 / 单击展开 / 右键菜单（拖拽用屏幕坐标，见 _on_motion）
         self.ball.configure(cursor="hand2")
@@ -127,20 +129,20 @@ class FloatingWidget:
                               highlightbackground=LINE, highlightthickness=1)
         head = tk.Frame(self.panel, bg=PANEL_BG2)
         tk.Label(head, text="慧眸认知", bg=PANEL_BG2, fg=TEXT,
-                 font=("Microsoft YaHei", 10, "bold")).pack(side="left", padx=(12, 0), pady=6)
+                 font=("Microsoft YaHei", 12, "bold")).pack(side="left", padx=(14, 0), pady=8)
         collapse = tk.Label(head, text="—", bg=PANEL_BG2, fg=MUTED,
-                            font=("Segoe UI", 11, "bold"), cursor="hand2")
+                            font=("Segoe UI", 13, "bold"), cursor="hand2")
         collapse.pack(side="right", padx=10)
         collapse.bind("<Button-1>", lambda e: self._set_expand(False))
         head.pack(fill="x")
 
         big = tk.Frame(self.panel, bg=PANEL_BG)
         self._p_score = tk.Label(big, text="--", bg=PANEL_BG, fg=ACCENT,
-                                 font=("Segoe UI", 30, "bold"))
-        self._p_score.pack(pady=(8, 0))
+                                 font=("Segoe UI", 40, "bold"))
+        self._p_score.pack(pady=(12, 0))
         self._p_state = tk.Label(big, text="等待数据", bg=PANEL_BG, fg=MUTED,
-                                 font=("Microsoft YaHei", 10))
-        self._p_state.pack(pady=(0, 6))
+                                 font=("Microsoft YaHei", 12))
+        self._p_state.pack(pady=(0, 8))
         big.pack(fill="x")
 
         tk.Frame(self.panel, height=1, bg=LINE).pack(fill="x", padx=10)
@@ -151,17 +153,17 @@ class FloatingWidget:
                            ("expr", "表情"), ("input", "键鼠"), ("risk", "分心风险")):
             row = tk.Frame(body, bg=PANEL_BG)
             tk.Label(row, text=label, bg=PANEL_BG, fg=MUTED,
-                     font=("Microsoft YaHei", 9)).pack(side="left", padx=(12, 0), pady=4)
+                     font=("Microsoft YaHei", 11)).pack(side="left", padx=(14, 0), pady=7)
             val = tk.Label(row, text="--", bg=PANEL_BG, fg=TEXT,
-                           font=("Microsoft YaHei", 9, "bold"))
-            val.pack(side="right", padx=12)
+                           font=("Microsoft YaHei", 11, "bold"))
+            val.pack(side="right", padx=14)
             row.pack(fill="x")
             tk.Frame(body, height=1, bg=LINE).pack(fill="x", padx=10)
             self._rows[key] = (label, val)
         body.pack(fill="both", expand=True)
         tip = tk.Label(self.panel, text="双击空白处打开主界面", bg=PANEL_BG, fg=DIM,
-                       font=("Microsoft YaHei", 8))
-        tip.pack(pady=(0, 8))
+                       font=("Microsoft YaHei", 9))
+        tip.pack(pady=(0, 10))
         # 面板内任意位置双击 → 回主界面（递归绑定所有子控件）
         def _bind_dbl(widget):
             widget.bind("<Double-Button-1>", self._open_main)
@@ -184,29 +186,27 @@ class FloatingWidget:
 
     # ---- 展开 / 收起 ----
     def _set_expand(self, expand):
-        """展开/收起面板。核心约束：圆球在屏幕上的位置保持不动（用户单击后
-        不应看到球跳位）。展开方向自适应：球在屏幕右半边时面板向左展开
-        （球锚在窗口右上），左半边时向右展开（球锚在左上）。"""
+        """展开/收起面板。展开时面板以球为中心（窗口居中于球，球保持在
+        窗口顶部中央），若超出屏幕边缘则整体钳位（球随之微移，收起时还原）；
+        收起时恢复展开前记录的球位置——双击打开主界面时球不会抽动。"""
         self._expanded = expand
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
-        # 球当前屏幕坐标（= 窗口原点 + 球在窗口内的偏移）
-        bx = self.root.winfo_x() + self.ball.winfo_x()
+        bx = self.root.winfo_x() + self.ball.winfo_x()   # 球当前屏幕坐标
         by = self.root.winfo_y() + self.ball.winfo_y()
         if expand:
-            # 展开方向：左边放得下就向左，否则向右
-            if bx - (PANEL_W - BALL) >= 0:
-                wx, ball_ox = bx + BALL - PANEL_W, PANEL_W - BALL
-            else:
-                wx, ball_ox = bx, 0
+            if self._pre_expand is None:
+                self._pre_expand = (bx, by)
+            wx = max(0, min(bx + BALL // 2 - PANEL_W // 2, sw - PANEL_W - 2))
             wy = max(0, min(by, sh - PANEL_H - 2))
-            wx = max(0, min(wx, sw - PANEL_W - 2))
-            self.ball.place(x=ball_ox, y=0)
+            self.ball.place(x=(PANEL_W - BALL) // 2, y=0)   # 球在窗口顶部居中
             self.panel.place(x=0, y=BALL, width=PANEL_W, height=PANEL_H - BALL)
             self.root.geometry("%dx%d+%d+%d" % (PANEL_W, PANEL_H, wx, wy))
         else:
             self.panel.place_forget()
             self.ball.place(x=0, y=0)
+            bx, by = self._pre_expand or (bx, by)
+            self._pre_expand = None
             wx = max(0, min(bx, sw - BALL - 2))
             wy = max(0, min(by, sh - BALL - 2))
             self.root.geometry("%dx%d+%d+%d" % (BALL, BALL, wx, wy))
