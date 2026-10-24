@@ -100,7 +100,10 @@
 ### 1. 安装
 
 ```powershell
-# 方式一：一键脚本（Windows，自动创建虚拟环境）
+# 方式一：桌面应用（推荐 · 独立窗口，无浏览器地址栏，关窗即退出）
+双击 start_app.bat          # 可带参数：start_app.bat --demo 进入演示模式
+
+# 方式二：一键脚本（Windows，自动创建虚拟环境，浏览器打开）
 双击 start.bat
 ```
 
@@ -114,6 +117,8 @@ pip install -r requirements.txt
 ### 2. 运行
 
 ```bash
+python run_app.py             # 桌面应用模式：独立窗口（Edge/Chrome App 模式），关窗即退出
+python run_app.py --demo      # 桌面应用 · 演示模式；--no-window 仅起服务不开窗
 python run.py                 # 摄像头模式，自动打开浏览器 http://127.0.0.1:8012
 python run.py --demo          # 演示模式（无摄像头，1 倍速模拟）
 python run.py --demo --demo-speed 5   # 演示 5 倍速（快捷方式：start_demo.bat）
@@ -772,3 +777,10 @@ $env:HM_LLM_TIMEOUT  = "20"                            # 可选
 - **视觉重调**：参考 Linear / Vercel Geist 的成熟做法——近黑中性底色替代蓝调、
   去掉大面积发光与渐变文字、强调色只用于主按钮/当前页/关键数值，
   整体更克制、信息层级更清晰；图表画布与报告页调色板同步对齐。
+
+### v1.5.2（2026-10-24）
+
+- **桌面应用启动方式**：新增 `run_app.py` / `start_app.bat`——以独立应用窗口打开
+  （Edge/Chrome App 模式，无地址栏与标签页，独立会话），**关闭窗口自动停止后台服务**；
+  自带多尺寸应用图标（favicon.ico）与窗口主题色；找不到 Edge/Chrome 时自动回退浏览器
+  页面；原 `start.bat` 浏览器方式保持不变。报错走系统消息框（pythonw 零控制台运行）。

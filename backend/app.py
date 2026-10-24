@@ -133,7 +133,12 @@ def create_app(cfg):
 
     @app.get("/favicon.ico")
     async def favicon():
-        """浏览器自动请求的站点图标：直接返回 SVG 版本（与页面 <link rel=icon> 同一资源）。"""
+        """站点/桌面应用窗口图标：优先真正的多尺寸 ICO（任务栏与 --app 窗口图标用），
+        缺失时回退 SVG。"""
+        ico = app_config.STATIC_DIR / "img" / "favicon.ico"
+        if ico.is_file():
+            return FileResponse(ico, media_type="image/x-icon",
+                                headers={"Cache-Control": "public, max-age=86400"})
         return FileResponse(app_config.STATIC_DIR / "img" / "favicon.svg",
                             media_type="image/svg+xml",
                             headers={"Cache-Control": "public, max-age=3600"})
