@@ -15,6 +15,7 @@ App 模式（--app=URL + 独立用户数据目录）打开独立应用窗口。
 """
 import argparse
 import ctypes
+import json
 import os
 import shutil
 import subprocess
@@ -25,6 +26,8 @@ import webbrowser
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(ROOT, "logs", "app-server.log")
+PROFILE_DIR = os.path.join(os.environ.get("LocalAppData", ROOT),
+                           "huimou-cognition", "app-profile")
 
 
 # ----------------------------------------------------------------------
@@ -107,7 +110,7 @@ def _server_ready(url, timeout_s=45.0):
 
 
 def _stop_server(proc):
-    """关闭窗口后停掉后台服务（Windows 用 taskkill 连带子进程树）。"""
+    """停止后台服务（Windows 用 taskkill 连带子进程树）。"""
     if proc is None or proc.poll() is not None:
         return
     try:
@@ -119,6 +122,57 @@ def _stop_server(proc):
             proc.wait(timeout=10)
     except Exception:
         pass
+
+
+def _close_app_windows():
+    """结束占用本应用独立配置目录的浏览器进程（僵尸窗口/后台残留）。
+
+    上一轮异常退出可能留下挂着旧配置目录的 Edge 进程：新启动的 msedge
+    会把窗口转交给它后立即退出，导致启动器误以为窗口已关闭而杀掉服务。
+    """
+    if sys.platform != "win32" or not os.path.isdir(PROFILE_DIR):
+        return
+    ps = (
+        "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*%s*' } | "
+        "ForEach-Object { taskkill /PID $_.ProcessId /T /F }" % PROFILE_DIR.replace("\\", "*")
+    )
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                       capture_output=True, timeout=30)
+    except Exception:
+        pass
+
+
+def _app_status(url):
+    """读取应用在场状态：{ws_clients, ping_age_s}；不可达返回 None。"""
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/api/app-status", timeout=2) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _watch_until_closed(url, proc, win=None, no_life_timeout=8.0):
+    """看护应用窗口直到真正无人使用：以静默 WS 连接 + 页面心跳为准。
+
+    浏览器进程退出不可作为判据（可能只是转交给已存在的同配置进程）；
+    每个打开的页面都持有一条静默 WS（关窗即断、最小化不断），辅以
+    3 秒一次的 beacon 兜底——两者都消失超过宽限期才停止后台服务。
+    """
+    last_alive = time.time()
+    while True:
+        if win is not None and win.poll() is not None:
+            win = None   # 进程退出≠窗口关闭，继续看心跳
+        st = _app_status(url)
+        if st is not None:
+            ws = int(st.get("ws_clients") or 0)
+            age = st.get("ping_age_s")
+            if ws > 0 or (age is not None and float(age) < 5.0):
+                last_alive = time.time()
+        if time.time() - last_alive > no_life_timeout:
+            break
+        time.sleep(2.0)
+    _stop_server(proc)
 
 
 def _install_shortcut():
@@ -181,7 +235,7 @@ def main():
     parser.add_argument("--host", type=str, default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8012)
     parser.add_argument("--restart", action="store_true",
-                        help="端口被旧实例占用时自动停止后重启")
+                        help="端口被旧实例占用时自动停止后重启（应用模式默认已启用）")
     parser.add_argument("--no-window", action="store_true",
                         help="只启动服务不打开应用窗口（调试用）")
     parser.add_argument("--install-shortcut", action="store_true",
@@ -204,14 +258,17 @@ def main():
 
     url = "http://%s:%d" % (args.host, args.port)
 
+    # 清理上一轮异常退出留下的僵尸应用窗口（避免 msedge 转交后立即退出）
+    _close_app_windows()
+
     # ---- 1) 后台静默启动本地服务 ----
+    # --restart 默认开启：上次闪退/强杀遗留的旧实例占着端口时自动清理
     cmd = [sys.executable, os.path.join(ROOT, "run.py"),
-           "--no-browser", "--host", str(args.host), "--port", str(args.port)]
+           "--no-browser", "--restart",
+           "--host", str(args.host), "--port", str(args.port)]
     if args.demo:
         cmd += ["--demo", "--demo-speed", str(args.demo_speed)]
     cmd += ["--camera", str(args.camera)]
-    if args.restart:
-        cmd.append("--restart")
 
     flags = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
     log = open(LOG_PATH, "ab")
@@ -222,7 +279,7 @@ def main():
         _alert("慧眸认知 · 启动失败", "无法启动后台服务：%s" % exc)
         return 1
 
-    if not _server_ready(url):
+    if not _server_ready(url) or proc.poll() is not None:
         tail = ""
         try:
             with open(LOG_PATH, "rb") as f:
@@ -246,45 +303,33 @@ def main():
         return 0
 
     browser = find_app_browser()
-    if browser is None:
-        # 找不到 Edge/Chrome：回退普通浏览器页（保留可用性）
+    if browser is not None:
+        os.makedirs(PROFILE_DIR, exist_ok=True)
+        app_cmd = [browser,
+                   "--app=%s" % url,
+                   "--user-data-dir=%s" % PROFILE_DIR,
+                   "--window-size=1480,960",
+                   "--no-first-run", "--no-default-browser-check"]
+        try:
+            win = subprocess.Popen(app_cmd)
+        except Exception as exc:
+            _log("打开应用窗口失败，回退浏览器页面: %s" % exc)
+            win = None
+            webbrowser.open(url)
+    else:
         _alert("慧眸认知",
                "未检测到 Edge / Chrome，将以普通浏览器页面打开（功能不受影响）。")
+        win = None
         webbrowser.open(url)
-        try:
-            proc.wait()
-        except KeyboardInterrupt:
-            _stop_server(proc)
-        return 0
 
-    # 独立用户数据目录：保证窗口进程独立于用户正在用的浏览器会话，
-    # 且「关闭窗口 == 退出应用」的生命周期可以被子进程 wait() 感知
-    profile = os.path.join(os.environ.get("LocalAppData", ROOT),
-                           "huimou-cognition", "app-profile")
-    os.makedirs(profile, exist_ok=True)
-    app_cmd = [browser,
-               "--app=%s" % url,
-               "--user-data-dir=%s" % profile,
-               "--window-size=1480,960",
-               "--no-first-run", "--no-default-browser-check"]
+    # ---- 3) 看护到应用窗口真正关闭（页面心跳/WS 在场判断）----
     try:
-        win = subprocess.Popen(app_cmd)
-    except Exception as exc:
-        _alert("慧眸认知", "打开应用窗口失败：%s\n将以浏览器页面打开。" % exc)
-        webbrowser.open(url)
-        try:
-            proc.wait()
-        except KeyboardInterrupt:
-            _stop_server(proc)
-        return 0
-
-    # ---- 3) 应用窗口关闭 => 停止后台服务并退出 ----
-    try:
-        win.wait()
+        _watch_until_closed(url, proc, win)
     except KeyboardInterrupt:
         pass
     finally:
         _stop_server(proc)
+        _close_app_windows()
     return 0
 
 

@@ -45,6 +45,9 @@ def create_app(cfg):
     group_history = group_mod.GroupHistory(app_config.DB_PATH)
     gstate = {"role": None, "code": None, "host": None, "member_id": None,
               "name": "", "reporter": None, "joined_at": None}
+    # 桌面应用模式的生命周期信号：所有页面定期 POST /api/app-ping，
+    # WS 连接计数亦在此——启动器据此判断「应用窗口是否还有人看着」
+    app_state = {"last_ping": 0.0, "ws": 0}
 
     def _discovery_info():
         """局域网发现应答内容：仅小组元数据（码/组长昵称/人数/端口）。"""
@@ -884,15 +887,31 @@ def create_app(cfg):
         """
         return {"session": manager.snapshot()}
 
+    @app.post("/api/app-ping")
+    async def app_ping():
+        """桌面应用心跳：页面存活期间每 3 秒上报一次（sendBeacon）。"""
+        app_state["last_ping"] = time.time()
+        return Response(status_code=204)
+
+    @app.get("/api/app-status")
+    async def app_status():
+        """启动器轮询：应用窗口是否仍有页面在场（WS 连接数 / 最近心跳年龄）。"""
+        lp = app_state.get("last_ping") or 0.0
+        return {
+            "ws_clients": int(app_state.get("ws", 0)),
+            "ping_age_s": round(time.time() - lp, 1) if lp else None,
+        }
+
     # ------------------------------------------------------------------
     # WebSocket 实时推送
     # ------------------------------------------------------------------
     @app.websocket("/ws")
-    async def ws_endpoint(ws: WebSocket):
+    async def ws_endpoint(ws: WebSocket, quiet: int = 0):
         await ws.accept()
         # 每个连接一个独立事件队列：仪表盘 + /embed + /m 同开时各自收全量事件，
         # 而不是像旧版 drain_events 那样被最先读取的客户端"抢走"
         events_q = manager.subscribe_events()
+        app_state["ws"] = app_state.get("ws", 0) + 1
         try:
             hello = {
                 "type": "hello",
@@ -904,6 +923,11 @@ def create_app(cfg):
                 "snapshot_hz": cfg.snapshot_hz,
             }
             await ws.send_text(json.dumps(hello, ensure_ascii=False))
+            if quiet:
+                # 静默模式：仅供子页/启动器保活的心跳连接（不发周期快照），
+                # 连接存在即代表页面在场，关闭窗口即断开
+                while True:
+                    await ws.receive_text()
             while True:
                 snap = manager.snapshot()
                 snap.update({
@@ -923,6 +947,7 @@ def create_app(cfg):
         except Exception:
             pass
         finally:
+            app_state["ws"] = max(0, app_state.get("ws", 0) - 1)
             manager.unsubscribe_events(events_q)
 
     app.mount("/static", StaticFiles(directory=str(app_config.STATIC_DIR)), name="static")

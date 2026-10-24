@@ -26,6 +26,17 @@ NAV_ITEMS = (
 
 CSS_LINK = f'<link rel="stylesheet" href="/static/css/pages.css?v={VERSION}">'
 
+# 桌面应用心跳：① 每页一条静默 WS（不受后台标签页定时器节流影响，关窗即断）；
+# ② sendBeacon 兜底。启动器据此判断「应用窗口是否仍有人在场」。
+HEARTBEAT = (
+    '<script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;'
+    'var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};'
+    'setInterval(b,3000);b();'
+    'try{var p=location.protocol==="https:"?"wss://":"ws://";'
+    'new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}'
+    '})();</script>'
+)
+
 
 def topbar(active=""):
     """统一顶栏：品牌（点击回首页）+ 胶囊导航（当前页高亮）+ 版本徽标。"""
@@ -43,4 +54,5 @@ def topbar(active=""):
         f'<nav class="topnav" aria-label="主导航">{links}</nav>'
         f'<div class="top-right"><span class="ver-chip">v{VERSION}</span></div>'
         '</header>'
+        + HEARTBEAT
     )
