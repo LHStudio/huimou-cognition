@@ -28,19 +28,19 @@ CSS_LINK = f'<link rel="stylesheet" href="/static/css/pages.css?v={VERSION}">'
 
 
 def topbar(active=""):
-    """统一顶栏：品牌（点击回首页）+ 顶部导航（当前页高亮）+ 版本徽标。"""
+    """统一顶栏：品牌（点击回首页）+ 胶囊导航（当前页高亮）+ 版本徽标。"""
     links = "".join(
         '<a%s href="%s">%s</a>' % (' class="active"' if key == active else "", href, label)
         for href, label, key in NAV_ITEMS)
     return (
         '<header class="topbar">'
-        '<a class="brand" href="/">'
-        '<div class="logo"><img src="/static/img/logo.svg" alt="" width="44" height="44"></div>'
+        '<a class="brand" href="/" aria-label="回到仪表盘">'
+        '<div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div>'
         '<div class="brand-text">'
         '<h1>慧眸认知</h1>'
-        '<p>基于视觉注意力估计与多模态行为分析的智能学习状态感知系统</p>'
+        '<p>多模态学习状态感知系统</p>'
         '</div></a>'
-        f'<nav class="topnav">{links}</nav>'
+        f'<nav class="topnav" aria-label="主导航">{links}</nav>'
         f'<div class="top-right"><span class="ver-chip">v{VERSION}</span></div>'
         '</header>'
     )

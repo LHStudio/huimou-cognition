@@ -145,7 +145,7 @@ def main():
         check("演示模式标记", health.get("demo") is True)
         check("视频流关闭(演示)", health.get("video_available") is False)
         check("诊断字段", "frames_total" in health and "camera_index" in health)
-        check("版本号 1.4.1", health.get("version") == "1.4.1", str(health.get("version")))
+        check("版本号 1.5.0", health.get("version") == "1.5.0", str(health.get("version")))
         check("校准状态字段", all(k in (health.get("calibration") or {})
                                   for k in ("active", "remaining", "samples", "failed", "fail_reason")))
         check("预测器状态字段", all(k in (health.get("predictor") or {})
@@ -324,7 +324,7 @@ def main():
         check("娱乐时长 KPI", "娱乐应用时长" in html)
         check("新 KPI（困惑/预警/键鼠）", "困惑提醒" in html and "分心预警" in html
               and "键鼠活跃度" in html)
-        check("报告版本 v1.3", "慧眸认知 v1.3" in html)
+        check("报告版本 v1.5", "慧眸认知 v1.5" in html)
         check("报告含AI教练卡片", "AI 学习教练" in html and "coach-input" in html)
         check("报告含课程低谷定位", "课程低谷定位" in html)
         check("报告引用打点章节", "二次函数与图像" in html and "例题精讲" in html)
@@ -487,7 +487,7 @@ def main():
         check("通知状态接口", status == 200 and "configured" in json.loads(body))
 
         status, html = http("GET", "/m")
-        check("手机家长端页面", status == 200 and "家长端" in html and "/api/health" in html)
+        check("手机家长端页面", status == 200 and "家长端" in html and "/api/live" in html)
         status, html = http("GET", "/widget")
         check("嵌入卡片页面", status == 200 and "conic-gradient" in html)
         status, html = http("GET", "/embed")
@@ -699,7 +699,7 @@ def main():
         check("紧凑 KPI 条布局", "kpi-strip" in html)
         check("学习计划大卡", "plan-card prominent" in html)
         check("桌面活动展示位", 'id="deskText"' in html)
-        check("静态资源新版本", "v=1.4.1" in html)
+        check("静态资源新版本", "v=1.5.0" in html)
         check("品牌图标(非文字)", "/static/img/logo.svg" in html and ">慧<" not in html)
         check("小组入口", "/group" in html)
         check("顶部导航入口", 'class="topnav"' in html and all(

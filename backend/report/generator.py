@@ -645,10 +645,10 @@ def _wrap_html(sid, started, mode, body, generated):
 {pages.CSS_LINK}
 <title>慧眸认知 · 学习状态报告 {svg.esc(sid)}</title>
 <style>
-  :root {{ --bg:#0b1220; --card:#111a2c; --line:#1e2a44; --text:#e2e8f0; --muted:#94a3b8;
-           --accent:#22d3ee; }}
+  :root {{ --bg:#0a111f; --card:#101a2e; --line:#1e2a44; --text:#e6edf7; --muted:#94a3b8;
+           --accent:#22d3ee; --accent-2:#5eead4; --line-soft:#16213a; --card-2:#0d1526; }}
   * {{ box-sizing:border-box; }}
-  body {{ margin:0; background:var(--bg); color:var(--text);
+  body {{ margin:0; background:radial-gradient(1100px 560px at 88% -12%, rgba(34,211,238,.09), transparent 62%), var(--bg); color:var(--text);
          font-family:"Microsoft YaHei","PingFang SC",ui-sans-serif,system-ui,sans-serif; }}
   .page {{ max-width:1180px; margin:0 auto; padding:28px 20px 60px; }}
   header {{ display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; margin-bottom:6px; }}
@@ -740,6 +740,11 @@ def _wrap_html(sid, started, mode, body, generated):
                border:1px solid #fbbf2455; color:#fbbf24; font-size:12.5px; }}
   footer {{ margin-top:34px; color:#64748b; font-size:12px; line-height:1.9;
             border-top:1px solid var(--line); padding-top:14px; }}
+  .report-head-row {{ display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; }}
+  .report-actions {{ display:flex; gap:8px; flex:none; }}
+  .ract {{ display:inline-block; padding:7px 14px; border-radius:10px; font-size:12.5px;
+           border:1px solid var(--line); color:#e6edf7; background:#0d1526; }}
+  .ract:hover {{ border-color:var(--accent); text-decoration:none; }}
   a {{ color:var(--accent); }}
 </style>
 </head>
@@ -747,9 +752,17 @@ def _wrap_html(sid, started, mode, body, generated):
 {pages.topbar("reports")}
 <div class="page">
   <header>
-    <h1>慧眸认知 · 学习状态分析报告</h1>
-    <span class="badge">{svg.esc(mode)}</span>
-    <div class="meta">会话编号 {svg.esc(sid)} · 开始于 {svg.esc(started)} · 生成于 {svg.esc(generated)}</div>
+    <div class="report-head-row">
+      <div>
+        <h1>慧眸认知 · 学习状态分析报告</h1>
+        <span class="badge">{svg.esc(mode)}</span>
+        <div class="meta">会话编号 {svg.esc(sid)} · 开始于 {svg.esc(started)} · 生成于 {svg.esc(generated)}</div>
+      </div>
+      <div class="report-actions">
+        <a class="ract" href="/api/session/{svg.esc(sid)}/export.csv">导出 CSV</a>
+        <a class="ract" href="/reports">返回列表</a>
+      </div>
+    </div>
   </header>
   {body}
   <footer>
@@ -759,7 +772,7 @@ def _wrap_html(sid, started, mode, body, generated):
     表情识别：基于 MediaPipe Blendshapes 的皱眉/抿嘴/嘴角/眯眼等系数计算困惑、无聊与微笑强度；分心预测：基于最近 30 秒多模态特征的无依赖逻辑回归模型，提前 30 秒预警注意力下滑。<br>
     桌面活动监控：仅读取前台窗口标题与应用名并做分类统计（本机完成，不截屏、不上传）；娱乐应用持续 15 秒触发提醒；键鼠活跃度仅统计操作频次，不记录任何按键内容。<br>
     隐私保护：支持一键打码模式（人脸模糊/骨架化），画面打码不影响指标计算；所有数据本机处理，不留存原始画面。<br>
-    慧眸认知 v1.3 · 基于视觉注意力估计与多模态行为分析的智能学习状态感知系统 ·
+    慧眸认知 v1.5 · 基于视觉注意力估计与多模态行为分析的智能学习状态感知系统 ·
     <a href="/">返回仪表盘</a> · <a href="/reports">历史报告</a> · <a href="/analytics">学习画像</a> · <a href="/weekly">注意力周报</a> · <a href="/model">模型卡片</a> · <a href="/group">学习小组</a> · <a href="/classroom">课堂模式</a> · <a href="/screen">数据大屏</a> · <a href="/m">家长端</a>
   </footer>
 </div>

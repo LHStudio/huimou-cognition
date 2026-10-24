@@ -432,7 +432,9 @@ class DistractionPredictor:
     def backtest(self, store, days=7):
         """近 N 天回测：预警（risk≥阈值）后 horizon 秒内是否真的分心。
 
-        与 predict() 同口径（同窗口/同模型/同阈值），用历史记录离线重放。
+        与 predict() 同口径（同窗口/同模型选择/同阈值），用历史记录离线重放：
+        active_arch 为 temporal/ensemble 时，逐窗口合成与时序模型一致的风险，
+        而不是只回放逻辑回归（否则模型卡片展示的命中率不是在线模型的表现）。
         """
         now = time.time()
         since = now - float(days) * 86400.0
@@ -442,6 +444,9 @@ class DistractionPredictor:
         step = max(1, win // 2)                           # 15s 步长
         fut = float(self.cfg.predict_horizon_s)
         thr = float(self.cfg.predict_risk_warn)
+        use_temporal = (self.active_arch in ("temporal", "ensemble")
+                        and self.temporal_model is not None)
+        alpha = 0.5 if self.active_arch == "ensemble" else 1.0
         preds = hits = used = 0
         for sess in sessions[:30]:
             try:
@@ -456,7 +461,16 @@ class DistractionPredictor:
                 x = _records_features(window)
                 if x is None:
                     continue
-                if self._risk(x) < thr:
+                risk = self._risk(x)
+                if use_temporal and risk is not None:
+                    series = temporal.records_to_series(window)
+                    if series is not None:
+                        try:
+                            rt = float(self.temporal_model.predict_proba(series)[0])
+                            risk = alpha * rt + (1.0 - alpha) * risk
+                        except Exception:
+                            pass
+                if risk is None or risk < thr:
                     continue
                 preds += 1
                 t_end = float(window[-1].get("t") or 0.0)
@@ -472,6 +486,7 @@ class DistractionPredictor:
             "hit_rate": round(hits / preds, 3) if preds else None,
             "threshold": thr,
             "horizon_s": fut,
+            "arch": self.active_arch,
         }
 
     # ------------------------------------------------------------------

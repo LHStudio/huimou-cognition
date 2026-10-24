@@ -108,17 +108,32 @@ def overview(store, days=7, now=None):
                 best_hour_score = h["avg_score"]
                 best_hour = h["hour"]
 
-    return {
-        "today": today_bucket,
-        "daily": daily,
-        "hourly": hourly_out,
-        "totals": {
+    # 全量累计走 SQL 聚合：明细窗口(400 条)截断会让"累计"数字倒退
+    try:
+        lt = store.lifetime_totals()
+        totals_block = {
+            "sessions": lt["sessions"],
+            "minutes": lt["minutes"],
+            "focus_minutes": lt["focus_minutes"] if lt["focus_minutes"] is not None
+            else round(total_focus / 60.0, 1),
+            "avg_score": lt["avg_score"],
+            "best_hour": best_hour,
+            "best_hour_score": best_hour_score,
+        }
+    except Exception:
+        totals_block = {
             "sessions": n_finished,
             "minutes": round(total_seconds / 60.0, 1),
             "focus_minutes": round(total_focus / 60.0, 1),
             "avg_score": round(total_score_seconds / total_seconds, 1) if total_seconds > 0 else None,
             "best_hour": best_hour,
             "best_hour_score": best_hour_score,
-        },
+        }
+
+    return {
+        "today": today_bucket,
+        "daily": daily,
+        "hourly": hourly_out,
+        "totals": totals_block,
         "generated_at": now,
     }

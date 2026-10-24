@@ -113,9 +113,20 @@ def _listen_pid(port):
             raw = subprocess.run(cmd, capture_output=True, timeout=15).stdout.decode("utf-8", "ignore")
         except Exception:
             continue
-        for token in raw.replace("pid=", " ").split():
-            if token.isdigit():
-                return int(token)
+        # ss 输出里 Recv-Q/Send-Q 等列也是纯数字，只有 users:(("proc",pid=1234,fd=5))
+        # 里的 pid= 才是进程号；先按 users: 过滤行再提取，避免把队列长度 0 当 PID
+        for line in raw.splitlines():
+            if "pid=" not in line:
+                continue
+            for seg in line.split("pid=")[1:]:
+                digits = ""
+                for ch in seg:
+                    if ch.isdigit():
+                        digits += ch
+                    else:
+                        break
+                if digits:
+                    return int(digits)
     return None
 
 

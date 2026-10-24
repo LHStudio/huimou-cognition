@@ -89,11 +89,49 @@ class SessionStore:
     def __init__(self, db_path=None):
         self.db_path = str(db_path or app_config.DB_PATH)
         self._lock = threading.Lock()
+        self._closed = False
         app_config.DATA_DIR.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        # WAL + 忙等超时：与小组模块的第二个连接并发读写时避免 SQLITE_BUSY
+        try:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA busy_timeout=5000")
+        except Exception:
+            pass
         self._conn.executescript(SCHEMA)
         self._migrate()
         self._conn.commit()
+
+    def close(self):
+        """显式关闭连接（服务关闭时由 lifespan 调用，避免句柄悬挂）。"""
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+
+    def lifetime_totals(self):
+        """全量累计统计（SQL 聚合）。明细列表接口有 400 条上限，
+        直接对其求和会让"累计"数字在会话变多后倒退，这里不受上限影响。"""
+        base = ("SELECT COUNT(*), SUM(duration), SUM(avg_score * duration) "
+                "FROM sessions WHERE duration IS NOT NULL AND avg_score IS NOT NULL")
+        focus_sql = ("SELECT SUM(COALESCE(json_extract(summary, '$.state_time.focused'), 0.0)) "
+                     "FROM sessions WHERE duration IS NOT NULL AND avg_score IS NOT NULL")
+        with self._lock:
+            n, total_dur, score_dur = self._conn.execute(base).fetchone()
+            try:
+                focus_s = float(self._conn.execute(focus_sql).fetchone()[0] or 0.0)
+            except Exception:
+                focus_s = None   # json1 扩展不可用等极端情况
+        total_dur = float(total_dur or 0.0)
+        return {
+            "sessions": int(n or 0),
+            "minutes": round(total_dur / 60.0, 1),
+            "focus_minutes": round(focus_s / 60.0, 1) if focus_s is not None else None,
+            "avg_score": round(float(score_dur) / total_dur, 1) if total_dur > 0 else None,
+        }
 
     def _migrate(self):
         cur = self._conn.execute("PRAGMA table_info(records)")

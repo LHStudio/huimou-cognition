@@ -393,6 +393,11 @@ class GroupHistory:
     def __init__(self, db_path):
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        try:
+            # 与主库同一文件的两个连接并发写时避免 SQLITE_BUSY（WAL 已由主连接开启）
+            self._conn.execute("PRAGMA busy_timeout=5000")
+        except Exception:
+            pass
         self._conn.executescript(self.SCHEMA)
         self._conn.commit()
         self._last_seen = {}   # (code, member_id) -> (ts, active)：累计真实间隔并防重复上报

@@ -167,8 +167,8 @@ def build_weekly_html(payload):
 {pages.CSS_LINK}
 <title>慧眸认知 · 注意力周报</title>
 <style>
-  :root {{ --bg:#0b1220; --card:#111a2c; --line:#1e2a44; --text:#e2e8f0;
-           --muted:#94a3b8; --accent:#22d3ee; }}
+  :root {{ --bg:var(--bg); --card:var(--card); --line:var(--line); --text:var(--text);
+           --muted:var(--muted); --accent:#22d3ee; }}
   * {{ box-sizing:border-box; }}
   body {{ margin:0; background:var(--bg); color:var(--text);
          font-family:"Microsoft YaHei","PingFang SC",ui-sans-serif,system-ui,sans-serif; }}
@@ -180,23 +180,23 @@ def build_weekly_html(payload):
   .kpi {{ background:var(--card); border:1px solid var(--line); border-radius:14px;
           padding:14px 16px; }}
   .kpi-value {{ font-size:26px; font-weight:700; color:var(--accent); }}
-  .kpi.primary .kpi-value {{ color:#5eead4; }}
+  .kpi.primary .kpi-value {{ color:var(--accent-2); }}
   .kpi.good .kpi-value {{ color:#22c55e; }}
   .kpi-label {{ color:var(--muted); font-size:13px; margin-top:2px; }}
-  .kpi-sub {{ color:#64748b; font-size:12px; margin-top:4px; }}
+  .kpi-sub {{ color:var(--dim); font-size:12px; margin-top:4px; }}
   .card {{ background:var(--card); border:1px solid var(--line); border-radius:16px;
            padding:18px 20px; margin-top:16px; overflow-x:auto; }}
   .card h2 {{ font-size:16px; margin:0 0 10px; }}
-  ul.sum {{ margin:0; padding-left:20px; line-height:2.1; color:#cbd5e1; font-size:14px; }}
+  ul.sum {{ margin:0; padding-left:20px; line-height:2.1; color:var(--text); font-size:14px; }}
   ul.sum b {{ color:var(--accent); }}
   ul.recs {{ list-style:none; margin:0; padding:0; }}
-  ul.recs li {{ padding:9px 12px; margin:6px 0; border-radius:10px; background:#0d1526;
-               border-left:3px solid var(--muted); font-size:14px; color:#cbd5e1; }}
+  ul.recs li {{ padding:9px 12px; margin:6px 0; border-radius:10px; background:var(--card-2);
+               border-left:3px solid var(--muted); font-size:14px; color:var(--text); }}
   ul.recs li.ok {{ border-color:#22c55e; }}
   ul.recs li.warn {{ border-color:#f59e0b; }}
   ul.recs li.info {{ border-color:#38bdf8; }}
   a {{ color:var(--accent); }}
-  footer {{ margin-top:30px; color:#64748b; font-size:12px; line-height:1.9; }}
+  footer {{ margin-top:30px; color:var(--dim); font-size:12px; line-height:1.9; }}
 </style>
 </head>
 <body>

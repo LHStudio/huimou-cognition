@@ -406,8 +406,8 @@ class SessionManager:
                 self.last_record_ts = ts
                 self.records.append(self._make_record(fa, st))
 
-            # 分心预测预警（基于最近 30s 特征窗口）
-            self._update_forecast(ts)
+        # 分心预测预警（锁外执行推理：预测耗时不应阻塞 WS 快照/健康检查抢锁）
+        self._update_forecast(ts)
 
     def _track_desktop(self, st, dtf):
         """累计桌面活动时长并产生娱乐/回归事件。"""
@@ -607,7 +607,7 @@ class SessionManager:
         }
 
     def snapshot(self):
-        """构建 WebSocket 推送快照。"""
+        """构建 WebSocket 推送快照（全程持锁，字段取自同一时刻的一致视图）。"""
         fa = self.fa_latest
         with self._lock:
             active = self.active
@@ -616,37 +616,36 @@ class SessionManager:
             if active and self.start_clock is not None and fa is not None:
                 elapsed = max(0.0, fa.ts - self.start_clock)
             n_records = len(self.records)
-
-        score = self.scorer.score if fa is None else fa.score
-        state = self.scorer.state if fa is None else fa.state
-        snap = {
-            "type": "metrics",
-            "t": round(elapsed, 1),
-            "session_active": active,
-            "session_id": sid,
-            "records": n_records,
-            "fps": round(self.fps, 1),
-            "score": round(score, 1),
-            "state": state,
-            "state_label": STATE_LABELS.get(state, state),
-            "present": bool(fa.present) if fa else False,
-            "pomodoro": self.pomodoro.snapshot(),
-            "goal": self._goal_snapshot(),
-            "focus_streak": round(self.focus_streak, 1),
-            "study_time": round(self.study_time, 1),
-            "fun_time": round(self.fun_time, 1),
-            "forecast": self.forecast,
-            "input": {"rate": round(self._input_rate, 1)},
-            "forced": (self._force or {}).get("kind") if (
-                self._force and fa is not None and fa.ts <= self._force["until"]) else None,
-        }
-        d = self.desktop
-        snap["desktop"] = {
-            "title": (d.get("title") or "")[:60] if d else "",
-            "app": d.get("app", "") if d else "",
-            "category": d.get("category", "unknown") if d else "unknown",
-            "idle_s": d.get("idle_s", 0.0) if d else 0.0,
-        } if d else None
+            score = self.scorer.score if fa is None else fa.score
+            state = self.scorer.state if fa is None else fa.state
+            snap = {
+                "type": "metrics",
+                "t": round(elapsed, 1),
+                "session_active": active,
+                "session_id": sid,
+                "records": n_records,
+                "fps": round(self.fps, 1),
+                "score": round(score, 1),
+                "state": state,
+                "state_label": STATE_LABELS.get(state, state),
+                "present": bool(fa.present) if fa else False,
+                "pomodoro": self.pomodoro.snapshot(),
+                "goal": self._goal_snapshot(),
+                "focus_streak": round(self.focus_streak, 1),
+                "study_time": round(self.study_time, 1),
+                "fun_time": round(self.fun_time, 1),
+                "forecast": self.forecast,
+                "input": {"rate": round(self._input_rate, 1)},
+                "forced": (self._force or {}).get("kind") if (
+                    self._force and fa is not None and fa.ts <= self._force["until"]) else None,
+            }
+            d = self.desktop
+            snap["desktop"] = {
+                "title": (d.get("title") or "")[:60] if d else "",
+                "app": d.get("app", "") if d else "",
+                "category": d.get("category", "unknown") if d else "unknown",
+                "idle_s": d.get("idle_s", 0.0) if d else 0.0,
+            } if d else None
         if fa is not None:
             snap.update({
                 "gaze": {

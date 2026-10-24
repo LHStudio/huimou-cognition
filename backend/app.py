@@ -116,6 +116,10 @@ def create_app(cfg):
             pass
         pipeline.stop()
         _group_leave_internal()
+        try:
+            store.close()
+        except Exception:
+            pass
 
     app = FastAPI(title="慧眸认知 HuiMou Cognition", version=cfg.version, lifespan=lifespan)
 
@@ -201,7 +205,10 @@ def create_app(cfg):
             raise HTTPException(status_code=404, detail="会话不存在")
         prev = store.previous_session(sid)
         ev = store.get_evaluation(sid)
-        return HTMLResponse(generator.build_report(sess, prev, store.get_chapters(sid), ev))
+        # 报告渲染需全量加载会话记录（长会话上万行），放工作线程避免阻塞事件循环
+        html = await asyncio.to_thread(
+            generator.build_report, sess, prev, store.get_chapters(sid), ev)
+        return HTMLResponse(html)
 
     @app.get("/analytics", response_class=HTMLResponse)
     async def analytics_page():
@@ -237,11 +244,12 @@ def create_app(cfg):
     @app.get("/weekly", response_class=HTMLResponse)
     async def weekly_page():
         """注意力周报：近 7 天 vs 上一周。"""
-        return HTMLResponse(weekly_mod.build_weekly_html(weekly_mod.build_weekly(store)))
+        data = await asyncio.to_thread(weekly_mod.build_weekly, store)
+        return HTMLResponse(weekly_mod.build_weekly_html(data))
 
     @app.get("/api/weekly")
     async def weekly_api():
-        return weekly_mod.build_weekly(store)
+        return await asyncio.to_thread(weekly_mod.build_weekly, store)
 
     @app.post("/api/classroom/start")
     async def classroom_start(request: Request):
@@ -861,6 +869,16 @@ def create_app(cfg):
         })
         return h
 
+    @app.get("/api/live")
+    async def live():
+        """轻量实时快照：仅供 /m、/widget、/embed 等高频轮询页使用。
+
+        /api/health 聚合了校准/预测器/通知/教练等全部子系统状态，
+        多端 1.5~2s 一拍轮询它属于重负载；本端点只含会话快照，
+        字段形状与 /api/health 的 session 子对象一致（h.session）。
+        """
+        return {"session": manager.snapshot()}
+
     # ------------------------------------------------------------------
     # WebSocket 实时推送
     # ------------------------------------------------------------------
@@ -926,13 +944,13 @@ def _group_page_html(init_code=""):
 {pages.CSS_LINK}
 <title>慧眸认知 · 学习小组</title>
 <style>
-body {{ margin:0; background:#0b1220; color:#e2e8f0; font-family:"Microsoft YaHei",sans-serif; }}
+body {{ margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft YaHei",sans-serif; }}
 .page {{ max-width:860px; margin:0 auto; padding:28px 20px 60px; }}
 h1 {{ font-size:23px; margin:0 0 4px; }}
-.meta {{ color:#94a3b8; font-size:13px; }}
-.card {{ background:#111a2c; border:1px solid #1e2a44; border-radius:16px; padding:18px 20px; margin-top:16px; }}
+.meta {{ color:var(--muted); font-size:13px; }}
+.card {{ background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }}
 .card h2 {{ font-size:16px; margin:0 0 12px; }}
-input {{ background:#0d1526; border:1px solid #24314f; color:#e2e8f0; border-radius:10px;
+input {{ background:var(--card-2); border:1px solid #24314f; color:var(--text); border-radius:10px;
         padding:10px 12px; font-size:14px; margin:4px 8px 4px 0; outline:none; }}
 input:focus {{ border-color:#22d3ee; }}
 button {{ background:#0ea5b7; color:#fff; border:none; border-radius:10px; padding:10px 18px;
@@ -940,34 +958,34 @@ button {{ background:#0ea5b7; color:#fff; border:none; border-radius:10px; paddi
 button:hover {{ background:#22d3ee; }}
 button.ghost {{ background:#1b2942; }}
 button.ghost:hover {{ background:#24314f; }}
-.code {{ font-size:34px; font-weight:700; color:#5eead4; letter-spacing:8px; }}
+.code {{ font-size:34px; font-weight:700; color:var(--accent-2); letter-spacing:8px; }}
 .badge {{ display:inline-block; background:#1b2942; color:#93c5fd; border-radius:8px;
          padding:3px 10px; font-size:12px; margin-left:8px; vertical-align:3px; }}
 table {{ width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }}
-th, td {{ text-align:left; padding:10px 10px; border-bottom:1px solid #1e2a44; }}
-th {{ color:#94a3b8; font-weight:500; font-size:13px; }}
+th, td {{ text-align:left; padding:10px 10px; border-bottom:1px solid var(--line); }}
+th {{ color:var(--muted); font-weight:500; font-size:13px; }}
 .rank1 {{ color:#facc15; font-weight:700; }}
-.rank2 {{ color:#cbd5e1; font-weight:700; }}
+.rank2 {{ color:var(--text); font-weight:700; }}
 .rank3 {{ color:#fdba74; font-weight:700; }}
 .dot {{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#22c55e; margin-right:6px; }}
-.dot.off {{ background:#64748b; }}
-.hint {{ color:#94a3b8; font-size:13px; line-height:1.9; }}
+.dot.off {{ background:var(--dim); }}
+.hint {{ color:var(--muted); font-size:13px; line-height:1.9; }}
 .err {{ color:#fca5a5; font-size:13px; margin-top:8px; }}
 a {{ color:#22d3ee; text-decoration:none; }}
-.empty {{ color:#64748b; }}
+.empty {{ color:var(--dim); }}
 .scan-list {{ margin:10px 0 4px; min-height:52px; }}
 .disc-item {{ display:flex; align-items:center; justify-content:space-between; gap:12px;
-              background:#0d1526; border:1px solid #24314f; border-radius:12px;
+              background:var(--card-2); border:1px solid #24314f; border-radius:12px;
               padding:10px 14px; margin-bottom:8px; }}
-.disc-item b {{ color:#5eead4; }}
+.disc-item b {{ color:var(--accent-2); }}
 .disc-item button {{ margin:0; padding:7px 16px; }}
-.disc-item .kpi-sub {{ color:#94a3b8; font-size:12.5px; margin-left:8px; }}
+.disc-item .kpi-sub {{ color:var(--muted); font-size:12.5px; margin-left:8px; }}
 .week-chip {{ display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px;
-             border:1px solid #24314f; color:#94a3b8; margin-left:6px; }}
+             border:1px solid #24314f; color:var(--muted); margin-left:6px; }}
 .week-chip.hot {{ color:#f59e0b; border-color:#f59e0b88; }}
 .week-chip.ok {{ color:#22c55e; border-color:#22c55e88; }}
 .daybars {{ display:inline-flex; gap:3px; align-items:flex-end; height:26px; }}
-.daybars i {{ width:8px; background:#1e2a44; border-radius:2px; }}
+.daybars i {{ width:8px; background:var(--line); border-radius:2px; }}
 .daybars i.on {{ background:#22d3ee; }}
 .scanning {{ color:#38bdf8; font-size:13.5px; }}
 .spinner {{ display:inline-block; width:12px; height:12px; border:2px solid #24314f;
@@ -977,7 +995,7 @@ a {{ color:#22d3ee; text-decoration:none; }}
 details {{ margin-top:4px; }}
 summary {{ cursor:pointer; color:#93c5fd; font-size:13px; }}
 details .hint {{ margin-top:8px; }}
-label.nl {{ display:inline-block; margin:6px 0; color:#cbd5e1; font-size:13.5px; }}
+label.nl {{ display:inline-block; margin:6px 0; color:var(--text); font-size:13.5px; }}
 </style></head><body>
 {pages.topbar("group")}
 <div class="page">
@@ -1240,14 +1258,14 @@ def _analytics_html(data, ach=None):
     best_txt = f"{best_hour:02d}:00 - {best_hour + 1:02d}:00" if best_hour is not None else "数据不足"
 
     kpis = "".join([
-        f'<div class="kpi"><div class="v">{fmt_min(today.get("focus_minutes"))}</div>'
-        f'<div class="l">今日专注时长</div><div class="s">{today.get("sessions", 0)} 个会话</div></div>',
-        f'<div class="kpi"><div class="v">{fmt_min(totals.get("focus_minutes"))}</div>'
-        f'<div class="l">累计专注时长</div><div class="s">共 {totals.get("sessions", 0)} 个会话</div></div>',
-        f'<div class="kpi"><div class="v">{totals.get("avg_score") if totals.get("avg_score") is not None else "--"}</div>'
-        f'<div class="l">历史平均注意力</div><div class="s">满分 100</div></div>',
-        f'<div class="kpi"><div class="v" style="font-size:20px">{best_txt}</div>'
-        f'<div class="l">最佳学习时段</div><div class="s">'
+        f'<div class="kpi"><div class="value accent">{fmt_min(today.get("focus_minutes"))}</div>'
+        f'<div class="label">今日专注时长</div><div class="foot">{today.get("sessions", 0)} 个会话</div></div>',
+        f'<div class="kpi"><div class="value accent">{fmt_min(totals.get("focus_minutes"))}</div>'
+        f'<div class="label">累计专注时长</div><div class="foot">共 {totals.get("sessions", 0)} 个会话</div></div>',
+        f'<div class="kpi"><div class="value">{totals.get("avg_score") if totals.get("avg_score") is not None else "--"}</div>'
+        f'<div class="label">历史平均注意力</div><div class="foot">满分 100 · 全量统计</div></div>',
+        f'<div class="kpi"><div class="value" style="font-size:19px">{best_txt}</div>'
+        f'<div class="label">最佳学习时段</div><div class="foot">'
         + (f'平均 {totals.get("best_hour_score"):.1f} 分' if best_hour is not None else "继续积累会话") +
         "</div></div>",
     ])
@@ -1259,35 +1277,28 @@ def _analytics_html(data, ach=None):
 {pages.CSS_LINK}
 <title>慧眸认知 · 学习画像分析</title>
 <style>
-body {{ margin:0; background:#0b1220; color:#e2e8f0; font-family:"Microsoft YaHei",sans-serif; }}
-.page {{ max-width:1180px; margin:0 auto; padding:28px 20px 60px; }}
-h1 {{ font-size:23px; margin:0 0 4px; }}
-.meta {{ color:#94a3b8; font-size:13px; }}
-.kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:18px 0; }}
-.kpi {{ background:#111a2c; border:1px solid #1e2a44; border-radius:14px; padding:14px 16px; }}
-.kpi .v {{ font-size:25px; font-weight:700; color:#5eead4; }}
-.kpi .l {{ color:#94a3b8; font-size:13px; margin-top:2px; }}
-.kpi .s {{ color:#64748b; font-size:12px; margin-top:4px; }}
-.card {{ background:#111a2c; border:1px solid #1e2a44; border-radius:16px; padding:18px 20px; margin-top:16px; overflow-x:auto; }}
-.card h2 {{ font-size:16px; margin:0 0 10px; }}
-.hint {{ color:#cbd5e1; font-size:14px; line-height:1.9; }}
-a {{ color:#22d3ee; text-decoration:none; }}
-.tip {{ background:#0d1526; border-left:3px solid #22d3ee; border-radius:10px; padding:10px 14px;
-       font-size:13.5px; color:#cbd5e1; margin-top:10px; line-height:1.8; }}
-.badges {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }}
-.badge-card {{ background:#0d1526; border:1px solid #1e2a44; border-radius:12px; padding:12px 14px; opacity:.62; }}
-.badge-card.earned {{ opacity:1; border-color:#2dd4bf55; box-shadow:0 0 0 1px #2dd4bf22 inset; }}
-.badge-card .bn {{ font-size:14px; font-weight:600; color:#e2e8f0; }}
-.badge-card.earned .bn {{ color:#5eead4; }}
-.badge-card .bd {{ font-size:12px; color:#94a3b8; margin-top:3px; min-height:32px; }}
-.bproc {{ height:5px; background:#1e2a44; border-radius:4px; margin-top:8px; overflow:hidden; }}
-.bproc i {{ display:block; height:100%; background:#2dd4bf; border-radius:4px; }}
-.badge-card .bs {{ font-size:11.5px; color:#64748b; margin-top:5px; }}
+.kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:18px 0; }}
+.card h2 {{ font-size:15.5px; margin:0 0 10px; }}
+.hint {{ color:var(--muted); font-size:13.5px; line-height:1.9; }}
+.tip {{ background:var(--card-2); border-left:3px solid var(--accent); border-radius:10px; padding:10px 14px;
+       font-size:13.5px; color:var(--text); margin-top:10px; line-height:1.8; }}
+.badges {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(185px,1fr)); gap:10px; }}
+.badge-card {{ background:var(--card-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; opacity:.55;
+              transition:opacity .2s, border-color .2s; }}
+.badge-card.earned {{ opacity:1; border-color:rgba(45,212,191,.4); box-shadow:0 0 0 1px rgba(45,212,191,.15) inset; }}
+.badge-card .bn {{ font-size:14px; font-weight:600; }}
+.badge-card.earned .bn {{ color:var(--accent-2); }}
+.badge-card .bd {{ font-size:12px; color:var(--muted); margin-top:3px; min-height:32px; line-height:1.6; }}
+.bproc {{ height:5px; background:var(--line-soft); border-radius:4px; margin-top:8px; overflow:hidden; }}
+.bproc i {{ display:block; height:100%; background:linear-gradient(90deg,#22d3ee,var(--accent-2)); border-radius:4px; }}
+.badge-card .bs {{ font-size:11.5px; color:var(--dim); margin-top:5px; }}
 </style></head><body>
 {pages.topbar("analytics")}
 <div class="page">
-<h1>学习画像分析</h1>
-<p class="meta">跨会话统计：今日数据、近 7 日趋势与 24 小时时段画像</p>
+<div class="page-head">
+  <div><h1>学习画像分析</h1><p class="meta">跨会话统计：今日数据、近 7 日趋势与 24 小时时段画像</p></div>
+  <div class="actions"><a class="btn sm" href="/reports">查看历史报告</a><a class="btn sm" href="/weekly">注意力周报</a></div>
+</div>
 <div class="kpis">{kpis}</div>
 {_badges_html(ach)}
 <section class="card"><h2>近 7 天学习趋势（柱=平均注意力，线=专注分钟）</h2>
@@ -1408,7 +1419,7 @@ def _model_card_html(data):
         lrow, trow = comp["logistic"], comp["temporal"]
         erow = comp.get("ensemble") or {}
         active = comp.get("active")
-        active_badge = '<span style="color:#5eead4">✔ 在线推理中</span>'
+        active_badge = '<span style="color:var(--accent-2)">✔ 在线推理中</span>'
         cmp_html = f"""
 <table class="cmp">
 <thead><tr><th>指标（时间 {comp.get("split", "time_70_30")} 切分，测试 {comp.get("test_samples", 0)} 条）</th>
@@ -1476,39 +1487,35 @@ def _model_card_html(data):
 {pages.CSS_LINK}
 <title>慧眸认知 · 分心预测模型卡片</title>
 <style>
-body {{ margin:0; background:#0b1220; color:#e2e8f0; font-family:"Microsoft YaHei",sans-serif; }}
-.page {{ max-width:1000px; margin:0 auto; padding:28px 20px 60px; }}
-h1 {{ font-size:23px; margin:0 0 4px; }}
-.meta {{ color:#94a3b8; font-size:13px; }}
-.kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:18px 0; }}
-.kpi {{ background:#111a2c; border:1px solid #1e2a44; border-radius:14px; padding:14px 16px; }}
-.kpi .v {{ font-size:25px; font-weight:700; color:#5eead4; }}
-.kpi .l {{ color:#94a3b8; font-size:13px; margin-top:2px; }}
-.kpi .s {{ color:#64748b; font-size:12px; margin-top:4px; }}
-.card {{ background:#111a2c; border:1px solid #1e2a44; border-radius:16px; padding:18px 20px; margin-top:16px; }}
-.card h2 {{ font-size:16px; margin:0 0 10px; }}
-.hint {{ color:#cbd5e1; font-size:14px; line-height:1.9; margin:0; }}
-a {{ color:#22d3ee; text-decoration:none; }}
-.frow {{ display:grid; grid-template-columns:170px 1fr 64px; align-items:center; gap:12px;
-        margin:8px 0; }}
-.fname {{ font-size:13.5px; color:#cbd5e1; }}
-.fkey {{ display:block; color:#475569; font-size:11px; }}
-.fbar {{ height:12px; background:#0d1526; border:1px solid #1e2a44; border-radius:6px; overflow:hidden; }}
+.kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:12px; margin:18px 0; }}
+.kpi {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
+       border-radius:12px; padding:14px 16px; }}
+.kpi .v {{ font-size:23px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }}
+.kpi .l {{ color:var(--muted); font-size:13px; margin-top:2px; }}
+.kpi .s {{ color:var(--dim); font-size:12px; margin-top:4px; }}
+.card h2 {{ font-size:15.5px; margin:0 0 10px; }}
+.hint {{ color:var(--muted); font-size:13.5px; line-height:1.9; margin:0; }}
+.frow {{ display:grid; grid-template-columns:170px 1fr 64px; align-items:center; gap:12px; margin:8px 0; }}
+.fname {{ font-size:13.5px; color:var(--text); }}
+.fkey {{ display:block; color:var(--dim); font-size:11px; }}
+.fbar {{ height:12px; background:var(--card-2); border:1px solid var(--line); border-radius:6px; overflow:hidden; }}
 .fbar i {{ display:block; height:100%; border-radius:6px; }}
-.fval {{ font-size:13px; text-align:right; font-family:Consolas,monospace; }}
-.legend {{ color:#64748b; font-size:12.5px; margin-top:10px; }}
-.tip {{ background:#0d1526; border-left:3px solid #22d3ee; border-radius:10px; padding:10px 14px;
-       font-size:13.5px; color:#cbd5e1; margin-top:10px; line-height:1.8; }}
+.fval {{ font-size:13px; text-align:right; font-family:var(--mono); }}
+.legend {{ color:var(--dim); font-size:12.5px; margin-top:10px; line-height:1.8; }}
+.tip {{ background:var(--card-2); border-left:3px solid var(--accent); border-radius:10px; padding:10px 14px;
+       font-size:13.5px; color:var(--text); margin-top:10px; line-height:1.8; }}
 .cmp {{ width:100%; border-collapse:collapse; margin-top:12px; font-size:13.5px; }}
-.cmp th, .cmp td {{ padding:8px 10px; border-bottom:1px solid #1e2a44; text-align:center; }}
-.cmp th:first-child, .cmp td:first-child {{ text-align:left; color:#94a3b8; }}
-.cmp th {{ color:#cbd5e1; font-weight:600; background:#0d1526; }}
+.cmp th, .cmp td {{ padding:8px 10px; border-bottom:1px solid var(--line-soft); text-align:center; }}
+.cmp th:first-child, .cmp td:first-child {{ text-align:left; color:var(--muted); }}
+.cmp th {{ color:var(--text); font-weight:600; background:var(--card-2); }}
 </style></head><body>
 {pages.topbar("model")}
 <div class="page">
-<h1>分心预测模型卡片</h1>
-<p class="meta">逻辑回归（基线）+ 时序卷积 1D-CNN（自研，纯 NumPy，零额外依赖）·
-特征权重、训练样本量、双模型回测对比与近 7 天预警回测</p>
+<div class="page-head">
+  <div><h1>分心预测模型卡片</h1>
+  <p class="meta">逻辑回归（基线）+ 时序卷积 1D-CNN（自研，纯 NumPy，零额外依赖）·
+  特征权重、训练样本量、双模型回测对比与近 7 天预警回测</p></div>
+</div>
 <div class="kpis">{kpis}</div>
 <section class="card"><h2>双模型选型对比（逻辑回归 vs 时序卷积）</h2>
 {cmp_html}
@@ -1627,57 +1634,47 @@ def _evaluation_shell(title, sub, body):
 {pages.CSS_LINK}
 <title>慧眸认知 · {title}</title>
 <style>
-body {{ margin:0; background:#0b1220; color:#e2e8f0; font-family:"Microsoft YaHei",sans-serif; }}
-.page {{ max-width:1040px; margin:0 auto; padding:26px 20px 60px; }}
-h1 {{ font-size:23px; margin:0 0 4px; }}
-.meta {{ color:#94a3b8; font-size:13px; }}
-a {{ color:#22d3ee; text-decoration:none; }}
 .hero {{ display:flex; gap:22px; align-items:center; margin:18px 0 8px; }}
 .ring {{ --p:0; width:126px; height:126px; border-radius:50%; flex:0 0 126px; display:grid; place-items:center;
-  background: conic-gradient(#5eead4 calc(var(--p) * 1%), #0d1526 0); }}
-.ring-in {{ width:102px; height:102px; border-radius:50%; background:#111a2c; display:grid; place-items:center;
+  background: conic-gradient(var(--accent-2) calc(var(--p) * 1%), var(--card-2) 0); }}
+.ring-in {{ width:102px; height:102px; border-radius:50%; background:var(--card); display:grid; place-items:center;
   grid-auto-flow:column; gap:2px; align-content:center; }}
-.ring-in span {{ font-size:36px; font-weight:800; color:#5eead4; }}
-.ring-in small {{ font-size:12px; color:#94a3b8; align-self:end; padding-bottom:6px; }}
+.ring-in span {{ font-size:36px; font-weight:800; color:var(--accent-2); }}
+.ring-in small {{ font-size:12px; color:var(--muted); align-self:end; padding-bottom:6px; }}
 .hero-meta {{ min-width:0; }}
 .grade {{ display:inline-block; font-size:13px; font-weight:700; padding:2px 12px; border-radius:999px;
-  color:#04121a; background:linear-gradient(135deg,#22d3ee,#5eead4); margin-bottom:8px; }}
+  color:#04121a; background:linear-gradient(135deg,#22d3ee,var(--accent-2)); margin-bottom:8px; }}
 .grade.fair {{ background:linear-gradient(135deg,#fbbf24,#f59e0b); }}
 .grade.weak {{ background:linear-gradient(135deg,#fb7185,#ef4444); }}
 .headline {{ margin:0 0 6px; font-size:15px; font-weight:600; line-height:1.6; }}
-.summary {{ margin:0 0 6px; font-size:13.5px; color:#cbd5e1; line-height:1.85; }}
-.hint {{ color:#94a3b8; font-size:12.5px; line-height:1.85; }}
+.summary {{ margin:0 0 6px; font-size:13.5px; color:var(--text); opacity:.88; line-height:1.85; }}
+.hint {{ color:var(--muted); font-size:12.5px; line-height:1.85; }}
 .dims {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 22px; margin:18px 0 4px; }}
 .dim {{ display:grid; grid-template-columns:66px 1fr 46px; align-items:center; gap:10px; }}
-.dname {{ font-size:13px; color:#cbd5e1; }}
-.dbar {{ height:9px; border-radius:5px; background:#0d1526; border:1px solid #1e2a44; overflow:hidden; }}
+.dname {{ font-size:13px; }}
+.dbar {{ height:9px; border-radius:5px; background:var(--card-2); border:1px solid var(--line); overflow:hidden; }}
 .dbar i {{ display:block; height:100%; border-radius:5px; background:linear-gradient(90deg,#16a34a,#4ade80); }}
 .dbar i.mid {{ background:linear-gradient(90deg,#d97706,#fbbf24); }}
 .dbar i.low {{ background:linear-gradient(90deg,#dc2626,#f87171); }}
 .dval {{ font-size:13px; text-align:right; font-variant-numeric:tabular-nums; }}
-.ddetail {{ grid-column:1/-1; font-size:11.5px; color:#64748b; margin:-2px 0 4px 76px; }}
+.ddetail {{ grid-column:1/-1; font-size:11.5px; color:var(--dim); margin:-2px 0 4px 76px; }}
 .notes {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0 10px; }}
-.note {{ background:#111a2c; border:1px solid #1e2a44; border-radius:14px; padding:12px 14px; }}
+.note {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }}
 .ntitle {{ display:inline-block; font-size:12px; font-weight:700; padding:2px 10px; border-radius:999px; margin-bottom:7px; }}
 .ntitle.ok {{ color:#86efac; background:rgba(34,197,94,.14); }}
 .ntitle.warn {{ color:#fcd34d; background:rgba(245,158,11,.14); }}
 .ntitle.accent {{ color:#7dd3fc; background:rgba(56,189,248,.14); }}
 .note ul {{ margin:0; padding-left:17px; }}
-.note li {{ font-size:13px; color:#cbd5e1; line-height:1.8; margin-bottom:4px; }}
+.note li {{ font-size:13px; line-height:1.8; margin-bottom:4px; }}
 .sec {{ font-size:16px; margin:24px 0 8px; }}
-table.hist {{ width:100%; border-collapse:collapse; font-size:13.5px; }}
-table.hist th, table.hist td {{ text-align:left; padding:9px 10px; border-bottom:1px solid #1e2a44; }}
-table.hist th {{ color:#94a3b8; font-weight:500; }}
-td.hl {{ color:#cbd5e1; }}
-.empty-box {{ margin-top:26px; padding:26px; border:1px dashed #1e2a44; border-radius:16px; text-align:center; }}
-.btn {{ display:inline-block; margin-top:10px; padding:9px 16px; border:1px solid #1e2a44;
-  border-radius:10px; color:#e2e8f0; background:#111a2c; }}
+td.hl {{ color:var(--text); }}
 @media (max-width:820px) {{ .dims, .notes {{ grid-template-columns:1fr; }} }}
 </style></head><body>
 {pages.topbar("evaluation")}
 <div class="page">
-<h1>{title}</h1>
-<p class="meta">{sub}</p>
+<div class="page-head">
+  <div><h1>{title}</h1><p class="meta">{sub}</p></div>
+</div>
 {body}
 </div></body></html>"""
 
@@ -1685,16 +1682,19 @@ td.hl {{ color:#cbd5e1; }}
 def _reports_list_html(sessions):
     rows = []
     for s in sessions:
+        sid = _esc(str(s["id"]))
         started = time.strftime("%Y-%m-%d %H:%M", time.localtime(s["started_at"] or 0))
         dur = s["duration"] or 0.0
         dur_txt = f"{int(dur // 60)}分{int(dur % 60):02d}秒"
         avg = f"{s['avg_score']:.1f}" if s["avg_score"] is not None else "-"
         mode = "演示" if s["mode"] == "demo" else "摄像头"
         rows.append(
-            f'<tr data-sid="{_esc(str(s["id"]))}">'
-            f'<td><a href="/report/{_esc(str(s["id"]))}">{_esc(str(s["id"]))}</a></td>'
-            f"<td>{started}</td><td>{dur_txt}</td><td>{avg}</td><td>{mode}</td>"
-            f'<td><button class="del" data-sid="{_esc(str(s["id"]))}" title="删除该会话及其全部数据">删除</button></td></tr>'
+            f'<tr data-sid="{sid}">'
+            f'<td><a href="/report/{sid}">{sid}</a></td>'
+            f"<td>{started}</td><td class='num'>{dur_txt}</td><td class='num'>{avg}</td><td>{mode}</td>"
+            f'<td class="ops">'
+            f'<a class="btn sm" href="/api/session/{sid}/export.csv" title="导出该会话逐秒指标（Excel 兼容）">CSV</a> '
+            f'<button class="del" data-sid="{sid}" title="删除该会话及其全部数据">删除</button></td></tr>'
         )
     body = "".join(rows) or '<tr><td colspan="6" class="empty">暂无历史会话</td></tr>'
     return f"""<!DOCTYPE html>
@@ -1704,24 +1704,19 @@ def _reports_list_html(sessions):
 {pages.CSS_LINK}
 <title>慧眸认知 · 历史报告</title>
 <style>
-body {{ margin:0; background:#0b1220; color:#e2e8f0; font-family:"Microsoft YaHei",sans-serif; }}
-.page {{ max-width:900px; margin:0 auto; padding:32px 20px; }}
-h1 {{ font-size:22px; }}
-a {{ color:#22d3ee; text-decoration:none; }}
-table {{ width:100%; border-collapse:collapse; margin-top:18px; font-size:14px; }}
-th, td {{ text-align:left; padding:10px 12px; border-bottom:1px solid #1e2a44; }}
-th {{ color:#94a3b8; font-weight:500; }}
-.empty {{ color:#64748b; }}
-button.del {{ background:transparent; color:#f87171; border:1px solid #7f1d1d; border-radius:8px;
-  padding:4px 10px; font-size:12px; cursor:pointer; }}
-button.del:hover {{ background:rgba(239,68,68,.12); }}
+td.ops {{ white-space: nowrap; }}
 </style></head><body>
 {pages.topbar("reports")}
-<div class="page">
-<h1>历史报告</h1>
-<p style="color:#94a3b8;font-size:13px">点击会话编号查看完整学习报告；「删除」会连同记录/事件/评价一并清除（隐私清理）</p>
-<table><thead><tr><th>会话</th><th>开始时间</th><th>时长</th><th>平均注意力</th><th>模式</th><th></th></tr></thead>
-<tbody id="rows">{body}</tbody></table></div>
+<div class="page narrow">
+<div class="page-head">
+  <div><h1>历史报告</h1>
+  <p class="meta">点击会话编号查看完整学习报告；CSV 可导出逐秒指标；「删除」连同记录/事件/评价一并清除（隐私清理）</p></div>
+  <div class="actions"><a class="btn sm" href="/analytics">学习画像</a><a class="btn sm" href="/weekly">周报</a></div>
+</div>
+<table class="card" style="padding:6px 10px">
+<thead><tr><th>会话</th><th>开始时间</th><th class="num">时长</th><th class="num">平均注意力</th><th>模式</th><th></th></tr></thead>
+<tbody id="rows">{body}</tbody></table>
+<div class="hint" style="margin-top:12px">共 {_esc(str(len(sessions)))} 个会话（最近 60 条）。删除操作不可恢复，请谨慎。</div></div>
 <script>
 document.getElementById('rows').addEventListener('click', async (ev) => {{
   const btn = ev.target.closest('button.del');
@@ -1756,41 +1751,41 @@ def _mobile_html():
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">""" + pages.CSS_LINK + """
 <title>慧眸认知 · 家长端</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#0b1220;color:#e2e8f0;font-family:"Microsoft YaHei",system-ui,sans-serif;
-     padding:0}
-.wrap{padding:18px 16px 40px}
-h1{font-size:20px;margin:0 0 2px}
-.meta{color:#64748b;font-size:12px;margin-bottom:14px}
-.card{background:#111a2c;border:1px solid #1e2a44;border-radius:16px;padding:16px;margin-top:12px}
+.wrap{padding:18px 16px 44px;max-width:560px;margin:0 auto}
+h1{font-size:20px;margin:0 0 2px;font-weight:800}
+.meta{color:var(--dim);font-size:12px;margin-bottom:6px}
+.card{background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid var(--line);
+      border-radius:16px;padding:16px;margin-top:12px;box-shadow:var(--shadow)}
 .hero{display:flex;align-items:center;gap:16px}
 .ring{width:96px;height:96px;border-radius:50%;flex:none;display:flex;align-items:center;
-      justify-content:center;position:relative;background:conic-gradient(#2dd4bf 0deg,#1e2a44 0deg)}
-.ring::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#0d1526}
-.ring b{position:relative;z-index:1;font-size:25px}
-.hero .t1{font-size:16px;font-weight:600}
-.hero .t2{color:#94a3b8;font-size:13px;margin-top:4px;line-height:1.7}
-.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;background:#1b2942;color:#93c5fd}
+      justify-content:center;position:relative;background:conic-gradient(#2dd4bf 0deg,var(--line) 0deg)}
+.ring::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--card-2)}
+.ring b{position:relative;z-index:1;font-size:25px;color:var(--accent-2)}
+.hero .t1{font-size:16px;font-weight:700}
+.hero .t2{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.7}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;
+      background:rgba(56,189,248,.12);color:#93c5fd;border:1px solid rgba(56,189,248,.25)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.kpi{background:#0d1526;border:1px solid #1e2a44;border-radius:12px;padding:11px 12px}
-.kpi .v{font-size:19px;font-weight:700;color:#5eead4}
-.kpi .l{font-size:12px;color:#94a3b8;margin-top:2px}
-h2{font-size:14px;margin:0 0 10px;color:#cbd5e1}
+.kpi{background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+.kpi .v{font-size:19px;font-weight:800;color:var(--accent-2);font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
+h2{font-size:14px;margin:0 0 10px}
 .badges{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.b{background:#0d1526;border:1px solid #1e2a44;border-radius:10px;padding:9px 10px;opacity:.55}
-.b.on{opacity:1;border-color:#2dd4bf66}
+.b{background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;opacity:.5;
+   transition:opacity .2s,border-color .2s}
+.b.on{opacity:1;border-color:rgba(45,212,191,.4)}
 .b .n{font-size:12.5px;font-weight:600}
-.b.on .n{color:#5eead4}
-.b .p{height:4px;background:#1e2a44;border-radius:3px;margin-top:7px;overflow:hidden}
-.b .p i{display:block;height:100%;background:#2dd4bf}
-.b .s{font-size:11px;color:#64748b;margin-top:4px}
-.week{color:#94a3b8;font-size:12.5px;margin-top:10px;line-height:1.8}
-pre.report{white-space:pre-wrap;font-family:inherit;font-size:13px;color:#cbd5e1;line-height:1.9;margin:0}
-button{background:#0ea5b7;color:#fff;border:none;border-radius:10px;padding:10px 16px;
-       font-size:13.5px;margin-top:12px;width:100%}
-button:active{background:#22d3ee}
-.note{color:#64748b;font-size:12px;line-height:1.8;margin-top:10px}
-a{color:#22d3ee;text-decoration:none}
+.b.on .n{color:var(--accent-2)}
+.b .p{height:4px;background:var(--line-soft);border-radius:3px;margin-top:7px;overflow:hidden}
+.b .p i{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,var(--accent-2))}
+.b .s{font-size:11px;color:var(--dim);margin-top:4px}
+.week{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.8}
+pre.report{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.9;margin:0;color:var(--text)}
+button{background:linear-gradient(135deg,#22d3ee,var(--accent-2));color:#06121a;font-weight:700;border:none;
+       border-radius:10px;padding:11px 16px;font-size:13.5px;margin-top:12px;width:100%;cursor:pointer;
+       font-family:inherit;box-shadow:0 4px 16px rgba(34,211,238,.28)}
+button:active{filter:brightness(1.1)}
+.note{color:var(--dim);font-size:12px;line-height:1.8;margin-top:10px}
 .err{color:#fca5a5;font-size:12px;margin-top:8px}
 </style></head><body>""" + pages.topbar("mobile") + """
 <div class="wrap">
@@ -1830,18 +1825,18 @@ a{color:#22d3ee;text-decoration:none}
 <script>
 function fmtMin(m){ m=Math.max(0,Math.round(m||0)); return m>=60 ? (m/60).toFixed(1)+' 小时' : m+' 分钟'; }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const STATE_COLOR = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'#94a3b8', unknown:'#64748b'};
+const STATE_COLOR = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'var(--muted)', unknown:'var(--dim)'};
 
 async function refresh(){
   try{
-    const h = await (await fetch('/api/health')).json();
+    const h = await (await fetch('/api/live')).json();
     const s = h.session || {};
     const score = Math.round(s.score||0);
     const state = s.state||'unknown';
-    const color = STATE_COLOR[state] || '#64748b';
+    const color = STATE_COLOR[state] || 'var(--dim)';
     document.getElementById('score').textContent = score;
     document.getElementById('ring').style.background =
-      `conic-gradient(${color} ${score*3.6}deg, #1e2a44 0deg)`;
+      `conic-gradient(${color} ${score*3.6}deg, var(--line) 0deg)`;
     document.getElementById('state').textContent = s.state_label || '等待中';
     document.getElementById('active').textContent = s.session_active ? '学习中' : '未开始';
     const e = s.expression || {};
@@ -1888,7 +1883,7 @@ async function sendReport(){
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({channel:'auto'})});
     const d = await r.json();
     if(!r.ok) throw new Error(d.detail || ('HTTP '+r.status));
-    err.style.color = '#5eead4';
+    err.style.color = 'var(--accent-2)';
     err.textContent = '已发送（' + (d.channels||[]).join(' + ') + '）';
   }catch(e){ err.style.color = '#fca5a5'; err.textContent = e.message; }
 }
@@ -1912,17 +1907,17 @@ def _widget_html():
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
-body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:#e2e8f0;padding:0}
-.card{background:linear-gradient(160deg,#101a2e,#0b1220);border:1px solid #1e2a44;border-radius:16px;
+body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);padding:0}
+.card{background:linear-gradient(160deg,#101a2e,var(--bg));border:1px solid var(--line);border-radius:16px;
       padding:14px 16px;display:flex;align-items:center;gap:14px;max-width:360px}
 .ring{width:72px;height:72px;border-radius:50%;flex:none;position:relative;display:flex;
-      align-items:center;justify-content:center;background:conic-gradient(#2dd4bf 0deg,#1e2a44 0deg)}
-.ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#0d1526}
+      align-items:center;justify-content:center;background:conic-gradient(#2dd4bf 0deg,var(--line) 0deg)}
+.ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--card-2)}
 .ring b{position:relative;z-index:1;font-size:19px}
 .t1{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
-.dot{width:8px;height:8px;border-radius:50%;background:#64748b}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
 .dot.on{background:#2dd4bf;box-shadow:0 0 0 3px #2dd4bf33}
-.t2{font-size:12px;color:#94a3b8;margin-top:5px;line-height:1.6}
+.t2{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.6}
 .badge{font-size:11px;background:#1b2942;color:#93c5fd;border-radius:999px;padding:1px 8px}
 .warn{color:#fbbf24}
 .danger{color:#f87171}
@@ -1938,14 +1933,14 @@ a{color:#22d3ee;text-decoration:none;font-size:11px}
   </div>
 </div>
 <script>
-const C = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'#94a3b8', unknown:'#64748b'};
+const C = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'var(--muted)', unknown:'var(--dim)'};
 async function refresh(){
   try{
-    const h = await (await fetch('/api/health')).json();
+    const h = await (await fetch('/api/live')).json();
     const s = h.session||{};
-    const sc = Math.round(s.score||0), st = s.state||'unknown', col = C[st]||'#64748b';
+    const sc = Math.round(s.score||0), st = s.state||'unknown', col = C[st]||'var(--dim)';
     score.textContent = sc;
-    ring.style.background = `conic-gradient(${col} ${sc*3.6}deg, #1e2a44 0deg)`;
+    ring.style.background = `conic-gradient(${col} ${sc*3.6}deg, var(--line) 0deg)`;
     state.textContent = s.state_label || '等待学习';
     dot.className = 'dot' + (s.session_active?' on':'');
     const f = s.forecast||{}, e = s.expression||{};
@@ -1977,50 +1972,50 @@ def _classroom_html():
 <title>慧眸认知 · 课堂模式（教师端）</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0b1220;color:#e2e8f0;font-family:"Microsoft YaHei",system-ui,sans-serif;
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif;
      padding:0}
 .page{max-width:1180px;margin:0 auto;padding:26px 20px 0}
 h1{font-size:22px;margin:0 0 4px}
-.meta{color:#94a3b8;font-size:13px;line-height:1.8}
+.meta{color:var(--muted);font-size:13px;line-height:1.8}
 a{color:#22d3ee;text-decoration:none}
 .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0}
-button{background:#1b2942;color:#e2e8f0;border:1px solid #24314f;border-radius:10px;
+button{background:#1b2942;color:var(--text);border:1px solid #24314f;border-radius:10px;
        padding:9px 16px;font-size:13px;cursor:pointer}
 button:hover{border-color:#22d3ee;color:#22d3ee}
 button.primary{background:#0ea5b7;border-color:#0ea5b7;color:#fff}
 button.primary:hover{background:#22d3ee;color:#062a33}
 button:disabled{opacity:.45;cursor:default}
-input{width:64px;background:#0d1526;border:1px solid #24314f;color:#e2e8f0;border-radius:10px;
+input{width:64px;background:var(--card-2);border:1px solid #24314f;color:var(--text);border-radius:10px;
       padding:9px 10px;font-size:13px;outline:none}
-#status{color:#94a3b8;font-size:13px}
+#status{color:var(--muted);font-size:13px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
-.kpi{background:#111a2c;border:1px solid #1e2a44;border-radius:14px;padding:14px 16px}
-.kpi-value{font-size:26px;font-weight:700;color:#5eead4}
-.kpi-label{color:#94a3b8;font-size:13px;margin-top:2px}
-.card{background:#111a2c;border:1px solid #1e2a44;border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi-value{font-size:26px;font-weight:700;color:var(--accent-2)}
+.kpi-label{color:var(--muted);font-size:13px;margin-top:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px}
 .card h2{font-size:15px;margin:0 0 10px}
-.distbar{display:flex;height:18px;border-radius:999px;overflow:hidden;background:#0d1526}
+.distbar{display:flex;height:18px;border-radius:999px;overflow:hidden;background:var(--card-2)}
 .distbar i{height:100%;transition:width .4s}
-.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;color:#94a3b8;font-size:12.5px}
-.legend b{color:#e2e8f0;font-weight:600}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:12.5px}
+.legend b{color:var(--text);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.seat{background:#0d1526;border:1px solid #1e2a44;border-radius:14px;padding:14px}
+.seat{background:var(--card-2);border:1px solid var(--line);border-radius:14px;padding:14px}
 .seat.risk{border-color:#ef444488;box-shadow:0 0 0 1px #ef444433 inset}
 .seat .top{display:flex;justify-content:space-between;align-items:baseline}
 .seat .name{font-size:15px;font-weight:600}
-.seat .seatid{color:#64748b;font-size:12px}
+.seat .seatid{color:var(--dim);font-size:12px}
 .seat .score{font-size:30px;font-weight:700;margin:6px 0 2px}
-.seat .row{display:flex;justify-content:space-between;color:#94a3b8;font-size:12.5px;margin-top:4px}
+.seat .row{display:flex;justify-content:space-between;color:var(--muted);font-size:12.5px;margin-top:4px}
 .chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;
       border:1px solid #24314f}
 .chip.focused{color:#22c55e;border-color:#22c55e88}
 .chip.normal{color:#38bdf8;border-color:#38bdf888}
 .chip.distracted{color:#f59e0b;border-color:#f59e0b88}
 .chip.fatigued{color:#a78bfa;border-color:#a78bfa88}
-.chip.away{color:#64748b}
-.chip.off{color:#64748b;border-style:dashed}
+.chip.away{color:var(--dim)}
+.chip.off{color:var(--dim);border-style:dashed}
 .spark{margin-top:8px}
-.empty{color:#94a3b8;font-size:13.5px;line-height:2}
+.empty{color:var(--muted);font-size:13.5px;line-height:2}
 </style></head><body>""" + pages.topbar("classroom") + """<div class="page">
 <h1>课堂模式 · 教师端</h1>
 <p class="meta">多脸逐人注意力统计：演示模式为 6 人教室模拟（每人独立剧本、同一套真实评分链路）；
@@ -2053,7 +2048,7 @@ input{width:64px;background:#0d1526;border:1px solid #24314f;color:#e2e8f0;borde
 
 <script>
 const COLORS = {focused:'#22c55e', normal:'#38bdf8', distracted:'#f59e0b',
-                fatigued:'#a78bfa', away:'#64748b'};
+                fatigued:'#a78bfa', away:'var(--dim)'};
 const LABELS = {focused:'专注', normal:'一般', distracted:'分心', fatigued:'疲劳', away:'离开'};
 let timer = null, lastBoard = null;
 
@@ -2074,7 +2069,7 @@ function seatCard(r){
   const chip = r.present
     ? '<span class="chip ' + r.state + '">' + esc(r.state_label) + '</span>'
     : '<span class="chip off">未检测到</span>';
-  const color = COLORS[r.state] || '#e2e8f0';
+  const color = COLORS[r.state] || 'var(--text)';
   return '<div class="seat' + (risk ? ' risk' : '') + '">' +
     '<div class="top"><span class="name">' + esc(r.name) + '</span>' +
     '<span class="seatid">' + esc(r.seat) + (risk ? ' · 需关注' : '') + '</span></div>' +
@@ -2149,10 +2144,10 @@ def _screen_html():
 <title>慧眸认知 · 数据大屏</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#070d18;color:#e2e8f0;font-family:"Microsoft YaHei",system-ui,sans-serif;
+body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif;
      min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden}
 .top{display:flex;justify-content:flex-end;gap:18px;align-items:center;padding:12px 34px;
-     border-bottom:1px solid #14203a;color:#94a3b8;font-size:14px}
+     border-bottom:1px solid #14203a;color:var(--muted);font-size:14px}
 .main{flex:1;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:18px;padding:22px 34px}
 @media(max-width:1100px){.main{grid-template-columns:1fr}}
 .panel{background:#0c1626;border:1px solid #16233c;border-radius:20px;padding:22px 26px;
@@ -2163,27 +2158,27 @@ body{margin:0;background:#070d18;color:#e2e8f0;font-family:"Microsoft YaHei",sys
 .ring .val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
      justify-content:center}
 .ring .num{font-size:64px;font-weight:800;line-height:1}
-.ring .lab{color:#94a3b8;font-size:14px;margin-top:8px}
+.ring .lab{color:var(--muted);font-size:14px;margin-top:8px}
 .statebox{text-align:left}
 .statebox .st{font-size:44px;font-weight:800;line-height:1.2}
-.statebox .sub{color:#94a3b8;font-size:14px;margin-top:8px;line-height:1.9}
+.statebox .sub{color:var(--muted);font-size:14px;margin-top:8px;line-height:1.9}
 .kpirow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .kpi{background:#0a1220;border:1px solid #14203a;border-radius:14px;padding:12px 16px}
-.kpi .v{font-size:26px;font-weight:700;color:#5eead4}
-.kpi .l{color:#94a3b8;font-size:12.5px;margin-top:2px}
-.panel h2{font-size:14px;margin:0;color:#94a3b8;font-weight:500;letter-spacing:1px}
+.kpi .v{font-size:26px;font-weight:700;color:var(--accent-2)}
+.kpi .l{color:var(--muted);font-size:12.5px;margin-top:2px}
+.panel h2{font-size:14px;margin:0;color:var(--muted);font-weight:500;letter-spacing:1px}
 #events{display:flex;flex-direction:column;gap:8px;font-size:14px}
 #events .ev{background:#0a1220;border-left:3px solid #22d3ee;border-radius:8px;
             padding:8px 12px;line-height:1.5}
 #events .ev.warn{border-color:#f59e0b}
 #events .ev.alert{border-color:#ef4444}
 #events .ev.ok{border-color:#22c55e}
-#events .ev .t{color:#64748b;font-size:12px;margin-right:8px}
+#events .ev .t{color:var(--dim);font-size:12px;margin-right:8px}
 #week{display:flex;align-items:flex-end;gap:10px;height:150px}
 #week .d{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;
          justify-content:flex-end}
 #week .bar{width:100%;border-radius:6px 6px 2px 2px;background:#164e63;min-height:4px}
-#week .lb{color:#94a3b8;font-size:11.5px}
+#week .lb{color:var(--muted);font-size:11.5px}
 #clock{font-size:15px;color:#7dd3fc}
 .conn{width:9px;height:9px;border-radius:50%;background:#ef4444;display:inline-block;margin-right:6px}
 .conn.on{background:#22c55e}
@@ -2192,7 +2187,7 @@ body{margin:0;background:#070d18;color:#e2e8f0;font-family:"Microsoft YaHei",sys
   <span><i class="conn" id="dot"></i><span id="connText">连接中…</span></span>
   <span id="clock">--:--:--</span>
   <button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()"
-    style="background:#1b2942;color:#e2e8f0;border:1px solid #24314f;border-radius:8px;
+    style="background:#1b2942;color:var(--text);border:1px solid #24314f;border-radius:8px;
     padding:6px 12px;cursor:pointer;font-size:13px">全屏</button>
 </div>
 
@@ -2243,7 +2238,7 @@ body{margin:0;background:#070d18;color:#e2e8f0;font-family:"Microsoft YaHei",sys
 <script>
 const RING = 678.6;
 const STATE_COLORS = {focused:'#22c55e', normal:'#38bdf8', distracted:'#f59e0b',
-                      fatigued:'#a78bfa', away:'#64748b'};
+                      fatigued:'#a78bfa', away:'var(--dim)'};
 const STATE_LABELS = {focused:'专注', normal:'一般', distracted:'分心',
                       fatigued:'疲劳', away:'离开'};
 function fmtDur(s){ s = Math.max(0, Math.round(s||0));
@@ -2267,7 +2262,7 @@ function renderMetrics(m){
   ring.style.strokeDashoffset = String(RING * (1 - Math.max(0, Math.min(100, score)) / 100));
   document.getElementById('stateLabel').textContent = m.session_active
     ? (m.state_label || STATE_LABELS[m.state] || m.state) : '待机';
-  document.getElementById('stateLabel').style.color = m.session_active ? color : '#94a3b8';
+  document.getElementById('stateLabel').style.color = m.session_active ? color : 'var(--muted)';
   document.getElementById('subInfo').textContent = m.session_active
     ? ('已学习 ' + fmtDur(m.t) + ' · 采样 ' + (m.records || 0) + ' 条')
     : '等待会话开始…';
@@ -2348,56 +2343,56 @@ def _embed_html():
 <title>慧眸认知 · 嵌入示例（网课平台）</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0b1220;color:#e2e8f0;font-family:"Microsoft YaHei",system-ui,sans-serif;
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif;
      padding:0}
 .page{max-width:1080px;margin:0 auto;padding:26px 20px 0}
 h1{font-size:22px;margin:0 0 4px}
-.meta{color:#94a3b8;font-size:13px;line-height:1.8}
+.meta{color:var(--muted);font-size:13px;line-height:1.8}
 a{color:#22d3ee;text-decoration:none}
 .layout{display:grid;grid-template-columns:1fr 340px;gap:16px;margin-top:18px}
 @media(max-width:860px){.layout{grid-template-columns:1fr}}
-.card{background:#111a2c;border:1px solid #1e2a44;border-radius:16px;padding:16px;overflow:hidden}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;overflow:hidden}
 .screen{height:330px;border-radius:12px;position:relative;overflow:hidden;
         background:linear-gradient(135deg,#123 0%,#1a2a4a 45%,#0c2233 100%)}
 .screen::before{content:"";position:absolute;inset:0;
         background:radial-gradient(circle at 30% 20%,#2dd4bf22,transparent 55%);}
 .play{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
-      justify-content:center;gap:14px;color:#cbd5e1}
+      justify-content:center;gap:14px;color:var(--text)}
 .play .circle{width:74px;height:74px;border-radius:50%;background:#0ea5b7;display:flex;
       align-items:center;justify-content:center;font-size:30px;color:#fff;cursor:pointer;
       box-shadow:0 8px 30px #0ea5b755}
 .title{font-size:17px;font-weight:600}
-.desc{font-size:12.5px;color:#94a3b8}
+.desc{font-size:12.5px;color:var(--muted)}
 .bar{position:absolute;left:0;right:0;bottom:0;height:6px;background:#ffffff18}
 .bar i{display:block;height:100%;width:0;background:#2dd4bf;transition:width .9s linear}
 .overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;
-         justify-content:center;gap:10px;background:#0b1220cc;backdrop-filter:blur(3px);z-index:2}
+         justify-content:center;gap:10px;background:var(--bg)cc;backdrop-filter:blur(3px);z-index:2}
 .overlay .big{font-size:22px;font-weight:700}
-.overlay .sm{font-size:13px;color:#cbd5e1}
-.speed{position:absolute;top:12px;right:12px;background:#0b1220aa;border:1px solid #fbbf2455;
+.overlay .sm{font-size:13px;color:var(--text)}
+.speed{position:absolute;top:12px;right:12px;background:var(--bg)aa;border:1px solid #fbbf2455;
        color:#fbbf24;border-radius:999px;padding:3px 10px;font-size:12px;display:none}
 .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-button{background:#1b2942;color:#e2e8f0;border:1px solid #24314f;border-radius:10px;
+button{background:#1b2942;color:var(--text);border:1px solid #24314f;border-radius:10px;
        padding:9px 14px;font-size:13px;cursor:pointer}
 button:hover{border-color:#22d3ee;color:#22d3ee}
 button.primary{background:#0ea5b7;border-color:#0ea5b7;color:#fff}
 button.primary:hover{background:#22d3ee;color:#062a33}
-input{background:#0d1526;border:1px solid #24314f;color:#e2e8f0;border-radius:10px;
+input{background:var(--card-2);border:1px solid #24314f;color:var(--text);border-radius:10px;
       padding:9px 12px;font-size:13px;outline:none;flex:1;min-width:160px}
 input:focus{border-color:#22d3ee}
 .marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .marks span{font-size:12px;color:#fbbf24;border:1px solid #fbbf2455;border-radius:999px;
             padding:2px 10px}
-.kv{display:flex;justify-content:space-between;font-size:13px;color:#94a3b8;
-    padding:7px 0;border-bottom:1px dashed #1e2a44}
-.kv b{color:#e2e8f0}
-.note{background:#0d1526;border-left:3px solid #22d3ee;border-radius:10px;padding:10px 14px;
-      font-size:12.5px;color:#cbd5e1;line-height:1.9;margin-top:14px}
-code{background:#0b1220;border:1px solid #1e2a44;border-radius:6px;padding:1px 6px;font-size:12px}
+.kv{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);
+    padding:7px 0;border-bottom:1px dashed var(--line)}
+.kv b{color:var(--text)}
+.note{background:var(--card-2);border-left:3px solid #22d3ee;border-radius:10px;padding:10px 14px;
+      font-size:12.5px;color:var(--text);line-height:1.9;margin-top:14px}
+code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
 </style></head><body>""" + pages.topbar("embed") + """<div class="page">
 <h1>iframe 嵌入示例 · 第三方网课平台</h1>
 <p class="meta">慧眸认知提供 <code>/widget</code> 状态卡片，任何网课站点一行 iframe 即可接入；
-再通过 <code>/api/health</code> 实现「分心自动暂停、疲劳自动降速」的主动干预闭环。</p>
+再通过 <code>/api/live</code> 实现「分心自动暂停、疲劳自动降速」的主动干预闭环。</p>
 
 <div class="layout">
   <section class="card">
@@ -2480,7 +2475,7 @@ async function trigger(kind){
 
 async function poll(){
   try{
-    const h = await (await fetch('/api/health')).json();
+    const h = await (await fetch('/api/live')).json();
     const s = h.session || {};
     const st = s.state || 'unknown';
     const f = s.forecast || {}, e = s.expression || {};
