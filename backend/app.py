@@ -1466,10 +1466,12 @@ def _model_card_html(data):
         f'<div class="l">预警风险阈值</div><div class="s">提前 {int(data.get("horizon_s") or 30)} 秒预警</div></div>',
     ])
 
-    # ---- 双模型选型对比（逻辑回归 vs 时序卷积）----
+    # ---- 双模型选型对比（逻辑回归 vs 时序模型：1D-CNN 或 LSTM，config 选择）----
     comp = data.get("comparison") or {}
+    t_arch = str((data.get("temporal") or {}).get("arch") or "")
+    t_name = ("LSTM（自研）" if "lstm" in t_arch else "时序卷积 1D-CNN（自研）")
     cmp_html = '<p class="hint">样本量不足，尚未进行双模型对比；继续积累会话后这里会显示'
-    cmp_html += "时序卷积与逻辑回归在同一时间切分上的回测结果。</p>"
+    cmp_html += "时序模型与逻辑回归在同一时间切分上的回测结果。</p>"
     if comp.get("logistic") and comp.get("temporal"):
         def _m(d, k):
             v = (d or {}).get(k)
@@ -1481,7 +1483,7 @@ def _model_card_html(data):
         cmp_html = f"""
 <table class="cmp">
 <thead><tr><th>指标（时间 {comp.get("split", "time_70_30")} 切分，测试 {comp.get("test_samples", 0)} 条）</th>
-<th>逻辑回归（基线）</th><th>时序卷积 1D-CNN（自研）</th><th>集成（校准后平均）</th></tr></thead>
+<th>逻辑回归（基线）</th><th>{t_name}</th><th>集成（校准后平均）</th></tr></thead>
 <tbody>
 <tr><td>准确率 Accuracy</td><td>{_m(lrow, "accuracy")}</td><td>{_m(trow, "accuracy")}</td><td>{_m(erow, "accuracy")}</td></tr>
 <tr><td>命中率 Precision</td><td>{_m(lrow, "precision")}</td><td>{_m(trow, "precision")}</td><td>{_m(erow, "precision")}</td></tr>
@@ -1494,7 +1496,7 @@ def _model_card_html(data):
 </tbody></table>
 <p class="legend">选型规则：{comp.get("rule", "--")} —— 预警系统宁可漏报也不误报，
 因此虚警率是硬约束。当前在线推理模型：<b>{active}</b> {active_badge}。
-时序卷积模型 {((data.get("temporal") or {}).get("params") or 0)} 个参数、
+时序模型（{t_arch or "conv1d"}）共 {((data.get("temporal") or {}).get("params") or 0)} 个参数、
 纯 NumPy 前向推理、权重以 JSON 落盘，训练耗时
 {((data.get("temporal") or {}).get("trained_s") or 0)} 秒；
 推理前经 Platt 概率校准，使两个模型的概率处于同一尺度，
@@ -1571,11 +1573,11 @@ def _model_card_html(data):
 <div class="page">
 <div class="page-head">
   <div><h1>分心预测模型卡片</h1>
-  <p class="meta">逻辑回归（基线）+ 时序卷积 1D-CNN（自研，纯 NumPy，零额外依赖）·
+  <p class="meta">逻辑回归（基线）+ 时序模型（1D-CNN / LSTM 同接口可选，自研纯 NumPy，零额外依赖）·
   特征权重、训练样本量、双模型回测对比与近 7 天预警回测</p></div>
 </div>
 <div class="kpis">{kpis}</div>
-<section class="card"><h2>双模型选型对比（逻辑回归 vs 时序卷积）</h2>
+<section class="card"><h2>双模型选型对比（逻辑回归 vs 时序模型）</h2>
 {cmp_html}
 </section>
 <section class="card"><h2>特征权重（正=提高分心风险，负=降低风险）</h2>
@@ -1597,7 +1599,8 @@ def _model_card_html(data):
 眨眼频率、坐姿波动、视线偏离、离开占比、哈欠、休息阶段）；<br>
 ② 标签：该窗口之后 {int(data.get("horizon_s") or 30)} 秒内是否出现分心；<br>
 ③ 训练：梯度下降 + L2 正则 + 类别不平衡加权，会话结束自动增量重训（历史样本全量回放）；
-时序模型另用逐帧 8 维信号训练 1D-CNN，并在时间切分上与逻辑回归做回测对比；<br>
+时序模型另用逐帧 8 维信号训练 1D-CNN 或 LSTM（config.predict_temporal_model 选择），
+并在时间切分上与逻辑回归做回测对比；<br>
 ④ 推理：每 {float(data.get("interval_s") or 2.0):g} 秒一次，风险超阈值即触发实时预警事件，并写入学习报告。</p>
 </section>
 </div></body></html>"""

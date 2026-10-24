@@ -82,7 +82,7 @@ class Config:
         self.host = "127.0.0.1"
         self.port = 8012
         self.open_browser = True
-        self.version = "1.6.0"
+        self.version = "1.6.1"
 
         # ---------------- 采集 ----------------
         self.camera_index = 0
@@ -225,6 +225,10 @@ class Config:
         self.predict_temporal_min_samples = 120   # 训练时序模型所需最少样本量
         self.predict_temporal_epochs = 160        # 时序模型训练轮数（纯 numpy，CPU 秒级）
         self.predict_temporal_target_far = 0.15   # 时序模型阈值标定的目标虚警率
+        # 时序模型后端："cnn"（1D-CNN，默认）| "lstm"（v1.6.1 同接口可互换），
+        # 也可用环境变量 HM_TEMPORAL_MODEL=lstm 切换；选型对比逻辑两者通用
+        _tm = str(os.environ.get("HM_TEMPORAL_MODEL", "cnn")).strip().lower()
+        self.predict_temporal_model = _tm if _tm in ("cnn", "lstm") else "cnn"
 
         # ---------------- 表情 / 情绪（blendshapes） ----------------
         self.expression_ema_tau_s = 2.0    # 表情平滑时间常数

@@ -387,7 +387,7 @@ def main():
         # v1.4 新增：双模型选型对比 + 表情自训练分类头
         check("双模型对比字段", "comparison" in mc and "active_arch" in mc
               and "temporal" in mc, str(mc.get("active_arch")))
-        check("模型卡片页含选型对比", "双模型选型对比" in html and "时序卷积" in html)
+        check("模型卡片页含选型对比", "双模型选型对比" in html and "时序模型" in html)
         check("模型卡片页含表情分类头", "表情自训练分类头" in html)
         check("表情分类头状态", isinstance(mc.get("expression_head"), dict)
               and "ready" in (mc.get("expression_head") or {}))

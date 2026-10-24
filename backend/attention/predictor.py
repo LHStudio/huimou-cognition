@@ -24,6 +24,7 @@ import numpy as np
 
 import config as app_config
 from backend.attention import temporal
+from backend.attention import temporal_lstm
 
 MODEL_PATH = app_config.DATA_DIR / "predictor.json"
 TEMPORAL_PATH = app_config.DATA_DIR / "predictor_temporal.json"
@@ -127,7 +128,8 @@ class DistractionPredictor:
                 self.model = m
         except Exception:
             self.model = None
-        self.temporal_model = temporal.load_model(TEMPORAL_PATH)
+        # 时序模型后端按权重文件元信息分发（CNN/LSTM 同一落盘协议，v1.6.1）
+        self.temporal_model = temporal_lstm.load_temporal_any(TEMPORAL_PATH)
         comp = (self.model or {}).get("comparison") or {}
         self.active_arch = comp.get("active") or "logistic"
 
@@ -313,7 +315,11 @@ class DistractionPredictor:
         Xte = np.asarray([s[2] for s in te], dtype=np.float64)
         yte = np.asarray([s[1] for s in te], dtype=np.float64)
 
-        model = temporal.TemporalCNN(seed=20261020)
+        backend = str(getattr(self.cfg, "predict_temporal_model", "cnn") or "cnn").lower()
+        if backend == "lstm":
+            model = temporal_lstm.TemporalLSTM(seed=20261020)
+        else:
+            model = temporal.TemporalCNN(seed=20261020)
         model.fit(Xtr, ytr, epochs=int(getattr(self.cfg, "predict_temporal_epochs", 160) or 160),
                   val_split=0.15,
                   target_far=float(getattr(self.cfg, "predict_temporal_target_far", 0.15) or 0.15))
