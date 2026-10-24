@@ -39,6 +39,18 @@ def _streak(days, min_focus=10.0):
     return n
 
 
+def _agg_states(days):
+    """按日聚合各状态时长（秒）——周报「状态分布」环图用。"""
+    out = {"focused": 0.0, "normal": 0.0, "distracted": 0.0, "fatigued": 0.0, "away": 0.0}
+    for d in days:
+        for k, v in (d.get("state") or {}).items():
+            try:
+                out[k] = out.get(k, 0.0) + float(v or 0.0)
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
 def build_weekly(store, now=None):
     """返回周报数据（本周 7 天 + 上周 7 天对比 + 亮点与建议）。"""
     from backend import analytics
@@ -60,6 +72,20 @@ def build_weekly(store, now=None):
     streak = _streak(this_week)
 
     best_hour = (cur14.get("totals") or {}).get("best_hour")
+    hourly = cur14.get("hourly") or []
+    this_state = _agg_states(this_week)
+    prev_state = _agg_states(prev_week)
+
+    def _state_ratio(st, key):
+        total = sum(st.values()) or 1.0
+        return st.get(key, 0.0) / total
+
+    # 分心占比对比（较上周变化，写进总结句）
+    dr_now = _state_ratio(this_state, "distracted")
+    dr_prev = _state_ratio(prev_state, "distracted")
+    state_delta = None
+    if sum(prev_state.values()) > 60.0:
+        state_delta = round((dr_now - dr_prev) * 100.0, 1)
 
     # ---- 周报正文（数据驱动的一句话总结）----
     def _pct(cur_v, prev_v):
@@ -87,6 +113,10 @@ def build_weekly(store, now=None):
             f'最投入的一天：<b>{most_focus["label"]}</b>（专注 {most_focus["focus_minutes"]:.0f} 分钟）。')
     if streak >= 2:
         sentences.append(f'已连续学习 <b>{streak}</b> 天，保持节奏！')
+    if state_delta is not None and abs(state_delta) >= 1.0:
+        sentences.append(
+            f'分心时段占比{"下降" if state_delta < 0 else "上升"}了 '
+            f'<b>{abs(state_delta):.0f}%</b>（现 {dr_now * 100:.0f}%）。')
     if pv["minutes"] > 0:
         pct = _pct(wk["minutes"], pv["minutes"])
         if pct is not None:
@@ -122,6 +152,10 @@ def build_weekly(store, now=None):
         "hour_tip": hour_tip,
         "sentences": sentences,
         "tips": tips,
+        # ---- 状态分布 / 时段画像（新增板块）----
+        "state": {"this": this_state, "prev": prev_state, "delta_pct": state_delta},
+        "hourly": hourly,
+        "prev_daily": prev_week,
     }
 
 
@@ -129,6 +163,20 @@ def build_weekly_html(payload):
     wk = payload.get("week") or {}
     pv = payload.get("prev") or {}
     gen = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(payload.get("generated_at") or time.time()))
+
+    # 状态分布对比说明（分心占比较上周变化）
+    st_block = payload.get("state") or {}
+    st_this = st_block.get("this") or {}
+    st_total = sum(st_this.values())
+    dr_now = (st_this.get("distracted", 0.0) / st_total * 100.0) if st_total > 0 else 0.0
+    st_delta = st_block.get("delta_pct")
+    if st_delta is not None and abs(st_delta) >= 0.5:
+        state_txt = ("分心时段占比%s %.0f%%（现 %.0f%%）"
+                     % ("下降" if st_delta < 0 else "上升", abs(st_delta), dr_now))
+    elif st_delta is not None:
+        state_txt = "分心时段占比与上周基本持平（现 %.0f%%）" % dr_now
+    else:
+        state_txt = "上周暂无数据，无法对比"
 
     def kpi(label, value, sub="", tone="normal"):
         return (f'<div class="kpi {tone}"><div class="kpi-value">{value}</div>'
@@ -217,6 +265,22 @@ def build_weekly_html(payload):
   <section class="card">
     <h2>每日注意力与专注分钟</h2>
     {svg.daily_bars(payload.get("daily") or [])}
+  </section>
+
+  <section class="card">
+    <h2>本周 vs 上周（每日平均注意力）</h2>
+    {svg.weekly_compare_bars(payload.get("daily") or [], payload.get("prev_daily") or [])}
+  </section>
+
+  <section class="card">
+    <h2>状态分布（本周 · 专注/一般/分心/疲劳/离开）</h2>
+    {svg.state_donut(st_this)}
+    <p class="meta" style="margin-top:6px">{svg.esc(state_txt)}</p>
+  </section>
+
+  <section class="card">
+    <h2>24 小时时段画像（找到你的黄金学习时段）</h2>
+    {svg.hourly_bars(payload.get("hourly") or [])}
   </section>
 
   <section class="card">

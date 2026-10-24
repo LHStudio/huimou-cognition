@@ -568,6 +568,69 @@ def daily_bars(daily):
 
 
 # ----------------------------------------------------------------------
+# 9b. 周报：本周 vs 上周 每日对比（双柱）
+# ----------------------------------------------------------------------
+def weekly_compare_bars(this_daily, prev_daily):
+    """每天两根柱：本周=按分数着色实心，上周=灰蓝半透明；无数据的日期画底线。"""
+    W, H = 880, 260
+    L, R, T, B = 52, 16, 26, 42
+    pw, ph = W - L - R, H - T - B
+    n = max(1, len(this_daily))
+
+    def px(i):
+        return L + pw * (i + 0.5) / n
+
+    def py(v):
+        return T + ph * (1.0 - max(0.0, min(100.0, v)) / 100.0)
+
+    parts = [f'<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" '
+             f'font-family="ui-sans-serif,system-ui,sans-serif">']
+    for gv in (0, 25, 50, 75, 100):
+        y = py(gv)
+        parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
+                     f'stroke="{BG_GRID}" stroke-width="1"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'text-anchor="end">{gv}</text>')
+    slot = pw / n
+    bw = max(5.0, min(20.0, slot * 0.26))
+    gap = 2.0
+    for i, d in enumerate(this_daily):
+        pd = (prev_daily[i] if prev_daily and i < len(prev_daily) else None) or {}
+        cx = px(i)
+        # 上周柱（左，半透明）
+        pv = pd.get("avg_score")
+        if pv is not None:
+            y = py(pv)
+            parts.append(f'<rect x="{cx - bw - gap:.1f}" y="{y:.1f}" width="{bw:.1f}" '
+                         f'height="{T + ph - y:.1f}" rx="3" fill="#64748b" opacity="0.38">'
+                         f'<title>上周 {pd.get("date", "")} · 平均 {pv:.1f} 分</title></rect>')
+        else:
+            parts.append(f'<rect x="{cx - bw - gap:.1f}" y="{T + ph - 3:.1f}" width="{bw:.1f}" '
+                         f'height="3" rx="1.5" fill="{BG_GRID}"/>')
+        # 本周柱（右，按分数着色）
+        v = d.get("avg_score")
+        if v is not None:
+            y = py(v)
+            parts.append(f'<rect x="{cx + gap:.1f}" y="{y:.1f}" width="{bw:.1f}" '
+                         f'height="{T + ph - y:.1f}" rx="3" fill="{_score_color(v)}" opacity="0.92">'
+                         f'<title>本周 {d.get("date", "")} · 平均 {v:.1f} 分 · '
+                         f'专注 {d.get("focus_minutes", 0):.0f} 分钟</title></rect>')
+        else:
+            parts.append(f'<rect x="{cx + gap:.1f}" y="{T + ph - 3:.1f}" width="{bw:.1f}" '
+                         f'height="3" rx="1.5" fill="{BG_GRID}"/>')
+        parts.append(f'<text x="{cx:.1f}" y="{H - 16}" fill="{TEXT}" font-size="11" '
+                     f'text-anchor="middle">{d.get("label", "")}</text>')
+    parts.append(f'<rect x="{L + 4}" y="{T - 14}" width="11" height="11" rx="2" '
+                 f'fill="#22c55e" opacity="0.9"/>')
+    parts.append(f'<text x="{L + 20}" y="{T - 5}" fill="{TEXT_STRONG}" font-size="12">本周</text>')
+    parts.append(f'<rect x="{L + 60}" y="{T - 14}" width="11" height="11" rx="2" '
+                 f'fill="#64748b" opacity="0.38"/>')
+    parts.append(f'<text x="{L + 76}" y="{T - 5}" fill="{TEXT_STRONG}" font-size="12">上周</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+# ----------------------------------------------------------------------
 # 10. 24 小时时段画像（分析页）
 # ----------------------------------------------------------------------
 def hourly_bars(hourly):

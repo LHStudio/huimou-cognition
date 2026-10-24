@@ -30,7 +30,7 @@ def overview(store, days=7, now=None):
         ts = now - i * 86400.0
         d = _date_str(ts)
         daily_map[d] = {"date": d, "label": _label(ts), "sessions": 0, "seconds": 0.0,
-                        "focus_seconds": 0.0, "score_seconds": 0.0}
+                        "focus_seconds": 0.0, "score_seconds": 0.0, "state": {}}
         day_seq.append(d)
 
     # ---- 24 小时骨架 ----
@@ -62,6 +62,13 @@ def overview(store, days=7, now=None):
             b["seconds"] += dur
             b["focus_seconds"] += focus_s
             b["score_seconds"] += avg * dur
+            # 按日聚合各状态时长（周报"状态分布"环图用；跨天会话整体计入开始日）
+            bs = b["state"]
+            for k, v in state_time.items():
+                try:
+                    bs[k] = bs.get(k, 0.0) + float(v or 0.0)
+                except (TypeError, ValueError):
+                    pass
 
         # 逐分钟映射到小时
         per_minute = summary.get("per_minute") or []

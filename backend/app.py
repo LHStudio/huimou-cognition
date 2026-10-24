@@ -1044,6 +1044,13 @@ th {{ color:var(--muted); font-weight:500; font-size:13px; }}
 .rank1 {{ color:#facc15; font-weight:700; }}
 .rank2 {{ color:var(--text); font-weight:700; }}
 .rank3 {{ color:#fdba74; font-weight:700; }}
+.sbar {{ height:4px; background:var(--card-2); border-radius:2px; margin-top:4px; overflow:hidden; width:64px; }}
+.sbar i {{ display:block; height:100%; border-radius:2px; background:linear-gradient(90deg,#22d3ee,var(--accent-2)); }}
+.arrow {{ font-size:11px; margin-left:4px; }}
+.arrow.up {{ color:#22c55e; }}
+.arrow.down {{ color:#f87171; }}
+.arrow.flat {{ color:var(--dim); }}
+.sumrow {{ color:var(--muted); font-size:13px; margin:-4px 0 10px; }}
 .dot {{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#22c55e; margin-right:6px; }}
 .dot.off {{ background:var(--dim); }}
 .hint {{ color:var(--muted); font-size:13px; line-height:1.9; }}
@@ -1220,20 +1227,52 @@ async function doLeave() {{
   refresh();
 }}
 
+let lastCode = '';   // 最近一次小组码（复制邀请用）
+async function copyInvite() {{
+  if (!lastCode) return;
+  const txt = `一起用「慧眸认知」自习！小组码 ${{lastCode}}，` +
+    `同一 WiFi 打开 http://${{location.host}}/group/${{lastCode}} 即可加入`;
+  try {{
+    await navigator.clipboard.writeText(txt);
+    alert('邀请信息已复制，发给同学即可');
+  }} catch (e) {{
+    // http 非安全上下文没有 clipboard API：退回 execCommand / 手动复制
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {{ document.execCommand('copy'); alert('邀请信息已复制，发给同学即可'); }}
+    catch (e2) {{ prompt('请手动复制邀请信息：', txt); }}
+    ta.remove();
+  }}
+}}
+
+let prevRanks = {{}};   // 上一次排行的名次（按昵称），用于显示升降箭头
 function boardRows(board) {{
   if (!board || !board.members || !board.members.length)
     return '<tr><td colspan="6" class="empty">等待成员加入 / 上报中（每 5 秒同步一次）</td></tr>';
-  return board.members.map(m => {{
+  const rows = board.members.map(m => {{
     const cls = m.rank <= 3 ? 'rank' + m.rank : '';
+    const prev = prevRanks[m.name];
+    let arrow = '<span class="arrow flat">—</span>';
+    if (prev != null && prev !== m.rank)
+      arrow = prev > m.rank ? '<span class="arrow up">▲</span>' : '<span class="arrow down">▼</span>';
+    const pct = Math.max(0, Math.min(100, Number(m.score) || 0));
     return `<tr>
-      <td class="${{cls}}">№ ${{m.rank}}</td>
+      <td class="${{cls}}">№ ${{m.rank}}${{arrow}}</td>
       <td><span class="dot ${{m.online ? '' : 'off'}}"></span>${{escapeHtml(m.name)}}</td>
-      <td style="font-size:17px;font-weight:600">${{(Number(m.score) || 0).toFixed(1)}}</td>
+      <td style="font-size:17px;font-weight:600">${{(Number(m.score) || 0).toFixed(1)}}
+        <div class="sbar"><i style="width:${{pct}}%"></i></div></td>
       <td>${{escapeHtml(m.state || '-')}}</td>
       <td>${{fmtDur(m.study_time)}}</td>
       <td>${{fmtDur(m.fun_time)}}</td>
     </tr>`;
   }}).join('');
+  prevRanks = {{}};
+  board.members.forEach(m => {{ prevRanks[m.name] = m.rank; }});
+  return rows;
 }}
 
 function weekRows(week) {{
@@ -1283,6 +1322,15 @@ async function refresh() {{
   const code = (board && board.code) || cur.code || INIT_CODE;
   const online = cur.online !== false;
   const err = cur.last_error || payload.error || '';
+  lastCode = code || lastCode;
+
+  // 小组统计条：在线/平均分/合计专注（仅数值）
+  const members = (board && board.members) || [];
+  const onlineN = members.filter(m => m.online).length;
+  const avgScore = members.length
+    ? (members.reduce((a, m) => a + (Number(m.score) || 0), 0) / members.length).toFixed(1)
+    : '--';
+  const totalStudy = members.reduce((a, m) => a + (Number(m.study_time) || 0), 0);
 
   const shareTxt = role === 'host'
     ? `同一 WiFi 的同学打开本页面会自动发现你的小组，点「加入」即可；也可分享小组码 <b>${{code}}</b> 手动加入`
@@ -1296,10 +1344,12 @@ async function refresh() {{
     <div class="code">${{code || '----'}}</div>
     <p class="hint">${{shareTxt}} · <span class="dot ${{online ? '' : 'off'}}"></span>${{online ? '同步正常' : '等待上报'}}</p>
     ${{err ? `<p class="err">${{escapeHtml(err)}}</p>` : ''}}
+    ${{cur.role === 'host' ? '<button class="ghost" onclick="copyInvite()">复制邀请</button>' : ''}}
     ${{cur.role ? '<button class="ghost" onclick="doLeave()">退出小组</button>' : ''}}
   </section>
   <section class="card">
     <h2>实时排行（每 5 秒同步，仅数值、无画面）</h2>
+    <div class="sumrow">在线 ${{onlineN}}/${{members.length}} · 小组平均 ${{avgScore}} 分 · 合计专注 ${{fmtDur(totalStudy)}}</div>
     <table><thead><tr>
       <th>名次</th><th>成员</th><th>注意力</th><th>状态</th><th>专注时长</th><th>娱乐时长</th>
     </tr></thead><tbody>${{boardRows(board)}}</tbody></table>
@@ -1860,6 +1910,10 @@ h2{font-size:14px;margin:0 0 10px}
 .b .p i{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,var(--accent-2))}
 .b .s{font-size:11px;color:var(--dim);margin-top:4px}
 .week{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.8}
+.trend{display:flex;gap:6px;align-items:flex-end;height:86px;margin-top:6px}
+.tday{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
+.tday .tb{width:100%;border-radius:5px 5px 2px 2px;min-height:3px;background:var(--line)}
+.tday .tl{color:var(--dim);font-size:10.5px}
 pre.report{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.9;margin:0;color:var(--text)}
 button{background:linear-gradient(135deg,#22d3ee,var(--accent-2));color:#06121a;font-weight:700;border:none;
        border-radius:10px;padding:11px 16px;font-size:13.5px;margin-top:12px;width:100%;cursor:pointer;
@@ -1889,9 +1943,25 @@ button:active{filter:brightness(1.1)}
 </section>
 
 <section class="card">
+  <h2>今日汇总</h2>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="tdDur">--</div><div class="l">学习时长</div></div>
+    <div class="kpi"><div class="v" id="tdFocus">--</div><div class="l">专注时长</div></div>
+    <div class="kpi"><div class="v" id="tdAvg">--</div><div class="l">平均专注分</div></div>
+    <div class="kpi"><div class="v" id="tdRisk">--</div><div class="l">分心预警</div></div>
+  </div>
+  <div class="week" id="tdSub">今日暂无学习记录</div>
+</section>
+
+<section class="card">
   <h2>成就徽章 <span class="pill" id="ach-count"></span></h2>
   <div class="badges" id="badges"></div>
   <div class="week" id="week"></div>
+</section>
+
+<section class="card" style="cursor:pointer" onclick="location.href='/analytics'">
+  <h2>近 7 天注意力 <span class="pill">查看完整画像 →</span></h2>
+  <div class="trend" id="trend"><div class="week">加载中…</div></div>
 </section>
 
 <section class="card">
@@ -1952,7 +2022,37 @@ async function loadReport(){
   try{
     const r = await (await fetch('/api/report/daily')).json();
     document.getElementById('report').textContent = r.text || '今日暂无数据';
+    // 今日汇总：同一份数据填充（省一次请求）
+    document.getElementById('tdDur').textContent = fmtMin(r.duration_minutes);
+    document.getElementById('tdFocus').textContent = fmtMin(r.focus_minutes);
+    document.getElementById('tdAvg').textContent =
+      r.avg_score != null ? Number(r.avg_score).toFixed(1) : '--';
+    document.getElementById('tdRisk').textContent = (r.risk_events || 0) + ' 次';
+    document.getElementById('tdSub').textContent = r.sessions > 0
+      ? '共 ' + r.sessions + ' 个会话 · 分心 ' + fmtMin(r.distracted_minutes)
+        + ' · 娱乐 ' + fmtMin(r.fun_minutes || 0) + ' · 困惑提醒 ' + (r.confusion_events || 0) + ' 次'
+      : '今日暂无学习记录';
   }catch(e){ document.getElementById('report').textContent = '日报加载失败'; }
+}
+
+async function loadTrend(){
+  try{
+    const data = await (await fetch('/api/analytics/overview?days=7')).json();
+    const daily = data.daily || [];
+    const box = document.getElementById('trend');
+    if(!daily.length){ box.innerHTML = '<div class="week">暂无历史数据</div>'; return; }
+    box.innerHTML = daily.map(d => {
+      const v = d.avg_score;
+      const hpx = v == null ? 3 : Math.max(4, v / 100 * 74);
+      const color = v == null ? 'var(--line)' : (v >= 75 ? '#22c55e' : v >= 60 ? '#2dd4bf' :
+                    v >= 45 ? '#f59e0b' : '#ef4444');
+      const tip = d.label + (v == null ? ' 无数据' : ' · ' + v + ' 分 · 专注 '
+        + Math.round(d.focus_minutes || 0) + ' 分钟');
+      return '<div class="tday" title="' + tip + '"><div class="tb" style="height:' +
+        hpx + 'px;background:' + color + '"></div><div class="tl">' +
+        (d.label || '').slice(3) + '</div></div>';
+    }).join('');
+  }catch(e){ /* 趋势加载失败保持占位 */ }
 }
 
 async function sendReport(){
@@ -1968,10 +2068,11 @@ async function sendReport(){
   }catch(e){ err.style.color = '#fca5a5'; err.textContent = e.message; }
 }
 
-refresh(); loadAch(); loadReport();
+refresh(); loadAch(); loadReport(); loadTrend();
 setInterval(refresh, 2000);
 setInterval(loadAch, 30000);
 setInterval(loadReport, 60000);
+setInterval(loadTrend, 60000);
 </script>
 </div>
 </body></html>"""
@@ -2336,6 +2437,13 @@ body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei"
         <div class="st" id="stateLabel">待机</div>
         <div class="sub" id="subInfo">等待会话开始…</div>
         <div class="sub" id="sessionInfo"></div>
+        <div id="goalWrap" style="display:none;margin-top:8px;width:220px">
+          <div style="height:8px;background:#14203a;border-radius:4px;overflow:hidden">
+            <i id="goalBar" style="display:block;height:100%;width:0;border-radius:4px;
+               background:linear-gradient(90deg,#22d3ee,#2dd4bf)"></i>
+          </div>
+          <div class="sub" id="goalTxt" style="margin-top:5px"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -2350,6 +2458,8 @@ body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei"
       <div class="kpi"><div class="v" id="kPom">--</div><div class="l">番茄钟</div></div>
       <div class="kpi"><div class="v" id="kGoal">--</div><div class="l">目标进度</div></div>
     </div>
+    <h2>七维能力（实时雷达）</h2>
+    <canvas id="radarC" height="150" style="width:100%;height:150px"></canvas>
     <h2>实时事件</h2>
     <div id="events"><div class="ev">等待事件…</div></div>
   </section>
@@ -2358,18 +2468,22 @@ body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei"
     <h2>近 7 天注意力</h2>
     <div id="week"></div>
     <div class="kpirow" style="margin-top:6px">
+      <div class="kpi"><div class="v" id="kTodayFocus">--</div><div class="l">今日专注</div></div>
+      <div class="kpi"><div class="v" id="kTodaySess">--</div><div class="l">今日会话</div></div>
       <div class="kpi"><div class="v" id="wAvg">--</div><div class="l">7 日均分</div></div>
       <div class="kpi"><div class="v" id="wFocus">--</div><div class="l">7 日专注(分钟)</div></div>
     </div>
   </section>
 </div>
 
+<script src="/static/js/charts.js"></script>
 <script>
 const RING = 678.6;
 const STATE_COLORS = {focused:'#22c55e', normal:'#38bdf8', distracted:'#f59e0b',
                       fatigued:'#a78bfa', away:'var(--dim)'};
 const STATE_LABELS = {focused:'专注', normal:'一般', distracted:'分心',
                       fatigued:'疲劳', away:'离开'};
+const radar = new HMCharts.RadarChart(document.getElementById('radarC'));
 function fmtDur(s){ s = Math.max(0, Math.round(s||0));
   const m = Math.floor(s/60), sec = s%60;
   if (m >= 60) return Math.floor(m/60) + 'h' + String(m%60).padStart(2,'0') + 'm';
@@ -2399,6 +2513,20 @@ function renderMetrics(m){
   document.getElementById('sessionInfo').textContent = g.target_s
     ? ('目标 ' + Math.round(g.target_s/60) + ' 分钟 · 已完成 ' + Math.round((g.progress||0)*100) + '%')
     : '';
+  const goalWrap = document.getElementById('goalWrap');
+  if (g.target_s) {
+    goalWrap.style.display = '';
+    document.getElementById('goalBar').style.width =
+      Math.round(Math.max(0, Math.min(1, g.progress || 0)) * 100) + '%';
+    document.getElementById('goalBar').style.background = g.reached
+      ? '#22c55e' : 'linear-gradient(90deg,#22d3ee,#2dd4bf)';
+    document.getElementById('goalTxt').textContent = g.reached
+      ? '学习目标已达成 ✓' : '已完成 ' + Math.round((g.study_time||0)/60) + ' / ' + Math.round(g.target_s/60) + ' 分钟';
+  } else {
+    goalWrap.style.display = 'none';
+  }
+  radar.set(m.components || {});
+  radar.draw();
   document.getElementById('kStudy').textContent = fmtDur(m.study_time || m.t || 0);
   document.getElementById('kStreak').textContent = fmtDur(m.focus_streak || 0);
   const f = m.forecast || {};
@@ -2441,6 +2569,11 @@ async function loadWeek(){
         '<div class="lb">' + d.label.slice(3) + '</div></div>';
     }).join('');
     const t = data.totals || {};
+    const today = data.today || {};
+    document.getElementById('kTodayFocus').textContent =
+      today.focus_minutes != null ? fmtDur((today.focus_minutes || 0) * 60) : '--';
+    document.getElementById('kTodaySess').textContent =
+      today.sessions != null ? today.sessions + ' 个' : '--';
     document.getElementById('wAvg').textContent = t.avg_score == null ? '--' : t.avg_score;
     document.getElementById('wFocus').textContent = t.focus_minutes == null ? '--' : t.focus_minutes;
   }catch(e){}
