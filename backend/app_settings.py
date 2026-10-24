@@ -15,6 +15,8 @@ _LOCK = threading.Lock()
 DEFAULTS = {
     # 仪表盘是否显示「答辩演示快捷键」面板（1/2/3/4/0 快捷键同步生效/失效）
     "demo_panel": False,
+    # 桌面悬浮窗：run_app.py 启动时读取，置顶小球实时显示分数（重启应用后生效）
+    "floating": False,
 }
 
 _PATH = app_config.DATA_DIR / "settings.json"
@@ -44,8 +46,9 @@ def get_settings():
     for k in DEFAULTS:
         if k in raw:
             out[k] = raw[k]
-    # demo_panel 必须是布尔
+    # 布尔型设置强转
     out["demo_panel"] = bool(out["demo_panel"])
+    out["floating"] = bool(out["floating"])
     return out
 
 

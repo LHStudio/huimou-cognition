@@ -131,8 +131,11 @@ class AttentionScorer:
             self.components = {"gaze": 0.0, "head": 0.0, "stability": 0.0,
                                "alertness": 0.0, "engagement": 0.0, "expression": 0.0}
 
-        # ---- 平滑 ----
-        alpha = 1.0 - math.exp(-dt / max(0.05, cfg.ema_tau_s))
+        # ---- 平滑（不对称 EMA：升分快、降分慢）----
+        # 上升侧用更短的时间常数（ema_tau_up_s）：回到屏幕/专注时分数更快跟手；
+        # 下降侧保持原常数：分心/疲劳仍平滑回落，避免瞬时抖动误判
+        tau = getattr(cfg, "ema_tau_up_s", cfg.ema_tau_s) if raw > self.score else cfg.ema_tau_s
+        alpha = 1.0 - math.exp(-dt / max(0.05, tau))
         self.score += alpha * (raw - self.score)
         self.score = _clamp(self.score, 0.0, 100.0)
 

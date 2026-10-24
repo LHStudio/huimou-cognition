@@ -29,6 +29,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(ROOT, "logs", "app-server.log")
 PROFILE_DIR = os.path.join(os.environ.get("LocalAppData", ROOT),
                            "huimou-cognition", "app-profile")
+WINDOW_TITLE = "慧眸认知 · 智能学习状态感知系统"
+ICO_PATH = os.path.join(ROOT, "static", "img", "favicon.ico")
 
 
 # ----------------------------------------------------------------------
@@ -153,6 +155,86 @@ def _app_status(url):
         return None
 
 
+# ----------------------------------------------------------------------
+# 原生窗口（pywebview / WebView2）：不是浏览器进程，任务栏独立图标，
+# 观感与 DeepSeek 等桌面版一致（底层同样用系统 WebView 渲染 Web 页面）。
+# ----------------------------------------------------------------------
+def _run_native_window(url):
+    """用 pywebview 打开原生应用窗口，阻塞至窗口关闭。
+
+    返回 True=窗口正常打开并已关闭；False=pywebview 不可用/初始化失败
+    （调用方回退 Edge/Chrome --app 方案）。
+    """
+    try:
+        import webview
+    except Exception as exc:
+        _log("pywebview 不可用（%s），回退浏览器窗口" % exc)
+        return False
+    webview.create_window(WINDOW_TITLE, url, width=1480, height=960,
+                          min_size=(1100, 700), background_color="#09090b")
+    # WebView2 创建窗口是异步的：另起线程等窗口句柄出现后设置任务栏/标题栏图标
+    threading.Thread(target=_set_window_icon, daemon=True).start()
+    try:
+        webview.start(gui="edgechromium")
+        return True
+    except Exception as exc:
+        _log("原生窗口启动失败（%s），回退浏览器窗口" % exc)
+        return False
+
+
+def _set_window_icon(timeout_s=15.0):
+    """按窗口标题找到原生窗口句柄，把 favicon.ico 设为其图标（任务栏观感）。"""
+    if sys.platform != "win32" or not os.path.isfile(ICO_PATH):
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        IMAGE_ICON, LR_LOADFROMFILE = 1, 0x10
+        WM_SETICON = 0x80
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+            if hwnd:
+                big = user32.LoadImageW(None, ICO_PATH, IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+                small = user32.LoadImageW(None, ICO_PATH, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+                if big:
+                    user32.SendMessageW(hwnd, WM_SETICON, 1, big)    # ICON_BIG
+                if small:
+                    user32.SendMessageW(hwnd, WM_SETICON, 0, small)  # ICON_SMALL
+                return
+            time.sleep(0.1)
+    except Exception:
+        pass
+
+
+def _floating_enabled(args):
+    """悬浮窗开关：命令行 --floating 强制开；否则读设置页的持久化开关。"""
+    if args.floating:
+        return True
+    try:
+        sys.path.insert(0, ROOT)
+        from backend import app_settings
+        return bool(app_settings.get_settings().get("floating"))
+    except Exception:
+        return False
+
+
+def _open_main_window(url):
+    """悬浮窗「回主界面」：Edge/Chrome --app 窗口（同配置目录会聚焦已开窗口）。"""
+    browser = find_app_browser()
+    if browser is None:
+        webbrowser.open(url)
+        return
+    try:
+        os.makedirs(PROFILE_DIR, exist_ok=True)
+        subprocess.Popen([browser, "--app=%s" % url,
+                          "--user-data-dir=%s" % PROFILE_DIR,
+                          "--window-size=1480,960",
+                          "--no-first-run", "--no-default-browser-check"])
+    except Exception:
+        webbrowser.open(url)
+
+
 def _watch_until_closed(url, proc, win=None):
     """看护应用窗口直到真正无人使用：以静默 WS 连接 + 页面心跳为准。
 
@@ -260,6 +342,10 @@ def main():
     parser.add_argument("--port", type=int, default=8012)
     parser.add_argument("--restart", action="store_true",
                         help="端口被旧实例占用时自动停止后重启（应用模式默认已启用）")
+    parser.add_argument("--browser", action="store_true",
+                        help="强制使用 Edge/Chrome App 窗口（默认优先 pywebview 原生窗口）")
+    parser.add_argument("--floating", action="store_true",
+                        help="同时打开桌面悬浮窗（置顶小球，实时显示分数；设置页可持久开启）")
     parser.add_argument("--no-window", action="store_true",
                         help="只启动服务不打开应用窗口（调试用）")
     parser.add_argument("--install-shortcut", action="store_true",
@@ -319,7 +405,7 @@ def main():
         return 1
     _log("慧眸认知服务已就绪: %s" % url)
 
-    # ---- 2) 打开应用窗口（--app 模式：无地址栏/标签页） ----
+    # ---- 2) 打开应用窗口 ----
     if args.no_window:
         _log("--no-window：服务保持运行，Ctrl+C / 结束进程可停止。")
         try:
@@ -328,6 +414,29 @@ def main():
             _stop_server(proc)
         return 0
 
+    # 悬浮窗（原生窗口与浏览器回退两种模式下都可用；独立线程，不挡主窗口）
+    floating_started = False
+    if _floating_enabled(args):
+        try:
+            from backend.floating import FloatingWidget
+            widget = FloatingWidget(url, opener=lambda: _open_main_window(url))
+            threading.Thread(target=widget.run, name="huimou-floating", daemon=True).start()
+            floating_started = True
+            _log("悬浮窗已启动")
+        except Exception as exc:
+            _log("悬浮窗启动失败: %s" % exc)
+
+    # 优先原生窗口（pywebview / WebView2：独立进程与任务栏图标，非浏览器）
+    if not args.browser:
+        if _run_native_window(url):
+            _stop_server(proc)
+            if floating_started:
+                # 悬浮窗可能代开过 Edge 主窗口：收尾时清理（仅此路径需要扫描）
+                _close_app_windows()
+            return 0
+        # pywebview 不可用 → 继续走下方 Edge/Chrome --app 回退
+
+    # ---- 回退：Edge / Chrome 的 App 模式（--app 独立窗口 + 心跳看护）----
     browser = find_app_browser()
     if browser is not None:
         os.makedirs(PROFILE_DIR, exist_ok=True)

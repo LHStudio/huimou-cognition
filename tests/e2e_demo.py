@@ -718,6 +718,8 @@ def main():
         check("演示面板默认隐藏", "demo-card hidden" in html)
         check("设置页", (lambda r: r[0] == 200 and "demoPanel" in r[1]
                          and "演示模式" in r[1])(http("GET", "/settings")))
+        check("设置页悬浮窗开关", (lambda r: r[0] == 200 and "floatingWidget" in r[1]
+                                   and "桌面悬浮窗" in r[1])(http("GET", "/settings")))
         check("关于页", (lambda r: r[0] == 200 and "LHStudio" in r[1]
                          and ("v%s" % APP_VERSION) in r[1]
                          and "HuiMou Cognition" in r[1])(http("GET", "/about")))

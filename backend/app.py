@@ -2675,6 +2675,25 @@ a {{ color:#22d3ee; text-decoration:none; }}
 </section>
 
 <section class="card">
+  <h2>桌面悬浮窗</h2>
+  <div class="row">
+    <div class="info">
+      <b>启动时自动打开悬浮球</b>
+      <p>开启后，桌面应用（run_app.py / start_app.bat / 桌面快捷方式）启动时会自动打开一个
+      <b>置顶悬浮球</b>：小圆实时显示当前注意力分数，看网课/写作业时始终可见。
+      单击圆球展开竖排详情（分数/状态/专注时长/番茄钟/目标/表情/键鼠/分心风险），
+      圆球可按住拖动换位置，双击详情面板回到完整主界面，右键可退出悬浮窗。
+      本开关在<b>下次启动桌面应用</b>时生效；直接用浏览器访问时不适用。</p>
+    </div>
+    <label class="switch" title="桌面悬浮窗开关">
+      <input type="checkbox" id="floatingWidget" {'checked' if settings.get('floating') else ''}>
+      <i></i>
+    </label>
+  </div>
+  <p class="hint" style="margin-top:10px">状态：<span id="floatingState">…</span><span class="saved" id="savedTip2">已保存 ✓</span></p>
+</section>
+
+<section class="card">
   <h2>隐私与数据</h2>
   <p class="hint">所有画面仅在本机处理，只保存数值化指标；顶栏「打码」按钮可随时开启人脸模糊 / 骨架化。
   历史会话可在 <a href="/reports">历史报告</a> 页逐条删除（记录 / 事件 / 评价一并清除）。</p>
@@ -2692,29 +2711,53 @@ a {{ color:#22d3ee; text-decoration:none; }}
 </section>
 </div>
 <script>
-const box = document.getElementById('demoPanel');
-const state = document.getElementById('demoState');
-const tip = document.getElementById('savedTip');
-let timer = null;
-function renderState(on) {{
-  state.textContent = on ? '已开启 · 仪表盘显示演示面板' : '已关闭 · 仪表盘隐藏演示面板';
-}}
-renderState(box.checked);
-box.addEventListener('change', async () => {{
-  renderState(box.checked);
+let saveTimers = {{}};
+async function saveSetting(key, checked, stateEl, tipEl) {{
+  stateEl.textContent = checked ? '已开启' : '已关闭';
   try {{
+    const body = {{}};
+    body[key] = checked;
     const r = await fetch('/api/settings', {{method:'POST',
       headers:{{'Content-Type':'application/json'}},
-      body: JSON.stringify({{demo_panel: box.checked}})}});
+      body: JSON.stringify(body)}});
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    tip.classList.add('show');
-    clearTimeout(timer);
-    timer = setTimeout(() => tip.classList.remove('show'), 1800);
+    tipEl.classList.add('show');
+    clearTimeout(saveTimers[key]);
+    saveTimers[key] = setTimeout(() => tipEl.classList.remove('show'), 1800);
   }} catch (e) {{
-    state.textContent = '保存失败：' + e.message + '（将回退）';
-    box.checked = !box.checked;
-    renderState(box.checked);
+    stateEl.textContent = '保存失败：' + e.message + '（将回退）';
+    return false;
   }}
+  return true;
+}}
+
+/* 演示面板开关 */
+const demoBox = document.getElementById('demoPanel');
+const demoState = document.getElementById('demoState');
+const demoTip = document.getElementById('savedTip');
+function renderDemo(on) {{
+  demoState.textContent = on ? '已开启 · 仪表盘显示演示面板' : '已关闭 · 仪表盘隐藏演示面板';
+}}
+renderDemo(demoBox.checked);
+demoBox.addEventListener('change', async () => {{
+  renderDemo(demoBox.checked);
+  const ok = await saveSetting('demo_panel', demoBox.checked, demoState, demoTip);
+  if (!ok) {{ demoBox.checked = !demoBox.checked; renderDemo(demoBox.checked); }}
+}});
+
+/* 桌面悬浮窗开关 */
+const flBox = document.getElementById('floatingWidget');
+const flState = document.getElementById('floatingState');
+const flTip = document.getElementById('savedTip2');
+function renderFloating(on) {{
+  flState.textContent = on ? '已开启 · 下次启动桌面应用时自动打开悬浮球'
+                           : '已关闭 · 不显示悬浮球';
+}}
+renderFloating(flBox.checked);
+flBox.addEventListener('change', async () => {{
+  renderFloating(flBox.checked);
+  const ok = await saveSetting('floating', flBox.checked, flState, flTip);
+  if (!ok) {{ flBox.checked = !flBox.checked; renderFloating(flBox.checked); }}
 }});
 </script>
 </div></body></html>"""

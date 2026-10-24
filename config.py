@@ -82,7 +82,7 @@ class Config:
         self.host = "127.0.0.1"
         self.port = 8012
         self.open_browser = True
-        self.version = "1.5.7"
+        self.version = "1.5.8"
 
         # ---------------- 采集 ----------------
         self.camera_index = 0
@@ -133,7 +133,8 @@ class Config:
         self.w_alertness = 0.12
         self.w_engagement = 0.09     # 键鼠活跃度（键盘鼠标行为融合）
         self.w_expression = 0.06     # 表情状态（困惑/无聊/愉悦）
-        self.ema_tau_s = 1.2               # 注意力分数指数平滑时间常数
+        self.ema_tau_s = 1.2               # 注意力分数下降侧平滑时间常数（防抖）
+        self.ema_tau_up_s = 0.6            # 上升侧时间常数（更快，进入专注的分数响应更跟手）
         self.eye_deg_per_unit_h = 75.0     # 眼球水平归一化偏移 -> 角度
         self.eye_deg_per_unit_v = 60.0     # 眼球垂直归一化偏移 -> 角度
         self.gaze_center_tol_deg = 15.0    # 视线"在屏"容差
@@ -156,7 +157,7 @@ class Config:
 
         # ---------------- 状态机 ----------------
         self.state_min_dwell_s = 1.2       # 状态最短驻留
-        self.focused_hold_s = 3.0
+        self.focused_hold_s = 2.0
         self.distracted_hold_s = 2.5
         self.away_hold_s = 1.5
         self.fatigue_hold_s = 4.0
@@ -227,7 +228,8 @@ class Config:
 
         # ---------------- 键盘鼠标行为融合（仅计数，不记录内容） ----------------
         self.input_poll_s = 0.25           # 输入活动采样间隔
-        self.input_rate_full = 120.0       # 次/分 视为完全活跃（映射到 1.0）
+        self.input_rate_full = 60.0        # 次/分 视为完全活跃（映射到 1.0；
+                                           # 60 即正常打字/操作节奏，旧值 120 几乎达不到）
 
         # ---------------- 隐私打码演示模式 ----------------
         self.privacy_mode = False          # 启动时默认关闭，可运行时一键开启
