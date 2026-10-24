@@ -101,7 +101,8 @@
 
 ```powershell
 # 方式一：桌面应用（推荐 · 独立窗口，无浏览器地址栏，关窗即退出）
-双击 start_app.bat          # 可带参数：start_app.bat --demo 进入演示模式
+双击桌面「慧眸认知」快捷方式  # 没有的话：双击 安装桌面快捷方式.bat 一次性创建
+双击 start_app.bat           # 等效入口；可带参数：start_app.bat --demo
 
 # 方式二：一键脚本（Windows，自动创建虚拟环境，浏览器打开）
 双击 start.bat
@@ -784,3 +785,11 @@ $env:HM_LLM_TIMEOUT  = "20"                            # 可选
   （Edge/Chrome App 模式，无地址栏与标签页，独立会话），**关闭窗口自动停止后台服务**；
   自带多尺寸应用图标（favicon.ico）与窗口主题色；找不到 Edge/Chrome 时自动回退浏览器
   页面；原 `start.bat` 浏览器方式保持不变。报错走系统消息框（pythonw 零控制台运行）。
+
+### v1.5.3（2026-10-24）
+
+- **修复桌面启动器闪退**：`pythonw`（无控制台）下 `sys.stdout` 为 None，
+  `print()` 抛异常把启动器杀掉——现在自动把输出重定向到 logs/app-server.log。
+- **桌面快捷方式**：新增「安装桌面快捷方式.bat」（或 `run_app.py --install-shortcut`），
+  在桌面创建带应用图标的「慧眸认知」快捷方式，双击即以应用窗口打开，
+  不再出现任何命令行窗口；兼容 OneDrive 桌面重定向。

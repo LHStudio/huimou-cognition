@@ -62,9 +62,29 @@ def find_app_browser():
 
 
 # ----------------------------------------------------------------------
+def _ensure_streams():
+    """pythonw（无控制台）下 sys.stdout/stderr 为 None，print() 会直接抛
+    AttributeError 把启动器杀掉（表现为双击后闪退）——重定向到日志文件。"""
+    if sys.stdout is None or sys.stderr is None:
+        try:
+            os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+            f = open(LOG_PATH, "ab", buffering=0)
+            sys.stdout = sys.stdout or f
+            sys.stderr = sys.stderr or f
+        except Exception:
+            pass
+
+
+def _log(msg):
+    try:
+        print(msg, flush=True)
+    except Exception:
+        pass
+
+
 def _alert(title, message):
     """无控制台（pythonw）运行时的报错兜底：Windows 弹系统消息框。"""
-    print("[%s] %s" % (title, message))
+    _log("[%s] %s" % (title, message))
     if sys.platform == "win32":
         try:
             ctypes.windll.user32.MessageBoxW(None, message, title, 0x10)
@@ -101,6 +121,58 @@ def _stop_server(proc):
         pass
 
 
+def _install_shortcut():
+    """在桌面创建「慧眸认知」快捷方式（图标 = 应用 ICO，目标 = pythonw run_app.py）。
+
+    通过临时 UTF-8 BOM 的 PowerShell 脚本创建 .lnk，避免命令行中文编码问题。
+    返回 (成功?, lnk 路径或错误信息)。
+    """
+    if sys.platform != "win32":
+        return False, "仅支持 Windows"
+    pythonw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
+    if not os.path.isfile(pythonw):
+        pythonw = sys.executable
+    ico = os.path.join(ROOT, "static", "img", "favicon.ico")
+    desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+    try:
+        # 桌面可能被 OneDrive 重定向，以系统口径为准
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "[Environment]::GetFolderPath('Desktop')"],
+            capture_output=True, timeout=15)
+        d = r.stdout.decode("utf-8", "ignore").strip()
+        if d and os.path.isdir(d):
+            desktop = d
+    except Exception:
+        pass
+    lnk_path = os.path.join(desktop, "慧眸认知.lnk")
+    ps = (
+        "$ws = New-Object -ComObject WScript.Shell\n"
+        "$lnk = $ws.CreateShortcut('%s')\n"
+        "$lnk.TargetPath = '%s'\n"
+        "$lnk.Arguments = '\"%s\"'\n"
+        "$lnk.WorkingDirectory = '%s'\n"
+        "$lnk.IconLocation = '%s,0'\n"
+        "$lnk.Description = '慧眸认知 · 智能学习状态感知系统'\n"
+        "$lnk.WindowStyle = 1\n"
+        "$lnk.Save()\n" % (lnk_path, pythonw, os.path.join(ROOT, "run_app.py"), ROOT, ico)
+    )
+    ps_file = os.path.join(ROOT, "logs", "make_shortcut.ps1")
+    try:
+        os.makedirs(os.path.dirname(ps_file), exist_ok=True)
+        with open(ps_file, "w", encoding="utf-8-sig") as f:
+            f.write(ps)
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive",
+                        "-ExecutionPolicy", "Bypass", "-File", ps_file],
+                       capture_output=True, timeout=30)
+        os.remove(ps_file)
+    except Exception as exc:
+        return False, str(exc)
+    if os.path.isfile(lnk_path):
+        return True, lnk_path
+    return False, "快捷方式未生成（PowerShell 可能被策略限制）"
+
+
 def main():
     parser = argparse.ArgumentParser(description="慧眸认知 · 桌面应用启动器")
     parser.add_argument("--demo", action="store_true", help="演示模式（无需摄像头）")
@@ -112,9 +184,24 @@ def main():
                         help="端口被旧实例占用时自动停止后重启")
     parser.add_argument("--no-window", action="store_true",
                         help="只启动服务不打开应用窗口（调试用）")
+    parser.add_argument("--install-shortcut", action="store_true",
+                        help="在桌面创建「慧眸认知」快捷方式后退出")
     args = parser.parse_args()
 
+    _ensure_streams()
     os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
+
+    if args.install_shortcut:
+        ok, info = _install_shortcut()
+        if ok:
+            _log("已创建桌面快捷方式: %s" % info)
+            _alert("慧眸认知", "已创建桌面快捷方式「慧眸认知」。\n双击即可像应用一样打开，"
+                             "关闭窗口自动退出。")
+        else:
+            _log("快捷方式创建失败: %s" % info)
+            _alert("慧眸认知 · 失败", "快捷方式创建失败：%s" % info)
+        return 0 if ok else 1
+
     url = "http://%s:%d" % (args.host, args.port)
 
     # ---- 1) 后台静默启动本地服务 ----
@@ -147,11 +234,11 @@ def main():
                "后台服务未能就绪（%s）。\n详见日志 logs/app-server.log\n\n%s"
                % (url, tail))
         return 1
-    print("慧眸认知服务已就绪: %s" % url)
+    _log("慧眸认知服务已就绪: %s" % url)
 
     # ---- 2) 打开应用窗口（--app 模式：无地址栏/标签页） ----
     if args.no_window:
-        print("--no-window：服务保持运行，按 Ctrl+C 停止。")
+        _log("--no-window：服务保持运行，Ctrl+C / 结束进程可停止。")
         try:
             proc.wait()
         except KeyboardInterrupt:
