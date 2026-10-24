@@ -82,7 +82,7 @@ class Config:
         self.host = "127.0.0.1"
         self.port = 8012
         self.open_browser = True
-        self.version = "1.5.8"
+        self.version = "1.5.9"
 
         # ---------------- 采集 ----------------
         self.camera_index = 0
@@ -188,6 +188,14 @@ class Config:
         self.tilt_deg = 14.0               # 头部侧倾阈值
         self.tilt_hold_s = 10.0
         self.posture_interval_s = 180.0    # 坐姿提醒间隔
+
+        # ---------------- 疑似使用手机（启发式，非手机检测） ----------------
+        # FaceMesh 只有人脸，无法直接看到手/手机；当「深度低头（超过阅读免罚区
+        # 一倍以上）+ 键鼠无输入 + 前台非学习应用」同时成立时给出提示。
+        # 注意：长时间看纸质材料也会命中，属自律参考信号。
+        self.phone_suspect_deg = 28.0      # 低头角度阈值
+        self.phone_suspect_hold_s = 8.0    # 持续时长
+        self.phone_suspect_interval_s = 180.0  # 提醒间隔
 
         # ---------------- 久坐提醒 ----------------
         self.sedentary_interval_s = 45 * 60.0   # 连续在座时长

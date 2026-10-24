@@ -20,6 +20,10 @@ import webbrowser
 
 import config as app_config
 
+# CREATE_NO_WINDOW：由桌面启动器（pythonw）拉起时，netstat/powershell/taskkill
+# 等控制台子进程会新建可见 CMD 窗口，必须显式压制
+_NOWIN = 0x08000000 if sys.platform == "win32" else 0
+
 
 BANNER = r"""
   _   _ _   _ ___ __  __  ___  ____
@@ -88,7 +92,7 @@ def _listen_pid(port):
         try:
             raw = subprocess.run(
                 ["netstat", "-ano", "-p", "TCP"],
-                capture_output=True, timeout=15,
+                capture_output=True, timeout=15, creationflags=_NOWIN,
             ).stdout.decode("utf-8", "ignore")
         except Exception:
             return None
@@ -145,7 +149,7 @@ def _process_info(pid):
         try:
             raw = subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                capture_output=True, timeout=30,
+                capture_output=True, timeout=30, creationflags=_NOWIN,
             ).stdout.decode("utf-8", "ignore").strip()
             data = json.loads(raw) if raw else {}
             if isinstance(data, list):
@@ -202,7 +206,8 @@ def _is_huimou_instance(info, port):
 def _terminate(pid):
     """停止进程（Windows 用 taskkill 连带子进程）。"""
     if sys.platform == "win32":
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=30)
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                       timeout=30, creationflags=_NOWIN)
     else:
         try:
             os.kill(pid, signal.SIGTERM)

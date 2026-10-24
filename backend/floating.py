@@ -45,6 +45,7 @@ STATE_LABELS = {
 
 BALL = 84          # 圆球直径
 PANEL_W, PANEL_H = 224, 330
+_STOP_SENTINEL = "__stop__"    # 关闭悬浮窗的队列哨兵（request_stop → UI 线程销毁窗口）
 
 
 def _fmt_clock(sec):
@@ -68,10 +69,18 @@ class FloatingWidget:
         self._data = {}
         self._expanded = False
         self._drag = None               # 拖动起点 {"x":..,"y":..,"wx":..,"wy":..,"moved":False}
+        self._stop_flag = False         # 数据轮询线程退出标志
+        self._root = None               # run() 内创建；request_stop 可能早于 run 调用
+
+    def request_stop(self):
+        """请求关闭悬浮窗（可在任意线程调用）：数据线程停止轮询，
+        UI 线程经队列收到哨兵后销毁窗口（tkinter 只能在自身线程操作 UI）。"""
+        self._stop_flag = True
+        self._q.put(_STOP_SENTINEL)
 
     # ---------------- 数据线程 ----------------
     def _poll_loop(self):
-        while True:
+        while not self._stop_flag:
             snap = None
             try:
                 with urllib.request.urlopen(self.base_url + "/api/live", timeout=2) as r:
@@ -223,14 +232,18 @@ class FloatingWidget:
     def _drain_queue(self):
         try:
             while True:
-                snap = self._q.get_nowait()
-                self._data = snap or {}
+                item = self._q.get_nowait()
+                if item == _STOP_SENTINEL:
+                    self.root.destroy()
+                    return
+                self._data = item or {}
                 self._render()
         except queue.Empty:
             pass
         except Exception:
             self._data = {}
-        self.root.after(400, self._drain_queue)
+        if not self._stop_flag:
+            self.root.after(400, self._drain_queue)
 
     def _render(self):
         d = self._data

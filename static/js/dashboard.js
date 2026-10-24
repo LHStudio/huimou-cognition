@@ -11,6 +11,7 @@
     goalChip: $("goalChip"), goalRingFg: $("goalRingFg"), goalPct: $("goalPct"),
     btnSound: $("btnSound"), btnPrivacy: $("btnPrivacy"),
     btnCalibrate: $("btnCalibrate"), btnStart: $("btnStart"), btnStop: $("btnStop"),
+    btnFloating: $("btnFloating"),
     banner: $("banner"), reportBanner: $("reportBanner"),
     reportLink: $("reportLink"), reportSummary: $("reportSummary"),
     videoFeed: $("videoFeed"), videoPlaceholder: $("videoPlaceholder"),
@@ -994,9 +995,41 @@
     try {
       const res = await fetch("/api/settings");
       const data = await res.json();
-      if (data && data.settings) applyDemoPanel(!!data.settings.demo_panel);
+      if (data && data.settings) {
+        applyDemoPanel(!!data.settings.demo_panel);
+        applyFloatingBtn(!!data.settings.floating);
+      }
     } catch (e) { /* 读取失败保持默认（隐藏） */ }
   }
+
+  /* ---------------- 悬浮窗开关（顶栏按钮，写设置后由启动器监视线程秒级生效） ---------------- */
+  let floatingOn = false;
+
+  function applyFloatingBtn(on) {
+    floatingOn = !!on;
+    els.btnFloating.textContent = floatingOn ? "悬浮窗 开" : "悬浮窗 关";
+    els.btnFloating.classList.toggle("primary", floatingOn);
+  }
+
+  els.btnFloating.addEventListener("click", async () => {
+    const target = !floatingOn;
+    els.btnFloating.disabled = true;
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ floating: target }),
+      });
+      const data = await res.json();
+      if (data && data.settings) applyFloatingBtn(!!data.settings.floating);
+      showBanner(target
+        ? "悬浮窗开启中：桌面应用模式下会在几秒内弹出置顶悬浮球（仅浏览器访问时不适用）"
+        : "已关闭悬浮窗", target, 5000);
+    } catch (e) {
+      showBanner("悬浮窗开关失败：" + e.message, false, 4000);
+    }
+    els.btnFloating.disabled = false;
+  });
   // 设置页可能在另一标签页修改开关：回到本页时重新同步
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) loadSettings();

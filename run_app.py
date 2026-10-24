@@ -31,6 +31,9 @@ PROFILE_DIR = os.path.join(os.environ.get("LocalAppData", ROOT),
                            "huimou-cognition", "app-profile")
 WINDOW_TITLE = "慧眸认知 · 智能学习状态感知系统"
 ICO_PATH = os.path.join(ROOT, "static", "img", "favicon.ico")
+# CREATE_NO_WINDOW：pythonw 下拉起的控制台子进程（powershell/taskkill/netstat）
+# 会新建可见 CMD 窗口，必须逐个显式压制，否则启动/关闭时会闪黑框
+_NOWIN = 0x08000000 if sys.platform == "win32" else 0
 
 
 # ----------------------------------------------------------------------
@@ -119,7 +122,7 @@ def _stop_server(proc):
     try:
         if sys.platform == "win32":
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                           capture_output=True, timeout=30)
+                           capture_output=True, timeout=30, creationflags=_NOWIN)
         else:
             proc.terminate()
             proc.wait(timeout=10)
@@ -141,7 +144,7 @@ def _close_app_windows():
     )
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                       capture_output=True, timeout=30)
+                       capture_output=True, timeout=30, creationflags=_NOWIN)
     except Exception:
         pass
 
@@ -207,16 +210,50 @@ def _set_window_icon(timeout_s=15.0):
         pass
 
 
-def _floating_enabled(args):
-    """悬浮窗开关：命令行 --floating 强制开；否则读设置页的持久化开关。"""
-    if args.floating:
-        return True
+def _floating_watcher(url, state):
+    """监听设置页的悬浮窗开关（每 3 秒）：开 → 启动悬浮窗线程；关 → 通知其退出。
+
+    仪表盘顶栏「悬浮窗」按钮或设置页修改后秒级生效，无需重启应用。
+    state: {"widget": FloatingWidget|None, "ever_started": bool}
+    """
     try:
         sys.path.insert(0, ROOT)
         from backend import app_settings
-        return bool(app_settings.get_settings().get("floating"))
-    except Exception:
-        return False
+        from backend.floating import FloatingWidget
+    except Exception as exc:
+        _log("悬浮窗模块不可用: %s" % exc)
+        return
+    last = None
+    while True:
+        try:
+            on = bool(app_settings.get_settings().get("floating"))
+        except Exception:
+            on = False
+        if on != last:
+            last = on
+            widget = state.get("widget")
+            if on and widget is None:
+                try:
+                    w = FloatingWidget(url, opener=lambda: _open_main_window(url))
+
+                    def _run_widget(w=w):
+                        try:
+                            w.run()
+                        finally:
+                            state["widget"] = None
+
+                    state["widget"] = w
+                    state["ever_started"] = True
+                    threading.Thread(target=_run_widget, name="huimou-floating",
+                                     daemon=True).start()
+                    _log("悬浮窗已启动")
+                except Exception as exc:
+                    _log("悬浮窗启动失败: %s" % exc)
+            elif not on and widget is not None:
+                widget.request_stop()
+                state["widget"] = None
+                _log("悬浮窗已关闭")
+        time.sleep(3.0)
 
 
 def _open_main_window(url):
@@ -282,16 +319,24 @@ def _watch_until_closed(url, proc, win=None):
 
 
 def _install_shortcut():
-    """在桌面创建「慧眸认知」快捷方式（图标 = 应用 ICO，目标 = pythonw run_app.py）。
+    """在桌面创建「慧眸认知」快捷方式（目标 = 项目内的 慧眸认知.pyw 启动程序）。
 
+    项目里自带可双击的 慧眸认知.pyw（无控制台），用户也可以直接右键它
+    「发送到 → 桌面快捷方式」；本函数等价于替用户生成同样的快捷方式（带图标）。
     通过临时 UTF-8 BOM 的 PowerShell 脚本创建 .lnk，避免命令行中文编码问题。
     返回 (成功?, lnk 路径或错误信息)。
     """
     if sys.platform != "win32":
         return False, "仅支持 Windows"
-    pythonw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
-    if not os.path.isfile(pythonw):
-        pythonw = sys.executable
+    pyw = os.path.join(ROOT, "慧眸认知.pyw")
+    if os.path.isfile(pyw):
+        target, arguments = pyw, ""            # .pyw 关联 pythonw，双击无 CMD
+    else:
+        pythonw = os.path.join(ROOT, ".venv", "Scripts", "pythonw.exe")
+        if not os.path.isfile(pythonw):
+            pythonw = sys.executable
+        target = pythonw
+        arguments = '"%s"' % os.path.join(ROOT, "run_app.py")
     ico = os.path.join(ROOT, "static", "img", "favicon.ico")
     desktop = os.path.join(os.path.expanduser("~"), "Desktop")
     try:
@@ -299,7 +344,7 @@ def _install_shortcut():
         r = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",
              "[Environment]::GetFolderPath('Desktop')"],
-            capture_output=True, timeout=15)
+            capture_output=True, timeout=15, creationflags=_NOWIN)
         d = r.stdout.decode("utf-8", "ignore").strip()
         if d and os.path.isdir(d):
             desktop = d
@@ -310,12 +355,12 @@ def _install_shortcut():
         "$ws = New-Object -ComObject WScript.Shell\n"
         "$lnk = $ws.CreateShortcut('%s')\n"
         "$lnk.TargetPath = '%s'\n"
-        "$lnk.Arguments = '\"%s\"'\n"
+        "$lnk.Arguments = '%s'\n"
         "$lnk.WorkingDirectory = '%s'\n"
         "$lnk.IconLocation = '%s,0'\n"
         "$lnk.Description = '慧眸认知 · 智能学习状态感知系统'\n"
         "$lnk.WindowStyle = 1\n"
-        "$lnk.Save()\n" % (lnk_path, pythonw, os.path.join(ROOT, "run_app.py"), ROOT, ico)
+        "$lnk.Save()\n" % (lnk_path, target, arguments.replace("'", "''"), ROOT, ico)
     )
     ps_file = os.path.join(ROOT, "logs", "make_shortcut.ps1")
     try:
@@ -324,7 +369,7 @@ def _install_shortcut():
             f.write(ps)
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive",
                         "-ExecutionPolicy", "Bypass", "-File", ps_file],
-                       capture_output=True, timeout=30)
+                       capture_output=True, timeout=30, creationflags=_NOWIN)
         os.remove(ps_file)
     except Exception as exc:
         return False, str(exc)
@@ -405,6 +450,19 @@ def main():
         return 1
     _log("慧眸认知服务已就绪: %s" % url)
 
+    # 悬浮窗监视线程：读设置页开关（顶栏「悬浮窗」按钮 / 设置页修改后秒级生效，
+    # --floating 等效于把开关持久打开）。原生窗口、浏览器回退与 --no-window 下都可用。
+    if args.floating:
+        try:
+            sys.path.insert(0, ROOT)
+            from backend import app_settings
+            app_settings.update_settings({"floating": True})
+        except Exception:
+            pass
+    floating_state = {}   # {"widget": FloatingWidget|None, "ever_started": bool}
+    threading.Thread(target=_floating_watcher, args=(url, floating_state),
+                     name="huimou-floating-watch", daemon=True).start()
+
     # ---- 2) 打开应用窗口 ----
     if args.no_window:
         _log("--no-window：服务保持运行，Ctrl+C / 结束进程可停止。")
@@ -414,23 +472,11 @@ def main():
             _stop_server(proc)
         return 0
 
-    # 悬浮窗（原生窗口与浏览器回退两种模式下都可用；独立线程，不挡主窗口）
-    floating_started = False
-    if _floating_enabled(args):
-        try:
-            from backend.floating import FloatingWidget
-            widget = FloatingWidget(url, opener=lambda: _open_main_window(url))
-            threading.Thread(target=widget.run, name="huimou-floating", daemon=True).start()
-            floating_started = True
-            _log("悬浮窗已启动")
-        except Exception as exc:
-            _log("悬浮窗启动失败: %s" % exc)
-
     # 优先原生窗口（pywebview / WebView2：独立进程与任务栏图标，非浏览器）
     if not args.browser:
         if _run_native_window(url):
             _stop_server(proc)
-            if floating_started:
+            if floating_state.get("ever_started"):
                 # 悬浮窗可能代开过 Edge 主窗口：收尾时清理（仅此路径需要扫描）
                 _close_app_windows()
             return 0
@@ -473,7 +519,7 @@ def main():
             try:
                 if sys.platform == "win32":
                     subprocess.run(["taskkill", "/PID", str(win.pid), "/T", "/F"],
-                                   capture_output=True, timeout=10)
+                                   capture_output=True, timeout=10, creationflags=_NOWIN)
                 else:
                     win.terminate()
             except Exception:

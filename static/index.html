@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#09090b">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="stylesheet" href="/static/css/style.css?v=1.5.8">
+<link rel="stylesheet" href="/static/css/style.css?v=1.5.9">
 </head>
 <body data-state="normal">
 <header class="topbar">
@@ -49,6 +49,7 @@
     </span>
     <span class="timer" id="sessionTimer">00:00</span>
     <button id="btnSound" class="btn ghost" title="事件语音播报开关（TTS 语音提醒）">播报 关</button>
+    <button id="btnFloating" class="btn ghost" title="桌面悬浮球：置顶显示实时分数（桌面应用模式下几秒内弹出）">悬浮窗</button>
     <button id="btnPrivacy" class="btn ghost" title="隐私打码：人脸模糊/骨架化，指标照常">打码 关</button>
     <button id="btnCalibrate" class="btn ghost" title="正对屏幕 3 秒，采集个人基线">校准</button>
     <button id="btnStart" class="btn primary">开始会话</button>
@@ -249,11 +250,11 @@
           <i class="lg away"></i>离开
         </span>
       </div>
-      <canvas id="attChart" height="230"></canvas>
+      <canvas id="attChart" height="115"></canvas>
     </div>
     <div class="card chart-card">
       <div class="card-head"><span class="card-title">多模态维度雷达</span></div>
-      <canvas id="radarCanvas" height="230"></canvas>
+      <canvas id="radarCanvas" height="115"></canvas>
     </div>
   </section>
 
@@ -366,11 +367,11 @@
 
 <footer class="foot">
   <span>数据本地处理 · 仅保存数值化指标，视频画面不出本机 · 支持隐私打码模式</span>
-  <span><a href="/evaluation" target="_blank">AI 评价</a> · <a href="/analytics" target="_blank">学习画像</a> · <a href="/reports" target="_blank">历史报告</a> · <a href="/group" target="_blank">学习小组</a> · <a href="/classroom" target="_blank">课堂模式</a> · <a href="/weekly" target="_blank">周报</a> · <a href="/screen" target="_blank">数据大屏</a> · <a href="/m" target="_blank">家长端</a> · <a href="/embed" target="_blank">嵌入示例</a> · <a href="/settings" target="_blank">设置</a> · <a href="/about" target="_blank">关于</a> · v1.5.8</span>
+  <span><a href="/evaluation" target="_blank">AI 评价</a> · <a href="/analytics" target="_blank">学习画像</a> · <a href="/reports" target="_blank">历史报告</a> · <a href="/group" target="_blank">学习小组</a> · <a href="/classroom" target="_blank">课堂模式</a> · <a href="/weekly" target="_blank">周报</a> · <a href="/screen" target="_blank">数据大屏</a> · <a href="/m" target="_blank">家长端</a> · <a href="/embed" target="_blank">嵌入示例</a> · <a href="/settings" target="_blank">设置</a> · <a href="/about" target="_blank">关于</a> · v1.5.9</span>
 </footer>
 
-<script src="/static/js/charts.js?v=1.5.8"></script>
-<script src="/static/js/dashboard.js?v=1.5.8"></script>
+<script src="/static/js/charts.js?v=1.5.9"></script>
+<script src="/static/js/dashboard.js?v=1.5.9"></script>
 <script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;
 var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};
 setInterval(b,3000);b();})();</script>

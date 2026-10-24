@@ -1,3 +1,4 @@
 {
-  "demo_panel": false
+  "demo_panel": false,
+  "floating": false
 }

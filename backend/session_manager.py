@@ -69,6 +69,7 @@ class SessionManager:
         self._low_light_since = None
         self._head_down_since = None
         self._tilt_since = None
+        self._phone_since = None
         self._sedentary_acc = 0.0
         self._away_since = None
 
@@ -119,6 +120,7 @@ class SessionManager:
             self._low_light_since = None
             self._head_down_since = None
             self._tilt_since = None
+            self._phone_since = None
             self._sedentary_acc = 0.0
             self._away_since = None
             self.app_time = {}
@@ -395,6 +397,7 @@ class SessionManager:
                 self._low_light_since = None
                 self._head_down_since = None
                 self._tilt_since = None
+                self._phone_since = None
                 # 离开超过阈值视为起身，重置久坐计时
                 if self._away_since is None:
                     self._away_since = st
@@ -494,6 +497,19 @@ class SessionManager:
                                 "低头角度较大（俯仰 %.0f°），注意颈椎与视力保护" % fa.pitch, "warn")
         else:
             self._head_down_since = None
+
+        # 疑似使用手机（启发式）：深度低头 + 键鼠无输入 + 前台非学习应用。
+        # FaceMesh 看不到手/手机，本提示供自律参考（看纸质材料也会命中）
+        if (fa.pitch < -cfg.phone_suspect_deg and fa.input_rate < 8
+                and (self.desktop or {}).get("category") != "study"):
+            if self._phone_since is None:
+                self._phone_since = st
+            elif st - self._phone_since >= cfg.phone_suspect_hold_s:
+                self._throttled(st, "phone_suspect", cfg.phone_suspect_interval_s,
+                                "疑似低头使用手机（长时间低头且无键鼠操作），建议放下手机专注学习",
+                                "warn")
+        else:
+            self._phone_since = None
 
         # 头部倾斜
         if abs(fa.roll) > cfg.tilt_deg:

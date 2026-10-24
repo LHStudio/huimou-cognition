@@ -17,7 +17,15 @@
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(80, rect.width);
-    const h = Math.max(60, rect.height || parseInt(canvas.getAttribute("height"), 10) || 120);
+    // 设计高度 = HTML height 属性（首帧在任何写入前读取并缓存）。
+    // 不能用 rect.height：CSS 是 width:100% + height:auto，画布没有 width 属性时
+    // 浏览器按默认宽 300 的宽高比缩放显示高度（宽卡片下被放大 2.5 倍），
+    // 且把 rect.height×dpr 写回 canvas.height 后 CSS 高度随之变化，高 DPI 屏幕
+    // （Windows 125%/150% 缩放）会形成 ×dpr 正反馈，画布逐帧膨胀直至失控。
+    if (canvas.__hmDesignH == null) {
+      canvas.__hmDesignH = Math.max(60, parseInt(canvas.getAttribute("height"), 10) || 120);
+    }
+    const h = canvas.__hmDesignH;
     const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
     // 尺寸未变时不重赋 width/height：重赋会清空画布并重新分配后备缓冲，
     // 10Hz × 5 画布的常态重绘下这是主要卡顿源（getBoundingClientRect 读布局本身开销小）
@@ -88,12 +96,20 @@
         ctx.fillStyle = TEXT;
         ctx.fillText(fmtTime(t), x, h - B + 4);
       }
-      // 阈值线
-      ctx.setLineDash([4, 6]);
-      ctx.strokeStyle = "rgba(245,158,11,0.45)";
-      const y60 = Y(60);
-      ctx.beginPath(); ctx.moveTo(L, y60); ctx.lineTo(w - R, y60); ctx.stroke();
-      ctx.setLineDash([]);
+      // 均值线（可见窗口内的动态平均值，随数据实时调整）
+      if (this.data.length) {
+        let sum = 0;
+        for (const p of this.data) sum += p.score;
+        const avg = sum / this.data.length;
+        const ya = Y(avg);
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = "rgba(245,158,11,0.45)";
+        ctx.beginPath(); ctx.moveTo(L, ya); ctx.lineTo(w - R, ya); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(245,158,11,0.85)";
+        ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+        ctx.fillText("均值 " + avg.toFixed(1), L + 4, ya - 3);
+      }
 
       if (this.data.length < 2) return;
 
@@ -222,7 +238,9 @@
       const { ctx, w, h } = setupCanvas(this.canvas);
       ctx.clearRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2 + 6;
-      const R = Math.min(w, h) * 0.32;
+      const R = Math.min(w, h) * 0.30;
+      // 标签偏移随画布高度自适应（画布较矮时收拢，避免上下标签被裁掉）
+      const labelOff = Math.min(22, h * 0.15);
       const axes = [
         ["gaze", "视线聚焦"],
         ["head", "头部朝向"],
@@ -256,8 +274,8 @@
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
         ctx.stroke();
-        const lx = cx + Math.cos(a) * (R + 22);
-        const ly = cy + Math.sin(a) * (R + 22);
+        const lx = cx + Math.cos(a) * (R + labelOff);
+        const ly = cy + Math.sin(a) * (R + labelOff);
         ctx.fillText(axes[i][1], lx, ly);
       }
       // 数据多边形
