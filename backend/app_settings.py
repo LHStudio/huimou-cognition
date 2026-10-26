@@ -22,6 +22,8 @@ DEFAULTS = {
     "llm_base_url": "",
     "llm_api_key": "",
     "llm_model": "",
+    # 每周专注目标（分钟）：学习画像页可改，成就「周目标达成」实时生效
+    "weekly_goal_minutes": 600,
 }
 
 _PATH = app_config.DATA_DIR / "settings.json"

@@ -158,6 +158,55 @@ class DailyNotifier:
         }
 
     # ------------------------------------------------------------------
+    def build_weekly_report(self, now=None):
+        """注意力周报（近 7 天 vs 上一周）纯文本版：复用 weekly.build_weekly，
+        供 /weekly 页「发送到邮箱/Webhook」使用。"""
+        from .report import weekly as weekly_mod
+
+        payload = weekly_mod.build_weekly(self.store, now=now)
+        wk = payload.get("week") or {}
+        pv = payload.get("prev") or {}
+
+        def plain(html):
+            return html.replace("<b>", "").replace("</b>", "")
+
+        lines = ["慧眸认知 · 注意力周报（近 7 天 vs 上一周）", ""]
+        lines.append("本周学习：%s（专注 %s）" % (_fmt_min(wk.get("minutes", 0.0)),
+                                                _fmt_min(wk.get("focus_minutes", 0.0))))
+        if pv.get("minutes"):
+            d = float(wk.get("minutes", 0.0)) - float(pv.get("minutes", 0.0))
+            lines.append("时长对比：较上周%s%s" % ("增加" if d >= 0 else "减少", _fmt_min(abs(d))))
+        if wk.get("avg_score") is not None:
+            lines.append("平均注意力：%.1f 分" % float(wk["avg_score"]))
+        lines.append("学习天数：%d 天 · 连续学习 %d 天" % (wk.get("active_days", 0),
+                                                        payload.get("streak_days", 0)))
+        lines.append("")
+        lines.append("—— 本周总结 ——")
+        for s in payload.get("sentences", []):
+            lines.append("· " + plain(s))
+        tips = payload.get("tips") or []
+        if tips:
+            lines.append("")
+            lines.append("—— 行动建议 ——")
+            for _tone, msg in tips[:3]:
+                lines.append("· " + msg)
+        best_hour = payload.get("best_hour")
+        if best_hour is not None:
+            lines.append("")
+            lines.append("黄金时段：%02d:00 前后，重要任务可安排在此。" % int(best_hour))
+        lines.append("")
+        lines.append("详细图表：http://localhost:%d/weekly" % int(getattr(self.cfg, "port", 8012)))
+        text = "\n".join(lines)
+        focus_min = float(wk.get("focus_minutes", 0.0))
+        return {
+            "day": time.strftime("%Y-W%W", time.localtime(now or time.time())),
+            "sessions": int(wk.get("active_days", 0)),
+            "focus_minutes": round(focus_min, 1),
+            "text": text,
+            "subject": "慧眸认知周报：本周专注 %s" % _fmt_min(focus_min),
+        }
+
+    # ------------------------------------------------------------------
     def send(self, report=None, channel="auto"):
         report = report or self.build_report()
         channels = []

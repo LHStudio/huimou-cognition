@@ -362,7 +362,14 @@ class SessionStore:
                         "total_score": d.get("total_score"),
                         "grade_label": d.get("grade_label"),
                         "headline": d.get("headline"),
-                        "stats": d.get("stats")})
+                        "stats": d.get("stats"),
+                        # 六维分数（仅 key/label/score），评价页维度趋势与对比用
+                        "dimensions": [
+                            {"key": x.get("key"), "label": x.get("label"),
+                             "score": x.get("score")}
+                            for x in (d.get("dimensions") or [])
+                            if isinstance(x, dict)]
+                        })
         return out
 
     def delete_session(self, sid):

@@ -336,8 +336,9 @@ def build_weekly_html(payload, ach=None):
   .printbtn {{ background:var(--card); border:1px solid var(--line); color:var(--text);
                border-radius:10px; padding:8px 14px; font-size:13px; cursor:pointer; }}
   .printbtn:hover {{ border-color:var(--accent); color:var(--accent); }}
+  .sendmsg {{ font-size:12px; }}
   @media print {{
-    .topbar, .printbtn {{ display:none !important; }}
+    .topbar, .printbtn, .sendmsg {{ display:none !important; }}
     body {{ background:#fff; color:#111; }}
     .card, .kpi {{ background:#fff; border-color:#ddd; }}
     .kpi-value, .kpi.primary .kpi-value {{ color:#0e7490; }}
@@ -352,7 +353,9 @@ def build_weekly_html(payload, ach=None):
   <header>
     <h1>注意力周报</h1>
     <div class="meta">近 7 天 vs 上一周 · 生成于 {gen} · {svg.esc(payload.get("hour_tip", ""))}
-      · <button class="printbtn" onclick="window.print()">打印 / 存 PDF</button></div>
+      · <button class="printbtn" onclick="window.print()">打印 / 存 PDF</button>
+      · <button class="printbtn" id="sendBtn" onclick="sendWeekly()">发送到邮箱/Webhook</button>
+      <span class="sendmsg" id="sendMsg"></span></div>
   </header>
 
   <div class="kpis">{kpis}</div>
@@ -398,5 +401,25 @@ def build_weekly_html(payload, ach=None):
     慧眸认知 v{pages.VERSION} · <a href="/">返回仪表盘</a> · <a href="/analytics">学习画像</a> · <a href="/reports">历史报告</a> · <a href="/weekly">刷新周报</a>
   </footer>
 </div>
+<script>
+async function sendWeekly() {{
+  const btn = document.getElementById('sendBtn'), msg = document.getElementById('sendMsg');
+  btn.disabled = true;
+  msg.textContent = ' 发送中…';
+  msg.style.color = 'var(--muted)';
+  try {{
+    const r = await fetch('/api/report/weekly/send', {{method: 'POST',
+      headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify({{channel: 'auto'}})}});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    msg.textContent = ' 已发送（' + (d.channels || []).join(' + ') + '）✓';
+    msg.style.color = '#22c55e';
+  }} catch (e) {{
+    msg.textContent = ' ' + e.message;
+    msg.style.color = '#fca5a5';
+  }}
+  btn.disabled = false;
+}}
+</script>
 </body>
 </html>"""
