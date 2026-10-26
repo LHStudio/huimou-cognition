@@ -51,8 +51,32 @@ def _agg_states(days):
     return out
 
 
+def _top_sessions(store, now, days=7, limit=3, min_duration=300.0):
+    """近 N 天最佳会话 Top K（按平均注意力，单次 ≥5 分钟）。"""
+    try:
+        sessions = store.list_sessions_with_summary(120)
+    except Exception:
+        return []
+    out = []
+    for s in sessions:
+        started = s.get("started_at")
+        dur = float(s.get("duration") or 0.0)
+        avg = s.get("avg_score")
+        if not started or started < now - days * 86400.0:
+            continue
+        if dur < min_duration or avg is None:
+            continue
+        focus_min = float(((s.get("summary") or {}).get("state_time") or {})
+                          .get("focused", 0.0)) / 60.0
+        out.append({"id": s["id"], "started_at": started,
+                    "avg_score": round(float(avg), 1),
+                    "minutes": round(dur / 60.0), "focus_minutes": round(focus_min)})
+    out.sort(key=lambda x: -x["avg_score"])
+    return out[:limit]
+
+
 def build_weekly(store, now=None):
-    """返回周报数据（本周 7 天 + 上周 7 天对比 + 亮点与建议）。"""
+    """返回周报数据（本周 7 天 + 上周 7 天对比 + 亮点与建议 + 最佳会话）。"""
     from backend import analytics
 
     now = now or time.time()
@@ -156,10 +180,13 @@ def build_weekly(store, now=None):
         "state": {"this": this_state, "prev": prev_state, "delta_pct": state_delta},
         "hourly": hourly,
         "prev_daily": prev_week,
+        # ---- 本周最佳会话 / 下周目标 ----
+        "top_sessions": _top_sessions(store, now),
+        "next_goal_minutes": int(max(60.0, round(wk["focus_minutes"] * 1.1 / 30.0) * 30.0)),
     }
 
 
-def build_weekly_html(payload):
+def build_weekly_html(payload, ach=None):
     wk = payload.get("week") or {}
     pv = payload.get("prev") or {}
     gen = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(payload.get("generated_at") or time.time()))
@@ -206,6 +233,55 @@ def build_weekly_html(payload):
     tips = "".join(f'<li class="{tone}">{svg.esc(msg)}</li>'
                    for tone, msg in payload.get("tips", []))
 
+    # ---- 本周最佳会话 Top3（按平均注意力，≥5 分钟）----
+    tops = payload.get("top_sessions") or []
+    if tops:
+        trs = "".join(
+            '<tr><td><a href="/report/%s">%s</a></td><td>%s</td><td>%d 分钟</td>'
+            '<td>%d 分钟</td><td class="topscore">%.1f</td></tr>'
+            % (svg.esc(t["id"]), svg.esc(t["id"]),
+               time.strftime("%m-%d %H:%M", time.localtime(t["started_at"])),
+               t["minutes"], t["focus_minutes"], t["avg_score"])
+            for t in tops)
+        top_block = ('<section class="card"><h2>本周最佳会话 Top %d</h2>'
+                     '<table class="tops"><thead><tr><th>会话</th><th>开始时间</th>'
+                     '<th>时长</th><th>专注时长</th><th>平均注意力</th></tr></thead>'
+                     '<tbody>%s</tbody></table>'
+                     '<p class="meta" style="margin-top:6px">回看这几次状态最好的会话：'
+                     '当时的时间段、任务类型和准备动作，值得复制到下周。</p></section>'
+                     % (len(tops), trs))
+    else:
+        top_block = ""
+
+    # ---- 下周目标（数据驱动的三个建议目标）----
+    focus_cur = float(wk.get("focus_minutes") or 0.0)
+    goal_min = int(payload.get("next_goal_minutes") or 600)
+    active_days = int(wk.get("active_days") or 0)
+    goal_days = min(7, max(3, active_days + 1))
+    focus_ratio = focus_cur / max(1.0, float(wk.get("minutes") or 0.0))
+    goal_ratio = min(0.8, max(0.4, focus_ratio + 0.05))
+    goal_html = f"""<section class="card">
+    <h2>下周目标建议</h2>
+    <ul class="recs">
+      <li class="info">专注时长达到 <b>{goal_min} 分钟</b>（本周 {focus_cur:.0f} 分钟 + 10%，循序渐进）</li>
+      <li class="ok">至少 <b>{goal_days} 天</b>有学习记录（本周 {active_days} 天），固定时段更容易坚持</li>
+      <li class="warn">专注占比提升到 <b>{goal_ratio * 100:.0f}%</b>（本周 {focus_ratio * 100:.0f}%）——
+      少一次拿起手机，往往就够达标</li>
+    </ul>
+    <p class="meta" style="margin-top:8px">目标由本周数据自动推算（+10% 原则），达成与否会在下周周报中回看。</p>
+  </section>"""
+
+    # ---- 成就徽章（可选：由 app 层注入 achievements overview）----
+    badge_html = ""
+    if ach and ach.get("badges"):
+        chips = "".join(
+            '<div class="bchip %s"><b>%s</b><span>%s</span></div>'
+            % ("on" if b["earned"] else "", svg.esc(b["name"]), svg.esc(b["desc"]))
+            for b in ach["badges"])
+        badge_html = ('<section class="card"><h2>成就徽章 · 已解锁 %d / %d · 连续学习 %d 天</h2>'
+                      '<div class="bchips">%s</div></section>'
+                      % (ach["earned"], ach["total"], ach["streak_days"], chips))
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -245,6 +321,29 @@ def build_weekly_html(payload):
   ul.recs li.info {{ border-color:#38bdf8; }}
   a {{ color:var(--accent); }}
   footer {{ margin-top:30px; color:var(--dim); font-size:12px; line-height:1.9; }}
+  .bchips {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; }}
+  .bchip {{ background:var(--card-2); border:1px solid var(--line); border-radius:10px;
+            padding:9px 12px; opacity:.55; }}
+  .bchip.on {{ opacity:1; border-color:rgba(45,212,191,.4); }}
+  .bchip b {{ display:block; font-size:13px; }}
+  .bchip.on b {{ color:var(--accent); }}
+  .bchip span {{ display:block; font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.6; }}
+  table.tops {{ width:100%; border-collapse:collapse; font-size:13.5px; }}
+  table.tops th, table.tops td {{ padding:8px 10px; border-bottom:1px solid var(--line);
+                                  text-align:left; }}
+  table.tops th {{ color:var(--muted); font-weight:500; font-size:12.5px; }}
+  table.tops td.topscore {{ font-weight:700; color:var(--accent); }}
+  .printbtn {{ background:var(--card); border:1px solid var(--line); color:var(--text);
+               border-radius:10px; padding:8px 14px; font-size:13px; cursor:pointer; }}
+  .printbtn:hover {{ border-color:var(--accent); color:var(--accent); }}
+  @media print {{
+    .topbar, .printbtn {{ display:none !important; }}
+    body {{ background:#fff; color:#111; }}
+    .card, .kpi {{ background:#fff; border-color:#ddd; }}
+    .kpi-value, .kpi.primary .kpi-value {{ color:#0e7490; }}
+    ul.sum b {{ color:#0e7490; }}
+    a {{ color:#0e7490; }}
+  }}
 </style>
 </head>
 <body>
@@ -252,7 +351,8 @@ def build_weekly_html(payload):
 <div class="page">
   <header>
     <h1>注意力周报</h1>
-    <div class="meta">近 7 天 vs 上一周 · 生成于 {gen} · {svg.esc(payload.get("hour_tip", ""))}</div>
+    <div class="meta">近 7 天 vs 上一周 · 生成于 {gen} · {svg.esc(payload.get("hour_tip", ""))}
+      · <button class="printbtn" onclick="window.print()">打印 / 存 PDF</button></div>
   </header>
 
   <div class="kpis">{kpis}</div>
@@ -261,6 +361,8 @@ def build_weekly_html(payload):
     <h2>本周总结</h2>
     <ul class="sum">{sentences}</ul>
   </section>
+
+  {top_block}
 
   <section class="card">
     <h2>每日注意力与专注分钟</h2>
@@ -287,6 +389,9 @@ def build_weekly_html(payload):
     <h2>行动建议</h2>
     <ul class="recs">{tips}</ul>
   </section>
+
+  {goal_html}
+  {badge_html}
 
   <footer>
     数据说明：基于本机已完成的会话 summary 聚合（不包含画面数据）。

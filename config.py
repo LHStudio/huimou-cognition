@@ -82,7 +82,7 @@ class Config:
         self.host = "127.0.0.1"
         self.port = 8012
         self.open_browser = True
-        self.version = "1.8.0"
+        self.version = "1.9.0"
 
         # ---------------- 采集 ----------------
         self.camera_index = 0

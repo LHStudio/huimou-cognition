@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import logging
+import math
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -205,7 +206,8 @@ def create_app(cfg):
 
     @app.get("/reports", response_class=HTMLResponse)
     async def reports_page():
-        return HTMLResponse(_reports_list_html(store.list_sessions(60)))
+        # 带 summary 一次取齐：列表页直接显示专注占比/预警次数，避免逐会话二次查询
+        return HTMLResponse(_reports_list_html(store.list_sessions_with_summary(60)))
 
     @app.get("/report/{sid}", response_class=HTMLResponse)
     async def report_page(sid: str):
@@ -264,9 +266,12 @@ def create_app(cfg):
 
     @app.get("/weekly", response_class=HTMLResponse)
     async def weekly_page():
-        """注意力周报：近 7 天 vs 上一周。"""
-        data = await asyncio.to_thread(weekly_mod.build_weekly, store)
-        return HTMLResponse(weekly_mod.build_weekly_html(data))
+        """注意力周报：近 7 天 vs 上一周 + 最佳会话/下周目标/成就徽章。"""
+        def _build():
+            data = weekly_mod.build_weekly(store)
+            ach = achievements_mod.overview(store, cfg)
+            return weekly_mod.build_weekly_html(data, ach)
+        return HTMLResponse(await asyncio.to_thread(_build))
 
     @app.get("/api/weekly")
     async def weekly_api():
@@ -1068,6 +1073,16 @@ a {{ color:#22d3ee; text-decoration:none; }}
              border:1px solid var(--line); color:var(--muted); margin-left:6px; }}
 .week-chip.hot {{ color:#f59e0b; border-color:#f59e0b88; }}
 .week-chip.ok {{ color:#22c55e; border-color:#22c55e88; }}
+tr.me td {{ background:rgba(45,212,191,.07); }}
+tr.me td:first-child {{ box-shadow:inset 3px 0 0 var(--accent-2); }}
+.goalbar {{ height:10px; background:var(--card-2); border:1px solid var(--line); border-radius:6px;
+           overflow:hidden; margin-top:8px; }}
+.goalbar i {{ display:block; height:100%; background:linear-gradient(90deg,#22d3ee,var(--accent-2));
+             border-radius:6px; transition:width .4s; }}
+.goal-kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:10px; }}
+.gk {{ background:var(--card-2); border:1px solid var(--line); border-radius:12px; padding:10px 13px; }}
+.gk .v {{ font-size:19px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }}
+.gk .l {{ font-size:12px; color:var(--muted); margin-top:2px; }}
 .daybars {{ display:inline-flex; gap:3px; align-items:flex-end; height:26px; }}
 .daybars i {{ width:8px; background:var(--line); border-radius:2px; }}
 .daybars i.on {{ background:#22d3ee; }}
@@ -1250,9 +1265,13 @@ async function copyInvite() {{
 }}
 
 let prevRanks = {{}};   // 上一次排行的名次（按昵称），用于显示升降箭头
+function myName() {{
+  try {{ return (localStorage.getItem('huimou_name') || '').slice(0, 12); }} catch (e) {{ return ''; }}
+}}
 function boardRows(board) {{
   if (!board || !board.members || !board.members.length)
     return '<tr><td colspan="6" class="empty">等待成员加入 / 上报中（每 5 秒同步一次）</td></tr>';
+  const mine = myName();
   const rows = board.members.map(m => {{
     const cls = m.rank <= 3 ? 'rank' + m.rank : '';
     const prev = prevRanks[m.name];
@@ -1260,9 +1279,10 @@ function boardRows(board) {{
     if (prev != null && prev !== m.rank)
       arrow = prev > m.rank ? '<span class="arrow up">▲</span>' : '<span class="arrow down">▼</span>';
     const pct = Math.max(0, Math.min(100, Number(m.score) || 0));
-    return `<tr>
+    const meCls = (mine && m.name === mine) ? ' class="me"' : '';
+    return `<tr${{meCls}}>
       <td class="${{cls}}">№ ${{m.rank}}${{arrow}}</td>
-      <td><span class="dot ${{m.online ? '' : 'off'}}"></span>${{escapeHtml(m.name)}}</td>
+      <td><span class="dot ${{m.online ? '' : 'off'}}"></span>${{escapeHtml(m.name)}}${{meCls ? ' <span class="week-chip ok">我</span>' : ''}}</td>
       <td style="font-size:17px;font-weight:600">${{(Number(m.score) || 0).toFixed(1)}}
         <div class="sbar"><i style="width:${{pct}}%"></i></div></td>
       <td>${{escapeHtml(m.state || '-')}}</td>
@@ -1278,6 +1298,7 @@ function boardRows(board) {{
 function weekRows(week) {{
   if (!week || !week.rows || !week.rows.length)
     return '<tr><td colspan="5" class="empty">本周还没有记录：成员会话进行中会自动累计（每 5 秒）</td></tr>';
+  const mine = myName();
   return week.rows.map(r => {{
     const maxMin = Math.max(1, ...r.days.map(d => d.minutes));
     const bars = r.days.map(d => {{
@@ -1286,15 +1307,43 @@ function weekRows(week) {{
     }}).join('');
     const streak = r.streak_days > 0 ? `<span class="week-chip hot">连续 ${{r.streak_days}} 天</span>` : '';
     const todayChip = r.checked_in_today ? '<span class="week-chip ok">今日已打卡</span>' : '';
+    const meChip = (mine && r.name === mine) ? ' <span class="week-chip ok">我</span>' : '';
+    const meCls = (mine && r.name === mine) ? ' class="me"' : '';
     const cls = r.week_rank <= 3 ? 'rank' + r.week_rank : '';
-    return `<tr>
+    return `<tr${{meCls}}>
       <td class="${{cls}}">№ ${{r.week_rank}}</td>
-      <td>${{escapeHtml(r.name)}}${{streak}}${{todayChip}}</td>
+      <td>${{escapeHtml(r.name)}}${{streak}}${{todayChip}}${{meChip}}</td>
       <td>${{(Number(r.week_focus_min) || 0).toFixed(0)}} 分</td>
       <td>${{r.avg_score == null ? '-' : Number(r.avg_score).toFixed(1)}}</td>
       <td><span class="daybars">${{bars}}</span></td>
     </tr>`;
   }}).join('');
+}}
+
+// 周目标进度卡：小组合计本周专注 vs 人均周目标（600 分钟，与成就「周目标达成」同口径）
+function goalCard(week, memberN) {{
+  const rows = (week && week.rows) || [];
+  if (!rows.length) return '';
+  const total = rows.reduce((a, r) => a + (Number(r.week_focus_min) || 0), 0);
+  const per = memberN ? total / memberN : total;
+  const goalPer = 600;
+  const pct = Math.max(0, Math.min(100, per / goalPer * 100));
+  const checked = rows.filter(r => r.checked_in_today).length;
+  const best = rows.reduce((a, r) => (Number(r.week_focus_min) || 0) > (Number(a && a.week_focus_min) || 0) ? r : a, rows[0]);
+  const avgScoreR = rows.filter(r => r.avg_score != null);
+  const avgScore = avgScoreR.length
+    ? (avgScoreR.reduce((a, r) => a + Number(r.avg_score), 0) / avgScoreR.length).toFixed(1) : '--';
+  return `
+  <section class="card">
+    <h2>小组周目标 · 人均专注 ${{Math.round(per)}} / ${{goalPer}} 分钟</h2>
+    <div class="goalbar"><i style="width:${{pct.toFixed(1)}}%"></i></div>
+    <div class="goal-kpis">
+      <div class="gk"><div class="v">${{(total / 60).toFixed(1)}} 小时</div><div class="l">小组本周合计专注</div></div>
+      <div class="gk"><div class="v">${{checked}} / ${{rows.length}}</div><div class="l">今日打卡人数</div></div>
+      <div class="gk"><div class="v">${{avgScore}}</div><div class="l">本周平均注意力</div></div>
+      <div class="gk"><div class="v">${{escapeHtml((best && best.name) || '--')}}</div><div class="l">本周最投入（${{(Number(best && best.week_focus_min) || 0).toFixed(0)}} 分）</div></div>
+    </div>
+  </section>`;
 }}
 
 function escapeHtml(s) {{
@@ -1339,6 +1388,7 @@ async function refresh() {{
         : '你正在浏览别人的小组排行');
 
   h(`
+  ${{goalCard(board && board.week, members.length)}}
   <section class="card">
     <h2>小组状态 <span class="badge">${{roleTxt}}</span></h2>
     <div class="code">${{code || '----'}}</div>
@@ -1384,6 +1434,49 @@ def _analytics_html(data, ach=None):
     best_hour = totals.get("best_hour")
     best_txt = f"{best_hour:02d}:00 - {best_hour + 1:02d}:00" if best_hour is not None else "数据不足"
 
+    # 近 7 天状态分布（秒）→ 环图
+    state7 = {"focused": 0.0, "normal": 0.0, "distracted": 0.0, "fatigued": 0.0, "away": 0.0}
+    for d in daily:
+        for k, v in (d.get("state") or {}).items():
+            try:
+                state7[k] = state7.get(k, 0.0) + float(v or 0.0)
+            except (TypeError, ValueError):
+                pass
+    total_state_s = sum(state7.values())
+    distract_pct = (state7.get("distracted", 0.0) / total_state_s * 100.0) if total_state_s > 0 else None
+
+    # 工作日 vs 周末（按日期求星期，分钟加权平均分）
+    wd = {"minutes": 0.0, "focus": 0.0, "score_sum": 0.0, "days": 0}
+    we = {"minutes": 0.0, "focus": 0.0, "score_sum": 0.0, "days": 0}
+    for d in daily:
+        try:
+            wday = time.strptime(str(d.get("date") or ""), "%Y-%m-%d").tm_wday
+        except (TypeError, ValueError):
+            continue
+        grp = we if wday >= 5 else wd
+        mins = float(d.get("minutes") or 0.0)
+        grp["minutes"] += mins
+        grp["focus"] += float(d.get("focus_minutes") or 0.0)
+        if d.get("avg_score") is not None and mins >= 1.0:
+            grp["score_sum"] += float(d["avg_score"]) * mins
+            grp["days"] += 1
+
+    def _grp_txt(g, name):
+        if g["minutes"] <= 0:
+            return (f'<div class="wcol"><b>{name}</b><span class="wv">暂无数据</span>'
+                    f'<span class="wl">在学 0 分钟</span></div>')
+        avg = g["score_sum"] / g["minutes"] if g["minutes"] > 0 else None
+        avg_txt = ("%.1f" % avg) if avg is not None else "--"
+        return (f'<div class="wcol"><b>{name}</b>'
+                f'<span class="wv">{fmt_min(g["focus"])}</span>'
+                f'<span class="wl">专注时长 · {g["minutes"]:.0f} 分钟在学</span>'
+                f'<span class="wl">平均注意力 {avg_txt} 分</span></div>')
+
+    max_focus_day = max(daily, key=lambda d: float(d.get("focus_minutes") or 0.0), default=None)
+    longest_day_txt = "--"
+    if max_focus_day and float(max_focus_day.get("focus_minutes") or 0.0) > 0:
+        longest_day_txt = f'{max_focus_day.get("label", "")} · {fmt_min(max_focus_day["focus_minutes"])}'
+
     kpis = "".join([
         f'<div class="kpi"><div class="value accent">{fmt_min(today.get("focus_minutes"))}</div>'
         f'<div class="label">今日专注时长</div><div class="foot">{today.get("sessions", 0)} 个会话</div></div>',
@@ -1395,7 +1488,25 @@ def _analytics_html(data, ach=None):
         f'<div class="label">最佳学习时段</div><div class="foot">'
         + (f'平均 {totals.get("best_hour_score"):.1f} 分' if best_hour is not None else "继续积累会话") +
         "</div></div>",
+        f'<div class="kpi"><div class="value">{("%.0f%%" % distract_pct) if distract_pct is not None else "--"}</div>'
+        f'<div class="label">分心时间占比</div><div class="foot">近 7 天 · 越低越好</div></div>',
+        f'<div class="kpi"><div class="value" style="font-size:19px">{longest_day_txt.split(" · ")[0] if longest_day_txt != "--" else "--"}</div>'
+        f'<div class="label">最长单日专注</div><div class="foot">{longest_day_txt if longest_day_txt != "--" else "暂无记录"}</div></div>',
     ])
+
+    wd_avg = wd["score_sum"] / wd["minutes"] if wd["minutes"] > 0 else None
+    we_avg = we["score_sum"] / we["minutes"] if we["minutes"] > 0 else None
+    if wd_avg is not None and we_avg is not None:
+        up = wd_avg >= we_avg
+        wd_hint = ("你在工作日的平均注意力比周末%s（%.1f vs %.1f）——%s"
+                   % ("高" if up else "低", wd_avg, we_avg,
+                      "课程时段更聚焦，周末可安排轻松的复习节奏保持手感。" if up
+                      else "周末干扰更多，试试把周末学习也放进固定时段。"))
+    else:
+        wd_hint = "积累更多会话后，这里会对比工作日与周末的学习表现差异。"
+    weekday_block = (
+        '<div class="wrow">%s%s</div><p class="hint" style="margin-top:8px">%s</p>'
+        % (_grp_txt(wd, "工作日（周一至周五）"), _grp_txt(we, "周末（周六/周日）"), wd_hint))
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -1419,11 +1530,19 @@ def _analytics_html(data, ach=None):
 .bproc {{ height:5px; background:var(--line-soft); border-radius:4px; margin-top:8px; overflow:hidden; }}
 .bproc i {{ display:block; height:100%; background:linear-gradient(90deg,#22d3ee,var(--accent-2)); border-radius:4px; }}
 .badge-card .bs {{ font-size:11.5px; color:var(--dim); margin-top:5px; }}
+.split {{ display:grid; grid-template-columns:300px 1fr; gap:20px; align-items:start; }}
+.wrow {{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }}
+.wcol {{ background:var(--card-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }}
+.wcol b {{ font-size:13px; color:var(--text); }}
+.wv {{ display:block; font-size:22px; font-weight:800; color:var(--accent-2); margin-top:4px;
+      font-variant-numeric:tabular-nums; }}
+.wl {{ display:block; font-size:12px; color:var(--muted); margin-top:2px; }}
+@media (max-width:820px) {{ .split {{ grid-template-columns:1fr; }} }}
 </style></head><body>
 {pages.topbar("analytics")}
 <div class="page">
 <div class="page-head">
-  <div><h1>学习画像分析</h1><p class="meta">跨会话统计：今日数据、近 7 日趋势与 24 小时时段画像</p></div>
+  <div><h1>学习画像分析</h1><p class="meta">跨会话统计：今日数据、近 7 日趋势、24 小时时段画像与状态分布</p></div>
   <div class="actions"><a class="btn sm" href="/reports">查看历史报告</a><a class="btn sm" href="/weekly">注意力周报</a></div>
 </div>
 <div class="kpis">{kpis}</div>
@@ -1432,6 +1551,13 @@ def _analytics_html(data, ach=None):
 {svg.daily_bars(daily)}</section>
 <section class="card"><h2>24 小时时段画像（找到你的黄金学习时段）</h2>
 {svg.hourly_bars(hourly)}</section>
+<section class="card"><h2>状态分布（近 7 天 · 专注/一般/分心/疲劳/离开）</h2>
+<div class="split">{svg.state_donut(state7)}
+<div><p class="hint">环图为各状态的时间占比。分心占比 {("%.0f%%" % distract_pct) if distract_pct is not None else "--"}
+—— 低于 20% 说明整体投入良好；若偏高，可结合 24 小时画像定位分心多发的时段，
+并在该时段前主动开启番茄钟。</p></div></div></section>
+<section class="card"><h2>工作日 vs 周末</h2>
+{weekday_block}</section>
 <section class="card"><h2>解读与建议</h2>
 <p class="hint">柱状图为该时段/日期的平均注意力分数；绿色越高代表状态越好。线/浅色柱为专注分钟数。</p>
 <div class="tip">{_analytics_tip(data)}</div>
@@ -1497,14 +1623,22 @@ def _model_card_html(data):
     rows = []
     for f in sorted(feats, key=lambda x: -abs(float(x.get("w") or 0.0))):
         w = float(f.get("w") or 0.0)
+        hw = float(f.get("heuristic_w") or 0.0)
         pct = abs(w) / max_abs * 100.0
+        hpct = abs(hw) / max_abs * 100.0
         color = "#f59e0b" if w >= 0 else "#22c55e"
+        # 已训练模型叠加启发式权重参考刻度（蓝色竖线），直观看出「学到的」与「人工标定」的差异
+        marker = (f'<u style="left:{min(100.0, hpct):.1f}%" title="启发式权重 {hw:+.2f}"></u>'
+                  if trained and abs(hw) > 1e-6 else "")
         rows.append(
             f'<div class="frow"><div class="fname">{f.get("label")}'
             f'<span class="fkey">{f.get("key")}</span></div>'
-            f'<div class="fbar"><i style="width:{pct:.1f}%;background:{color}"></i></div>'
+            f'<div class="fbar"><i style="width:{pct:.1f}%;background:{color}"></i>{marker}</div>'
             f'<div class="fval" style="color:{color}">{w:+.2f}</div></div>')
     bars_html = "".join(rows) or '<p class="hint">暂无特征权重</p>'
+    bars_legend = ('<p class="legend">橙色/绿色条=当前模型权重（正=提高分心风险，负=降低）；'
+                   '<span style="color:#93c5fd">蓝色竖线</span>=人工标定的启发式权重参考，'
+                   '两者差距越大说明模型从你的历史数据里学到的个性化模式越多。</p>' if trained else "")
 
     if bt.get("predictions"):
         bt_html = (
@@ -1591,6 +1725,34 @@ def _model_card_html(data):
                 + "".join("<th>%s</th>" % eh_cn.get(n, n) for n in eh_labels)
                 + "</tr></thead><tbody>" + eh_rows + "</tbody></table>") if eh_rows else \
         "<p class='hint'>混淆矩阵：尚未积累真实样本（摄像头模式使用一段时间后自动出现）。</p>"
+    # 混淆矩阵 → 各类别 精确率/召回率/F1（行=真实，列=预测）
+    pr_table = ""
+    if cm and eh_rows:
+        n_cls = len(eh_labels)
+        col_sums = [0.0] * n_cls
+        pr_rows = []
+        for i in range(min(n_cls, len(cm))):
+            row = cm[i] or []
+            row_sum = sum(float(v or 0.0) for v in row)
+            tp = float(row[i]) if i < len(row) else 0.0
+            for j in range(min(n_cls, len(row))):
+                col_sums[j] += float(row[j] or 0.0)
+            rec = tp / row_sum if row_sum > 0 else None
+            pr_rows.append((i, tp, rec))
+        cells = []
+        for i, tp, rec in pr_rows:
+            prec = tp / col_sums[i] if col_sums[i] > 0 else None
+            f1 = (2 * prec * rec / (prec + rec)) if (prec and rec and (prec + rec) > 0) else None
+
+            def _pct3(v):
+                return "%.0f%%" % (float(v) * 100) if v is not None else "--"
+            cells.append(f'<tr><td>{eh_cn.get(eh_labels[i], eh_labels[i])}</td>'
+                         f'<td>{_pct3(prec)}</td><td>{_pct3(rec)}</td><td>{_pct3(f1)}</td></tr>')
+        pr_table = ("<table class='cmp' style='margin-top:10px'><thead><tr><th>类别</th>"
+                    "<th>精确率 Precision</th><th>召回率 Recall</th><th>F1</th></tr></thead><tbody>"
+                    + "".join(cells) + "</tbody></table>"
+                    + '<p class="legend">精确率=判成该表情时真的是该表情的比例；召回率=该表情被正确识别的比例。'
+                    '哪一行召回率低，就重点补充哪个表情的人工标注样本。</p>')
     eh_html = f"""
 <p class="hint">表情识别采用「规则公式 + 自训练分类头」双路融合（各占 50%）：
 规则公式保证可解释与开箱即用，分类头从 12 维 blendshape 特征上学习，
@@ -1604,10 +1766,22 @@ def _model_card_html(data):
     <div class="l">留出集准确率</div><div class="s">真实样本优先，缺失时为蒸馏自洽性</div></div>
 </div>
 {eh_table}
+{pr_table}
 <p class="legend">说明：蒸馏样本上的留出集准确率
 {("%.1f%%" % (float(dis_eval.get("accuracy")) * 100)) if isinstance(dis_eval.get("accuracy"), (int, float)) else "--"}
 反映的是「网络能否复现规则口径」的自洽性检查；真实泛化能力以真实采集/人工标注样本的
 混淆矩阵为准（行=真实表情，列=模型预测，对角线为正确）。</p>"""
+
+    n_samples = int(data.get("samples") or 0)
+    min_n = int(data.get("min_samples") or 60)
+    if trained:
+        train_tip = (f'训练样本已达阈值（{n_samples} / {min_n} 条），每次会话结束会用 SQLite 历史记录'
+                     f'自动增量重训，模型随使用越来越懂你。')
+    else:
+        need = max(0, min_n - n_samples)
+        train_tip = (f'样本进度 <b>{n_samples} / {min_n}</b> 条 —— 再积累 <b>{need}</b> 条即可自动开始增量训练。'
+                     f'正常使用摄像头学习（会话结束后自动积累），无需任何手动操作。')
+    train_tip = f'<div class="tip">{train_tip}</div>'
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -1627,8 +1801,10 @@ def _model_card_html(data):
 .frow {{ display:grid; grid-template-columns:170px 1fr 64px; align-items:center; gap:12px; margin:8px 0; }}
 .fname {{ font-size:13.5px; color:var(--text); }}
 .fkey {{ display:block; color:var(--dim); font-size:11px; }}
-.fbar {{ height:12px; background:var(--card-2); border:1px solid var(--line); border-radius:6px; overflow:hidden; }}
+.fbar {{ height:12px; background:var(--card-2); border:1px solid var(--line); border-radius:6px;
+        overflow:hidden; position:relative; }}
 .fbar i {{ display:block; height:100%; border-radius:6px; }}
+.fbar u {{ position:absolute; top:0; bottom:0; width:2px; background:#93c5fd; }}
 .fval {{ font-size:13px; text-align:right; font-family:var(--mono); }}
 .legend {{ color:var(--dim); font-size:12.5px; margin-top:10px; line-height:1.8; }}
 .tip {{ background:var(--card-2); border-left:3px solid var(--accent); border-radius:10px; padding:10px 14px;
@@ -1651,8 +1827,10 @@ def _model_card_html(data):
 </section>
 <section class="card"><h2>特征权重（正=提高分心风险，负=降低风险）</h2>
 {bars_html}
+{bars_legend}
 <p class="legend">权重基于标准化特征；每次会话结束后用 SQLite 历史记录增量重训，
-样本不足 {data.get("min_samples", 60)} 条时使用人工标定的启发式权重。</p>
+样本不足 {min_n} 条时使用人工标定的启发式权重。</p>
+{train_tip}
 </section>
 <section class="card"><h2>近 7 天预警回测</h2>
 <p class="hint">{bt_html}</p>
@@ -1675,8 +1853,80 @@ def _model_card_html(data):
 </div></body></html>"""
 
 
+def _hex_radar_svg(dims):
+    """六维能力雷达（AI 评价页）：dims=[{label, score}]，纯 SVG 无 JS 依赖。"""
+    pts = [d for d in (dims or []) if isinstance(d, dict)][:6]
+    if len(pts) < 3:
+        return ""
+    cx = cy = 95.0
+    r = 62.0
+    n = len(pts)
+
+    def _xy(i, frac):
+        ang = -math.pi / 2 + 2 * math.pi * i / n
+        return cx + r * frac * math.cos(ang), cy + r * frac * math.sin(ang)
+
+    rings = "".join(
+        '<polygon points="%s" fill="none" stroke="var(--line)" stroke-width="1"/>' %
+        " ".join("%.1f,%.1f" % _xy(i, frac) for i in range(n))
+        for frac in (0.25, 0.5, 0.75, 1.0))
+    axes = "".join(
+        '<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="var(--line)" stroke-width="1"/>'
+        % (cx, cy, _xy(i, 1.0)[0], _xy(i, 1.0)[1]) for i in range(n))
+    poly, dots, labels = [], [], []
+    for i, d in enumerate(pts):
+        v = max(0.0, min(100.0, float(d.get("score") or 0.0)))
+        p = _xy(i, max(0.07, v / 100.0))
+        poly.append("%.1f,%.1f" % p)
+        dots.append('<circle cx="%.1f" cy="%.1f" r="2.6" fill="#2dd4bf"/>' % p)
+        lx, ly = _xy(i, 1.24)
+        anchor = "middle" if abs(lx - cx) <= 8 else ("end" if lx < cx else "start")
+        color = "#4ade80" if v >= 75 else ("#fbbf24" if v >= 55 else "#f87171")
+        labels.append(
+            '<text x="%.1f" y="%.1f" text-anchor="%s" font-size="10.5" fill="var(--muted)">%s</text>'
+            '<text x="%.1f" y="%.1f" text-anchor="%s" font-size="10.5" font-weight="700" fill="%s">%.0f</text>'
+            % (lx, ly, anchor, _esc(str(d.get("label") or "")),
+               lx, ly + 12, anchor, color, v))
+    value = '<polygon points="%s" fill="rgba(45,212,191,.18)" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/>' % " ".join(poly)
+    return ('<svg viewBox="0 0 190 190" style="width:230px;max-width:100%;display:block;margin:0 auto">'
+            + rings + axes + value + "".join(dots) + "".join(labels) + "</svg>")
+
+
+def _score_trend_svg(rows, w=640, h=120):
+    """评价历史总分走势（按时间正序的迷你面积图），样本 <2 条返回空。"""
+    seq = [float(r["total_score"]) for r in reversed(rows or [])
+           if r.get("total_score") is not None]
+    if len(seq) < 2:
+        return ""
+    lo, hi = min(seq), max(seq)
+    pad = max(4.0, (hi - lo) * 0.18)
+    lo_p = max(0.0, lo - pad)
+    span = max(1e-6, (hi + pad) - lo_p)
+    pts = []
+    for i, v in enumerate(seq):
+        x = 10 + (w - 20) * i / (len(seq) - 1)
+        y = 10 + (h - 44) * (1 - (v - lo_p) / span)
+        pts.append((x, y))
+    line = " ".join("%.1f,%.1f" % p for p in pts)
+    area = ("M%.1f,%.1f " % (pts[0][0], h - 26)
+            + " ".join("L%.1f,%.1f" % p for p in pts)
+            + " L%.1f,%.1f Z" % (pts[-1][0], h - 26))
+    dots = "".join('<circle cx="%.1f" cy="%.1f" r="3" fill="#0b1220" stroke="#2dd4bf" stroke-width="2"/>' % p
+                   for p in pts)
+    first, last = seq[0], seq[-1]
+    best = max(seq)
+    return f"""<svg viewBox="0 0 {w} {h}" style="width:100%;height:auto">
+<polygon points="{area}" fill="rgba(45,212,191,.12)"/>
+<polyline points="{line}" fill="none" stroke="#2dd4bf" stroke-width="2.2" stroke-linejoin="round"/>
+{dots}
+<text x="{pts[0][0]:.1f}" y="{h - 10}" text-anchor="start" font-size="11" fill="var(--dim)">首次 {first:.1f}</text>
+<text x="{w - 10:.1f}" y="{h - 10}" text-anchor="end" font-size="11" fill="var(--accent-2)">最新 {last:.1f}</text>
+<text x="{(pts[0][0] + pts[-1][0]) / 2:.1f}" y="{h - 10}" text-anchor="middle" font-size="11" fill="var(--dim)">最高 {best:.1f}</text>
+</svg>"""
+
+
 def _evaluation_html(rows, latest):
-    """AI 评价页：最新评价详情（分数环 / 六维 / 亮点 / 待改进 / 下一步）+ 历史列表。"""
+    """AI 评价页：KPI + 最新评价详情（分数环 / 雷达 / 六维 / 三卡）+ 追问教练 + 历史走势与列表。"""
     if not latest:
         body = ('<div class="empty-box">'
                 '<p>还没有可评价的会话。</p>'
@@ -1689,6 +1939,36 @@ def _evaluation_html(rows, latest):
     grade = latest.get("grade_label") or "--"
     gkey = latest.get("grade") or ""
     gcls = " fair" if gkey == "fair" else (" weak" if gkey == "weak" else "")
+
+    # ---- 历史统计 KPI：次数 / 平均 / 最高 / 近期趋势 ----
+    scores = [float(r["total_score"]) for r in (rows or [])
+              if r.get("total_score") is not None]
+    recent = scores[:3]
+    older = scores[3:6]
+    if recent and older:
+        d = sum(recent) / len(recent) - sum(older) / len(older)
+        trend_val = "%+.1f" % d
+        trend_foot = ("近 3 次平均高于之前 %.1f 分" % d) if d >= 0 else ("近 3 次平均低于之前 %.1f 分" % -d)
+        trend_cls = "" if d >= 0 else " style='color:#fbbf24'"
+    elif recent:
+        trend_val = "积累中"
+        trend_foot = "再完成 %d 次评价即可对比趋势" % max(1, 4 - len(scores))
+        trend_cls = " style='font-size:19px'"
+    else:
+        trend_val = "--"
+        trend_foot = "暂无历史"
+        trend_cls = ""
+    avg_txt = "%.1f" % (sum(scores) / len(scores)) if scores else "--"
+    kpis = "".join([
+        f'<div class="kpi"><div class="v">{len(rows or [])}</div>'
+        f'<div class="l">累计评价次数</div><div class="s">每次会话结束自动生成</div></div>',
+        f'<div class="kpi"><div class="v">{avg_txt}</div>'
+        f'<div class="l">历史平均总分</div><div class="s">满分 100</div></div>',
+        f'<div class="kpi"><div class="v">{"%.1f" % max(scores) if scores else "--"}</div>'
+        f'<div class="l">历史最高分</div><div class="s">巅峰表现</div></div>',
+        f'<div class="kpi"><div class="v"{trend_cls}>{trend_val}</div>'
+        f'<div class="l">近期趋势</div><div class="s">{trend_foot}</div></div>',
+    ])
 
     dims = []
     for d in (latest.get("dimensions") or []):
@@ -1715,7 +1995,19 @@ def _evaluation_html(rows, latest):
                float(st.get("duration") or 0) / 60.0,
                float(st.get("avg_score") or 0),
                float(st.get("focus_ratio") or 0) * 100))
+    encourage = ""
+    if latest.get("encouragement"):
+        encourage = ('<p class="encourage">💪 %s</p>'
+                     % _esc(str(latest["encouragement"])))
+    weak = min(((float(d.get("score") or 0), str(d.get("label") or "")) for d in latest.get("dimensions") or []),
+               default=(0, ""))
+    weak_tip = ""
+    if weak[0] and weak[0] < 70:
+        weak_tip = ('<div class="tip">六维中最薄弱的是 <b>%s</b>（%.0f 分）——'
+                    '把它作为下一次学习的改进重点，比追求总分更有效。</div>'
+                    % (_esc(weak[1]), weak[0]))
     hero = f"""
+<div class="kpis eval-kpis">{kpis}</div>
 <div class="hero">
   <div class="ring" style="--p:{max(0.0, min(100.0, total)):.1f}">
     <div class="ring-in"><span>{total:.1f}</span><small>分</small></div>
@@ -1724,35 +2016,81 @@ def _evaluation_html(rows, latest):
     <span class="grade{gcls}">{_esc(str(grade))}</span>
     <p class="headline">{_esc(str(latest.get('headline') or '--'))}</p>
     <p class="summary">{_esc(str(latest.get('summary') or ''))}</p>
+    {encourage}
     <p class="hint">{_esc(meta)} · 评价来源：{'大模型智能体（按需取数）' if is_llm else '离线规则引擎'}</p>
   </div>
 </div>
-<div class="dims">{''.join(dims)}</div>
+<div class="detail-grid">
+  <section class="radar-box"><h3 class="sec-sm">六维能力雷达</h3>{_hex_radar_svg(latest.get('dimensions'))}</section>
+  <div class="dims">{''.join(dims)}</div>
+</div>
 <div class="notes">
   {_notes('亮点', 'ok', latest.get('highlights'))}
   {_notes('待改进', 'warn', latest.get('issues'))}
   {_notes('下一步动作', 'accent', latest.get('actions'))}
 </div>
+{weak_tip}
 <p class="hint">维度分数由可复现的规则口径给出（阈值集中在 config.py），大模型负责把数据讲成
 可读的评价与行动建议；两者结合既可解释又有个性化。</p>
+<div class="ask">
+  <h3 class="sec-sm">追问 AI 教练</h3>
+  <p class="hint">对这份评价有疑问？直接追问，例如「为什么专注占比只有这么多？」或「下一次怎么提到 80 分？」</p>
+  <div class="ask-row">
+    <input id="coachQ" maxlength="200" placeholder="输入你的问题…">
+    <button id="coachBtn" onclick="askCoach()">发送</button>
+  </div>
+  <div class="coach-a" id="coachA" style="display:none"></div>
+</div>
+<script>
+const EVAL_SID = {json.dumps(str(latest.get('session_id') or ''))};
+async function askCoach(){{
+  const q = document.getElementById('coachQ').value.trim();
+  if (!q) return;
+  const box = document.getElementById('coachA');
+  const btn = document.getElementById('coachBtn');
+  btn.disabled = true; box.style.display = 'block';
+  box.textContent = '思考中…（未配置大模型时走离线规则引擎，会快很多）';
+  try {{
+    const r = await fetch('/api/evaluation/ask', {{method: 'POST',
+      headers: {{'Content-Type': 'application/json'}},
+      body: JSON.stringify({{question: q, session_id: EVAL_SID}})}});
+    const d = await r.json();
+    box.textContent = d.answer || d.error || '（无返回）';
+  }} catch (e) {{ box.textContent = '请求失败：' + e.message; }}
+  btn.disabled = false;
+}}
+document.getElementById('coachQ').addEventListener('keydown', e => {{ if (e.key === 'Enter') askCoach(); }});
+</script>
 """
 
     trs = []
     for r in (rows or []):
         ts = time.strftime("%m-%d %H:%M", time.localtime(float(r.get("created_at") or 0)))
+        rs = r.get("stats") or {}
+        dur = rs.get("duration")
+        dur_txt = ("%.0f 分钟" % (float(dur) / 60.0)) if dur else "-"
+        fr = rs.get("focus_ratio")
+        fr_txt = ("%.0f%%" % (float(fr) * 100)) if isinstance(fr, (int, float)) else "-"
+        eng = "大模型" if r.get("engine") == "llm" else "规则"
         trs.append(
             '<tr><td><a href="/report/%s">%s</a></td><td>%s</td>'
-            '<td>%s</td><td>%s</td><td class="hl">%s</td></tr>'
+            '<td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class="hl">%s</td></tr>'
             % (_esc(str(r.get("session_id") or "")), _esc(str(r.get("session_id") or "")), ts,
                ("%.1f" % float(r["total_score"])) if r.get("total_score") is not None else "-",
                _esc(str(r.get("grade_label") or "-")),
+               dur_txt, fr_txt, eng,
                _esc((r.get("headline") or "")[:48])))
     table = ("<table class='hist'><thead><tr><th>会话</th><th>生成时间</th><th>总分</th>"
-             "<th>等级</th><th>总评</th></tr></thead><tbody>%s</tbody></table>"
+             "<th>等级</th><th>时长</th><th>专注占比</th><th>来源</th><th>总评</th></tr></thead><tbody>%s</tbody></table>"
              % ("".join(trs) or
-                "<tr><td colspan='5' class='empty'>暂无历史评价</td></tr>"))
+                "<tr><td colspan='8' class='empty'>暂无历史评价</td></tr>"))
+    trend = _score_trend_svg(rows)
+    trend_block = ""
+    if trend:
+        trend_block = ("<h2 class='sec'>历史总分走势</h2>"
+                       "<section class='card trend-card'>" + trend + "</section>")
     return _evaluation_shell("AI 学习评价", "会话结束自动生成 · 规则评价 + 智能体评价",
-                             hero + "<h2 class='sec'>评价历史</h2>" + table)
+                             hero + trend_block + "<h2 class='sec'>评价历史</h2>" + table)
 
 
 def _evaluation_shell(title, sub, body):
@@ -1764,7 +2102,13 @@ def _evaluation_shell(title, sub, body):
 {pages.CSS_LINK}
 <title>慧眸认知 · {title}</title>
 <style>
-.hero {{ display:flex; gap:22px; align-items:center; margin:18px 0 8px; }}
+.kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:14px 0 4px; }}
+.kpi {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
+       border-radius:12px; padding:12px 15px; }}
+.kpi .v {{ font-size:23px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }}
+.kpi .l {{ color:var(--muted); font-size:12.5px; margin-top:2px; }}
+.kpi .s {{ color:var(--dim); font-size:11.5px; margin-top:4px; }}
+.hero {{ display:flex; gap:22px; align-items:center; margin:16px 0 8px; }}
 .ring {{ --p:0; width:126px; height:126px; border-radius:50%; flex:0 0 126px; display:grid; place-items:center;
   background: conic-gradient(var(--accent-2) calc(var(--p) * 1%), var(--card-2) 0); }}
 .ring-in {{ width:102px; height:102px; border-radius:50%; background:var(--card); display:grid; place-items:center;
@@ -1778,8 +2122,13 @@ def _evaluation_shell(title, sub, body):
 .grade.weak {{ background:linear-gradient(135deg,#fb7185,#ef4444); }}
 .headline {{ margin:0 0 6px; font-size:15px; font-weight:600; line-height:1.6; }}
 .summary {{ margin:0 0 6px; font-size:13.5px; color:var(--text); opacity:.88; line-height:1.85; }}
+.encourage {{ margin:0 0 6px; font-size:13.5px; color:#86efac; line-height:1.8; }}
 .hint {{ color:var(--muted); font-size:12.5px; line-height:1.85; }}
-.dims {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 22px; margin:18px 0 4px; }}
+.detail-grid {{ display:grid; grid-template-columns:270px 1fr; gap:18px; align-items:start; margin:14px 0 4px; }}
+.radar-box {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
+             border-radius:14px; padding:12px; }}
+.sec-sm {{ font-size:13.5px; margin:0 0 6px; color:var(--text); }}
+.dims {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 22px; margin:0; }}
 .dim {{ display:grid; grid-template-columns:66px 1fr 46px; align-items:center; gap:10px; }}
 .dname {{ font-size:13px; }}
 .dbar {{ height:9px; border-radius:5px; background:var(--card-2); border:1px solid var(--line); overflow:hidden; }}
@@ -1796,9 +2145,23 @@ def _evaluation_shell(title, sub, body):
 .ntitle.accent {{ color:#7dd3fc; background:rgba(56,189,248,.14); }}
 .note ul {{ margin:0; padding-left:17px; }}
 .note li {{ font-size:13px; line-height:1.8; margin-bottom:4px; }}
+.tip {{ background:var(--card-2); border-left:3px solid var(--accent); border-radius:10px; padding:10px 14px;
+       font-size:13.5px; margin:10px 0; line-height:1.8; }}
+.ask {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
+       border-radius:14px; padding:14px 16px; margin:16px 0 8px; }}
+.ask-row {{ display:flex; gap:8px; margin-top:8px; }}
+.ask-row input {{ flex:1; background:var(--card-2); border:1px solid var(--line); color:var(--text);
+                 border-radius:10px; padding:9px 12px; font-size:13.5px; outline:none; }}
+.ask-row input:focus {{ border-color:#22d3ee; }}
+.ask-row button {{ background:linear-gradient(135deg,#22d3ee,var(--accent-2)); color:#06121a; font-weight:700;
+                  border:none; border-radius:10px; padding:9px 18px; cursor:pointer; font-family:inherit; }}
+.ask-row button:disabled {{ opacity:.5; cursor:default; }}
+.coach-a {{ margin-top:10px; background:var(--card-2); border:1px solid var(--line); border-radius:10px;
+           padding:11px 13px; font-size:13.5px; line-height:1.9; white-space:pre-wrap; }}
 .sec {{ font-size:16px; margin:24px 0 8px; }}
+.trend-card {{ padding:14px 16px; }}
 td.hl {{ color:var(--text); }}
-@media (max-width:820px) {{ .dims, .notes {{ grid-template-columns:1fr; }} }}
+@media (max-width:820px) {{ .detail-grid {{ grid-template-columns:1fr; }} .dims, .notes {{ grid-template-columns:1fr; }} }}
 </style></head><body>
 {pages.topbar("evaluation")}
 <div class="page">
@@ -1810,23 +2173,51 @@ td.hl {{ color:var(--text); }}
 
 
 def _reports_list_html(sessions):
+    """历史报告列表：统计条 + 搜索/过滤/排序 + 专注占比/预警列 + CSV 导出/删除。"""
     rows = []
+    total_dur = 0.0
+    scored = []
     for s in sessions:
         sid = _esc(str(s["id"]))
         started = time.strftime("%Y-%m-%d %H:%M", time.localtime(s["started_at"] or 0))
         dur = s["duration"] or 0.0
+        total_dur += float(dur)
         dur_txt = f"{int(dur // 60)}分{int(dur % 60):02d}秒"
         avg = f"{s['avg_score']:.1f}" if s["avg_score"] is not None else "-"
+        if s["avg_score"] is not None:
+            scored.append((float(s["avg_score"]), str(s["id"]), dur))
+        sm = s.get("summary") or {}
+        fr = sm.get("focus_ratio")
+        fr_txt = f"{float(fr) * 100:.0f}%" if isinstance(fr, (int, float)) else "-"
+        risk_n = int(sm.get("risk_events") or 0)
         mode = "演示" if s["mode"] == "demo" else "摄像头"
         rows.append(
-            f'<tr data-sid="{sid}">'
+            f'<tr data-sid="{sid}" data-mode="{s["mode"]}" data-score="{avg}">'
             f'<td><a href="/report/{sid}">{sid}</a></td>'
-            f"<td>{started}</td><td class='num'>{dur_txt}</td><td class='num'>{avg}</td><td>{mode}</td>"
+            f"<td>{started}</td><td class='num'>{dur_txt}</td>"
+            f"<td class='num'>{avg}</td><td class='num'>{fr_txt}</td>"
+            f"<td class='num'>{risk_n or '-'}</td><td>{mode}</td>"
             f'<td class="ops">'
             f'<a class="btn sm" href="/api/session/{sid}/export.csv" title="导出该会话逐秒指标（Excel 兼容）">CSV</a> '
             f'<button class="del" data-sid="{sid}" title="删除该会话及其全部数据">删除</button></td></tr>'
         )
-    body = "".join(rows) or '<tr><td colspan="6" class="empty">暂无历史会话</td></tr>'
+    body = "".join(rows) or '<tr><td colspan="8" class="empty">暂无历史会话</td></tr>'
+
+    n = len(sessions)
+    best = max(scored, default=None)
+    best_html = ('<a href="/report/%s">%s（%.1f 分）</a>' % (_esc(best[1]), _esc(best[1]), best[0])
+                 if best else "--")
+    stats = "".join([
+        f'<div class="kpi"><div class="value accent">{n}</div><div class="label">会话总数</div>'
+        f'<div class="foot">最近 60 条记录</div></div>',
+        f'<div class="kpi"><div class="value accent">{int(total_dur // 3600)}h{int(total_dur % 3600 // 60):02d}m</div>'
+        f'<div class="label">累计学习时长</div><div class="foot">列表内合计</div></div>',
+        f'<div class="kpi"><div class="value">{len(scored)}</div><div class="label">有效评分会话</div>'
+        f'<div class="foot">已生成学习报告</div></div>',
+        f'<div class="kpi"><div class="value" style="font-size:17px">{best_html}</div>'
+        f'<div class="label">最佳会话</div><div class="foot">按平均注意力</div></div>',
+    ])
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1835,6 +2226,19 @@ def _reports_list_html(sessions):
 <title>慧眸认知 · 历史报告</title>
 <style>
 td.ops {{ white-space: nowrap; }}
+.kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:18px 0; }}
+.kpi {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
+       border-radius:12px; padding:14px 16px; }}
+.kpi .value {{ font-size:24px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }}
+.kpi .label {{ color:var(--muted); font-size:13px; margin-top:2px; }}
+.kpi .foot {{ color:var(--dim); font-size:12px; margin-top:4px; }}
+.kpi .value a {{ color:inherit; font-size:15px; }}
+.filters {{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px; }}
+.filters input {{ flex:1; min-width:170px; background:var(--card-2); border:1px solid var(--line);
+                 color:var(--text); border-radius:10px; padding:8px 12px; font-size:13px; outline:none; }}
+.filters input:focus {{ border-color:#22d3ee; }}
+.filters select {{ background:var(--card-2); border:1px solid var(--line); color:var(--text);
+                  border-radius:10px; padding:8px 10px; font-size:13px; outline:none; cursor:pointer; }}
 </style></head><body>
 {pages.topbar("reports")}
 <div class="page narrow">
@@ -1843,11 +2247,52 @@ td.ops {{ white-space: nowrap; }}
   <p class="meta">点击会话编号查看完整学习报告；CSV 可导出逐秒指标；「删除」连同记录/事件/评价一并清除（隐私清理）</p></div>
   <div class="actions"><a class="btn sm" href="/analytics">学习画像</a><a class="btn sm" href="/weekly">周报</a></div>
 </div>
+<div class="kpis">{stats}</div>
+<div class="filters">
+  <input id="q" placeholder="搜索会话 ID…">
+  <select id="modeSel">
+    <option value="">全部模式</option>
+    <option value="camera">摄像头</option>
+    <option value="demo">演示</option>
+  </select>
+  <select id="sortSel">
+    <option value="time">最近优先</option>
+    <option value="score">分数最高</option>
+    <option value="dur">时长最长</option>
+  </select>
+</div>
 <table class="card" style="padding:6px 10px">
-<thead><tr><th>会话</th><th>开始时间</th><th class="num">时长</th><th class="num">平均注意力</th><th>模式</th><th></th></tr></thead>
+<thead><tr><th>会话</th><th>开始时间</th><th class="num">时长</th><th class="num">平均注意力</th>
+<th class="num">专注占比</th><th class="num">预警</th><th>模式</th><th></th></tr></thead>
 <tbody id="rows">{body}</tbody></table>
 <div class="hint" style="margin-top:12px">共 {_esc(str(len(sessions)))} 个会话（最近 60 条）。删除操作不可恢复，请谨慎。</div></div>
 <script>
+const tbody = document.getElementById('rows');
+const q = document.getElementById('q'), modeSel = document.getElementById('modeSel'),
+      sortSel = document.getElementById('sortSel');
+function applyFilters() {{
+  const kw = q.value.trim().toLowerCase();
+  const mode = modeSel.value, sort = sortSel.value;
+  const trs = [...tbody.querySelectorAll('tr[data-sid]')];
+  trs.forEach(tr => {{
+    const okKw = !kw || (tr.dataset.sid || '').toLowerCase().includes(kw);
+    const okMode = !mode || tr.dataset.mode === mode;
+    tr.style.display = (okKw && okMode) ? '' : 'none';
+  }});
+  if (sort === 'score' || sort === 'dur') {{
+    trs.sort((a, b) => {{
+      if (sort === 'score') return (parseFloat(b.dataset.score) || 0) - (parseFloat(a.dataset.score) || 0);
+      const pa = a.children[2], pb = b.children[2]; // 时长列文本 "X分YY秒"
+      const toS = t => {{ const m = /([0-9]+)分([0-9]+)秒/.exec(t.textContent); return m ? (+m[1]) * 60 + (+m[2]) : 0; }};
+      return toS(pb) - toS(pa);
+    }});
+    trs.forEach(tr => tbody.appendChild(tr));
+  }}
+}}
+q.addEventListener('input', applyFilters);
+modeSel.addEventListener('change', applyFilters);
+sortSel.addEventListener('change', applyFilters);
+
 document.getElementById('rows').addEventListener('click', async (ev) => {{
   const btn = ev.target.closest('button.del');
   if (!btn) return;
@@ -1878,6 +2323,7 @@ def _mobile_html():
     return """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0b1220">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">""" + pages.CSS_LINK + """
 <title>慧眸认知 · 家长端</title>
 <style>
@@ -1914,6 +2360,11 @@ h2{font-size:14px;margin:0 0 10px}
 .tday{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
 .tday .tb{width:100%;border-radius:5px 5px 2px 2px;min-height:3px;background:var(--line)}
 .tday .tl{color:var(--dim);font-size:10.5px}
+.dots{display:flex;gap:6px;margin-top:8px}
+.dots .dt{flex:1;text-align:center;font-size:10px;color:var(--dim)}
+.dots .dt i{display:block;width:10px;height:10px;border-radius:50%;background:var(--line);margin:0 auto 3px}
+.dots .dt i.on{background:#22d4bf;background:#22d3ee;box-shadow:0 0 6px #22d3ee66}
+.vskpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
 pre.report{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.9;margin:0;color:var(--text)}
 button{background:linear-gradient(135deg,#22d3ee,var(--accent-2));color:#06121a;font-weight:700;border:none;
        border-radius:10px;padding:11px 16px;font-size:13.5px;margin-top:12px;width:100%;cursor:pointer;
@@ -1959,9 +2410,21 @@ button:active{filter:brightness(1.1)}
   <div class="week" id="week"></div>
 </section>
 
-<section class="card" style="cursor:pointer" onclick="location.href='/analytics'">
-  <h2>近 7 天注意力 <span class="pill">查看完整画像 →</span></h2>
+<section class="card">
+  <h2>近 7 天注意力与打卡 <span class="pill">查看完整画像 →</span></h2>
   <div class="trend" id="trend"><div class="week">加载中…</div></div>
+  <div class="dots" id="dots"></div>
+  <div class="week" id="trendTip">单日专注 ≥10 分钟记一次打卡 · 数据加载后显示黄金时段</div>
+</section>
+
+<section class="card" onclick="location.href='/weekly'">
+  <h2>本周 vs 上周 <span class="pill">查看完整周报 →</span></h2>
+  <div class="vskpis">
+    <div class="kpi"><div class="v" id="wFocusMin">--</div><div class="l">本周专注(分)</div></div>
+    <div class="kpi"><div class="v" id="wDelta">--</div><div class="l">较上周</div></div>
+    <div class="kpi"><div class="v" id="wAvgScore">--</div><div class="l">本周平均分</div></div>
+  </div>
+  <div class="week" id="vsSub">加载中…</div>
 </section>
 
 <section class="card">
@@ -2037,11 +2500,12 @@ async function loadReport(){
 
 async function loadTrend(){
   try{
-    const data = await (await fetch('/api/analytics/overview?days=7')).json();
+    const data = await (await fetch('/api/analytics/overview?days=14')).json();
     const daily = data.daily || [];
     const box = document.getElementById('trend');
     if(!daily.length){ box.innerHTML = '<div class="week">暂无历史数据</div>'; return; }
-    box.innerHTML = daily.map(d => {
+    const cur = daily.slice(-7), prev = daily.slice(0, 7);
+    box.innerHTML = cur.map(d => {
       const v = d.avg_score;
       const hpx = v == null ? 3 : Math.max(4, v / 100 * 74);
       const color = v == null ? 'var(--line)' : (v >= 75 ? '#22c55e' : v >= 60 ? '#2dd4bf' :
@@ -2052,6 +2516,41 @@ async function loadTrend(){
         hpx + 'px;background:' + color + '"></div><div class="tl">' +
         (d.label || '').slice(3) + '</div></div>';
     }).join('');
+    // 打卡点：单日专注 ≥10 分钟记一次（与小组打卡同口径）
+    document.getElementById('dots').innerHTML = cur.map(d =>
+      '<div class="dt"><i class="' + ((d.focus_minutes || 0) >= 10 ? 'on' : '') + '"></i>' +
+      Math.round(d.focus_minutes || 0) + '分</div>').join('');
+    // 黄金时段提示
+    const bh = (data.totals || {}).best_hour;
+    const tipEl = document.getElementById('trendTip');
+    if (bh != null) {
+      tipEl.textContent = '黄金时段 ' + String(bh).padStart(2, '0') + ':00-' +
+        String(bh + 1).padStart(2, '0') + ':00，重要任务可安排在此时段 · 单日专注 ≥10 分钟记一次打卡';
+    } else {
+      tipEl.textContent = '单日专注 ≥10 分钟记一次打卡 · 继续积累后显示黄金时段';
+    }
+    // 本周 vs 上周
+    const sum = arr => arr.reduce((a, d) => a + (d.focus_minutes || 0), 0);
+    const cf = sum(cur), pf = sum(prev);
+    document.getElementById('wFocusMin').textContent = Math.round(cf);
+    const delta = pf > 0 ? Math.round((cf - pf) / pf * 100) : null;
+    const dEl = document.getElementById('wDelta');
+    if (delta == null) {
+      dEl.textContent = pf > 0 ? '--' : '新一周';
+      dEl.style.color = 'var(--accent-2)';
+    } else {
+      dEl.textContent = (delta >= 0 ? '+' : '') + delta + '%';
+      dEl.style.color = delta >= 0 ? '#4ade80' : '#fbbf24';
+    }
+    const scored = cur.filter(d => d.avg_score != null && (d.minutes || 0) >= 1);
+    const avg = scored.length
+      ? (scored.reduce((a, d) => a + d.avg_score * d.minutes, 0) /
+         scored.reduce((a, d) => a + d.minutes, 0)).toFixed(1) : '--';
+    document.getElementById('wAvgScore').textContent = avg;
+    document.getElementById('vsSub').textContent = pf > 0
+      ? '上周专注 ' + Math.round(pf) + ' 分钟 · ' + (delta == null ? '' :
+        (delta >= 0 ? '本周继续保持，目标再 +10%' : '本周有所回落，试试恢复固定学习时段'))
+      : '上周暂无数据，本周记录将作为对比基线';
   }catch(e){ /* 趋势加载失败保持占位 */ }
 }
 
@@ -2190,6 +2689,14 @@ input{width:64px;background:var(--card-2);border:1px solid var(--line);color:var
 .att td.on{color:var(--accent-2)}
 .att td.off{color:var(--dim)}
 .seat{background:var(--card-2);border:1px solid var(--line);border-radius:14px;padding:14px}
+.tline{width:100%;height:110px;display:block}
+.risk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.risk-item{background:var(--card-2);border:1px solid #ef444455;border-radius:12px;padding:10px 13px;font-size:13px}
+.risk-item b{font-size:14px}
+.risk-item .why{color:#fca5a5;margin-top:4px;line-height:1.7}
+.risk-item.ok{border-color:#22c55e66}
+.risk-item.ok .why{color:#86efac}
+.summary-line{color:var(--muted);font-size:12.5px;margin-top:8px;line-height:1.8}
 .seat.risk{border-color:#ef444488;box-shadow:0 0 0 1px #ef444433 inset}
 .seat .top{display:flex;justify-content:space-between;align-items:baseline}
 .seat .name{font-size:15px;font-weight:600}
@@ -2224,6 +2731,7 @@ input{width:64px;background:var(--card-2);border:1px solid var(--line);color:var
   <div class="kpi"><div class="kpi-value" id="kFocus">--</div><div class="kpi-label">专注率（当前专注人数占比）</div></div>
   <div class="kpi"><div class="kpi-value" id="kRisk">--</div><div class="kpi-label">需关注人数</div></div>
   <div class="kpi"><div class="kpi-value" id="kArrived">--</div><div class="kpi-label">到课人数（累计签到）</div></div>
+  <div class="kpi"><div class="kpi-value" id="kDur">--</div><div class="kpi-label">课堂时长</div></div>
 </div>
 
 <section class="card">
@@ -2233,12 +2741,24 @@ input{width:64px;background:var(--card-2);border:1px solid var(--line);color:var
 </section>
 
 <section class="card">
-  <h2>逐人注意力（座位布局视图）</h2>
-  <div id="grid"><div class="empty">点击「开始课堂」启动逐人统计。</div></div>
+  <h2>班级平均注意力时间线 <span class="chip" style="margin-left:8px">近 8 分钟</span></h2>
+  <div id="timeline"><div class="empty">开始课堂后自动记录班级均分走势。</div></div>
 </section>
 
 <section class="card">
-  <h2>考勤签到 <span class="chip" id="attSummary" style="margin-left:8px">—</span></h2>
+  <h2>重点关注</h2>
+  <div class="risk-list" id="riskList"><div class="empty">开始课堂后，状态不佳的学生会出现在这里。</div></div>
+</section>
+
+<section class="card">
+  <h2>逐人注意力（座位布局视图）</h2>
+  <div id="grid"><div class="empty">点击「开始课堂」启动逐人统计。</div></div>
+  <div class="summary-line" id="sumLine"></div>
+</section>
+
+<section class="card">
+  <h2>考勤签到 <span class="chip" id="attSummary" style="margin-left:8px">—</span>
+    <button style="float:right" onclick="exportCsv()">导出课堂小结 CSV</button></h2>
   <table class="att"><thead><tr><th>座位</th><th>姓名</th><th>签到时间</th><th>累计在场</th><th>专注占比</th><th>状态</th></tr></thead>
   <tbody id="attRows"><tr><td colspan="6" class="empty">点击「开始课堂」后自动记录签到。</td></tr></tbody></table>
 </section>
@@ -2248,9 +2768,82 @@ const COLORS = {focused:'#22c55e', normal:'#38bdf8', distracted:'#f59e0b',
                 fatigued:'#a78bfa', away:'var(--dim)'};
 const LABELS = {focused:'专注', normal:'一般', distracted:'分心', fatigued:'疲劳', away:'离开'};
 let timer = null, lastBoard = null;
+let avgHist = [];        // 班级均分时间线样本 {t, v}
+let classStart = null;   // 课堂开始时间（秒）
 
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g,
   c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function drawTimeline(){
+  if (avgHist.length < 2){ return; }
+  const W = 900, H = 110, padL = 30, padR = 8, padT = 8, padB = 18;
+  const t0 = avgHist[0].t, t1 = Math.max(avgHist[avgHist.length-1].t, t0 + 30);
+  const span = Math.max(1, t1 - t0);
+  const x = t => padL + (W - padL - padR) * (t - t0) / span;
+  const y = v => padT + (H - padT - padB) * (1 - Math.max(0, Math.min(100, v)) / 100);
+  const pts = avgHist.map(p => x(p.t).toFixed(1) + ',' + y(p.v).toFixed(1)).join(' ');
+  const area = 'M' + x(t0).toFixed(1) + ',' + (H - padB) + ' L' +
+    avgHist.map(p => x(p.t).toFixed(1) + ',' + y(p.v).toFixed(1)).join(' L') +
+    ' L' + x(avgHist[avgHist.length-1].t).toFixed(1) + ',' + (H - padB) + ' Z';
+  const grid = [25, 50, 75].map(g =>
+    '<line x1="' + padL + '" y1="' + y(g) + '" x2="' + (W - padR) + '" y2="' + y(g) +
+    '" stroke="var(--line-soft)" stroke-dasharray="3 4"/>' +
+    '<text x="2" y="' + (y(g) + 3) + '" font-size="9" fill="var(--dim)">' + g + '</text>').join('');
+  const last = avgHist[avgHist.length - 1];
+  document.getElementById('timeline').innerHTML =
+    '<svg class="tline" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+    grid +
+    '<polygon points="' + area + '" fill="rgba(34,211,238,.10)"/>' +
+    '<polyline points="' + pts + '" fill="none" stroke="#22d3ee" stroke-width="2"/>' +
+    '<circle cx="' + x(last.t).toFixed(1) + '" cy="' + y(last.v).toFixed(1) + '" r="3.5" fill="#22d3ee"/>' +
+    '<text x="' + Math.min(W - 40, x(last.t) + 6).toFixed(1) + '" y="' + (y(last.v) - 6).toFixed(1) +
+    '" font-size="11" font-weight="700" fill="#7dd3fc">' + last.v.toFixed(1) + '</text>' +
+    '</svg>';
+}
+
+function renderRisk(rows){
+  const box = document.getElementById('riskList');
+  const risky = rows.filter(r => r.present &&
+    (r.score < 55 || r.state === 'distracted' || r.state === 'fatigued'));
+  if (!rows.length){
+    box.innerHTML = '<div class="empty">开始课堂后，状态不佳的学生会出现在这里。</div>';
+    return;
+  }
+  if (!risky.length){
+    box.innerHTML = '<div class="risk-item ok"><b>全班状态良好</b>' +
+      '<div class="why">没有学生需要重点关注，继续保持。</div></div>';
+    return;
+  }
+  risky.sort((a, b) => a.score - b.score);
+  box.innerHTML = risky.map(r => {
+    const why = [];
+    if (r.state === 'distracted') why.push('处于分心状态');
+    if (r.state === 'fatigued') why.push('出现疲劳迹象');
+    if (r.score < 55) why.push('平均注意力 ' + r.score.toFixed(1) + ' 分偏低');
+    if ((r.focus_ratio || 0) < 0.4) why.push('专注占比仅 ' + Math.round(r.focus_ratio * 100) + '%');
+    return '<div class="risk-item"><b>' + esc(r.name) + '（' + esc(r.seat) + '）</b>' +
+      '<div class="why">' + why.join('；') + '</div></div>';
+  }).join('');
+}
+
+function exportCsv(){
+  const b = lastBoard;
+  if (!b || !b.rows || !b.rows.length){ alert('暂无课堂数据，先开始一次课堂。'); return; }
+  const lines = ['座位,姓名,签到时间,累计在场(秒),专注占比(%),平均注意力,当前状态,是否到课'];
+  b.rows.forEach(r => {
+    const came = r.first_seen != null;
+    const t = came ? new Date(r.first_seen * 1000).toTimeString().slice(0, 8) : '';
+    lines.push([r.seat, r.name, t, Math.round(r.present_s || 0),
+      Math.round((r.focus_ratio || 0) * 100),
+      r.present ? r.score.toFixed(1) : '', r.present ? r.state_label : '', came ? '是' : '否'].join(','));
+  });
+  const blob = new Blob(['\\ufeff' + lines.join('\\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '课堂小结_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 
 function sparkSvg(hist){
   if(!hist || hist.length < 2) return '';
@@ -2290,6 +2883,24 @@ function render(b){
   document.getElementById('kArrived').textContent = att.of
     ? att.arrived + ' / ' + att.of : '--';
 
+  // 班级均分时间线（每 2s 采样，保留近 240 个样本 ≈ 8 分钟）
+  if (b.active && b.class_avg != null) {
+    const nowS = Date.now() / 1000;
+    if (!classStart) {
+      const firsts = rows.map(r => r.first_seen).filter(v => v != null);
+      classStart = firsts.length ? Math.min(...firsts) : nowS;
+    }
+    if (!avgHist.length || nowS - avgHist[avgHist.length - 1].t >= 2) {
+      avgHist.push({t: nowS, v: b.class_avg});
+      if (avgHist.length > 240) avgHist.shift();
+    }
+    drawTimeline();
+    document.getElementById('kDur').textContent = fmtPS(nowS - classStart);
+  } else if (!b.active && classStart && avgHist.length) {
+    document.getElementById('kDur').textContent = fmtPS(avgHist[avgHist.length - 1].t - classStart);
+  }
+  renderRisk(rows);
+
   const total = Object.values(dist).reduce((a, x) => a + x, 0) || 1;
   document.getElementById('distbar').innerHTML = Object.keys(LABELS).map(k =>
     dist[k] ? '<i style="width:' + (dist[k] / total * 100) + '%;background:' + COLORS[k] + '"></i>' : ''
@@ -2308,6 +2919,14 @@ function render(b){
   document.getElementById('grid').innerHTML = rows.length
     ? seatHtml
     : '<div class="empty">暂无学生数据。</div>';
+
+  const cameN = rows.filter(r => r.first_seen != null).length;
+  document.getElementById('sumLine').textContent = rows.length
+    ? '课堂小结：到课 ' + cameN + ' / ' + rows.length +
+      ' · 班级平均 ' + (b.class_avg == null ? '--' : b.class_avg.toFixed(1)) + ' 分' +
+      ' · 专注率 ' + (b.focus_ratio == null ? '--' : Math.round(b.focus_ratio * 100) + '%') +
+      ' · 需关注 ' + (b.at_risk || []).length + ' 人'
+    : '';
 
   // 考勤签到表
   document.getElementById('attSummary').textContent = att.of
@@ -2349,6 +2968,8 @@ async function startClass(){
   const seats = parseInt(document.getElementById('seats').value || '6', 10);
   await fetch('/api/classroom/start', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({seats: seats})});
+  classStart = Date.now() / 1000;
+  avgHist = [];
   if(timer) clearInterval(timer);
   timer = setInterval(refresh, 1500);
   refresh();
@@ -2378,8 +2999,11 @@ body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei"
      min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden}
 .top{display:flex;justify-content:flex-end;gap:18px;align-items:center;padding:12px 34px;
      border-bottom:1px solid #14203a;color:var(--muted);font-size:14px}
+.datebox{margin-right:auto;color:#7dd3fc;font-weight:600}
+.motto{color:var(--muted);font-size:13.5px;transition:opacity .6s}
 .main{flex:1;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:18px;padding:22px 34px}
-@media(max-width:1100px){.main{grid-template-columns:1fr}}
+.main2{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:0 34px 22px}
+@media(max-width:1100px){.main,.main2{grid-template-columns:1fr}}
 .panel{background:#0c1626;border:1px solid #16233c;border-radius:20px;padding:22px 26px;
        display:flex;flex-direction:column;justify-content:center;gap:14px}
 .big{display:flex;align-items:center;gap:30px;justify-content:center}
@@ -2414,6 +3038,8 @@ body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei"
 .conn.on{background:#22c55e}
 </style></head><body>""" + pages.topbar("screen") + """
 <div class="top">
+  <span class="datebox" id="dateBox">--</span>
+  <span class="motto" id="motto"></span>
   <span><i class="conn" id="dot"></i><span id="connText">连接中…</span></span>
   <span id="clock">--:--:--</span>
   <button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()"
@@ -2472,7 +3098,20 @@ body{margin:0;background:#070d18;color:var(--text);font-family:"Microsoft YaHei"
       <div class="kpi"><div class="v" id="kTodaySess">--</div><div class="l">今日会话</div></div>
       <div class="kpi"><div class="v" id="wAvg">--</div><div class="l">7 日均分</div></div>
       <div class="kpi"><div class="v" id="wFocus">--</div><div class="l">7 日专注(分钟)</div></div>
+      <div class="kpi"><div class="v" id="wHour">--</div><div class="l">黄金时段</div></div>
+      <div class="kpi"><div class="v" id="wTotal">--</div><div class="l">累计专注(小时)</div></div>
     </div>
+  </section>
+</div>
+
+<div class="main2">
+  <section class="panel">
+    <h2>成就徽章 <span id="achTitle" style="color:var(--accent-2)"></span></h2>
+    <div id="achRow" style="display:flex;flex-wrap:wrap;gap:8px"><span style="color:var(--dim);font-size:13px">加载中…</span></div>
+  </section>
+  <section class="panel" id="groupPanel" style="display:none">
+    <h2>学习小组排行 <span style="color:var(--dim);font-size:12px">仅同步数值、无画面</span></h2>
+    <div id="groupBoard" style="font-size:14px"></div>
   </section>
 </div>
 
@@ -2495,6 +3134,36 @@ function setConn(on, text){
 setInterval(() => {
   document.getElementById('clock').textContent = new Date().toLocaleTimeString();
 }, 500);
+
+// 顶部日期 + 学习格言轮播（投影场景更有氛围）
+const MOTTOS = [
+  '专注是这个时代最稀缺的能力',
+  '每一次不分心，都是在为未来的自己加分',
+  '保持节奏，胜过偶尔的爆发',
+  '今天的专注时长，就是明天的底气',
+  '把手机放远一点，把梦想拉近一点',
+  '学习不难，难的是开始——你已经开始了',
+  '复利不止在钱上，也在每一天的专注里',
+];
+let mottoIdx = 0;
+function tickDate(){
+  const d = new Date();
+  const wd = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];
+  document.getElementById('dateBox').textContent =
+    d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 · ' + wd;
+}
+function tickMotto(){
+  const el = document.getElementById('motto');
+  el.style.opacity = '0';
+  setTimeout(() => {
+    mottoIdx = (mottoIdx + 1) % MOTTOS.length;
+    el.textContent = '「 ' + MOTTOS[mottoIdx] + ' 」';
+    el.style.opacity = '1';
+  }, 600);
+}
+tickDate(); tickMotto();
+setInterval(tickDate, 30000);
+setInterval(tickMotto, 30000);
 
 function renderMetrics(m){
   const score = Math.round(m.score || 0);
@@ -2576,9 +3245,58 @@ async function loadWeek(){
       today.sessions != null ? today.sessions + ' 个' : '--';
     document.getElementById('wAvg').textContent = t.avg_score == null ? '--' : t.avg_score;
     document.getElementById('wFocus').textContent = t.focus_minutes == null ? '--' : t.focus_minutes;
+    const bh = t.best_hour;
+    document.getElementById('wHour').textContent =
+      bh != null ? (String(bh).padStart(2, '0') + ':00-' + String(bh + 1).padStart(2, '0') + ':00') : '--';
+    document.getElementById('wTotal').textContent =
+      t.focus_minutes != null ? ((t.focus_minutes / 60).toFixed(1)) : '--';
   }catch(e){}
 }
 loadWeek(); setInterval(loadWeek, 60000);
+
+async function loadBadges(){
+  try{
+    const a = await (await fetch('/api/achievements')).json();
+    document.getElementById('achTitle').textContent =
+      '已解锁 ' + (a.earned || 0) + ' / ' + (a.total || 0);
+    const badges = (a.badges || []);
+    // 已解锁在前，其余展示进度前 6 个
+    badges.sort((x, y) => (y.earned - x.earned) || (y.progress - x.progress));
+    document.getElementById('achRow').innerHTML = badges.slice(0, 10).map(b => {
+      const pct = Math.round((b.progress || 0) * 100);
+      const col = b.earned ? '#2dd4bf' : 'var(--dim)';
+      return '<div style="min-width:150px;background:#0a1220;border:1px solid ' +
+        (b.earned ? '#2dd4bf55' : '#14203a') + ';border-radius:12px;padding:9px 12px">' +
+        '<div style="font-size:13.5px;font-weight:700;color:' + (b.earned ? '#2dd4bf' : 'var(--text)') + '">' +
+        (b.earned ? '★ ' : '') + String(b.name).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) + '</div>' +
+        '<div style="height:5px;background:#14203a;border-radius:3px;margin-top:6px;overflow:hidden">' +
+        '<i style="display:block;height:100%;width:' + pct + '%;background:linear-gradient(90deg,#22d3ee,#2dd4bf)"></i></div>' +
+        '<div style="font-size:11px;color:var(--dim);margin-top:4px">' + b.value + ' / ' + b.target + ' ' + b.unit + '</div></div>';
+    }).join('');
+  }catch(e){}
+}
+loadBadges(); setInterval(loadBadges, 60000);
+
+async function loadGroup(){
+  try{
+    const b = await (await fetch('/api/group/board')).json();
+    const board = b.board || b;
+    const members = (board && board.members) || [];
+    const panel = document.getElementById('groupPanel');
+    if (!members.length){ panel.style.display = 'none'; return; }
+    panel.style.display = '';
+    document.getElementById('groupBoard').innerHTML =
+      '<div style="color:var(--dim);font-size:12.5px;margin-bottom:8px">小组码 ' +
+      String(board.code || '--') + ' · 在线 ' + members.filter(m => m.online).length + '/' + members.length + '</div>' +
+      members.slice(0, 5).map(m => {
+        const col = m.online ? '#22c55e' : 'var(--dim)';
+        return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed #14203a">' +
+          '<span>№' + m.rank + ' ' + String(m.name).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) + '</span>' +
+          '<span style="color:' + col + '">' + (Number(m.score) || 0).toFixed(1) + ' 分</span></div>';
+      }).join('');
+  }catch(e){ /* 未加入小组时静默隐藏 */ }
+}
+loadGroup(); setInterval(loadGroup, 10000);
 
 (function connect(){
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
@@ -2645,6 +3363,19 @@ input:focus{border-color:#22d3ee}
 .marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .marks span{font-size:12px;color:#fbbf24;border:1px solid #fbbf2455;border-radius:999px;
             padding:2px 10px}
+.sparklive{position:absolute;left:0;right:0;bottom:6px;height:34px;opacity:.85;pointer-events:none}
+.logbox{max-height:230px;overflow-y:auto;font-size:12.5px;line-height:1.9}
+.logbox .lg{display:flex;gap:8px;padding:5px 8px;border-bottom:1px dashed var(--line)}
+.logbox .lg .t{color:var(--dim);flex:none;font-family:var(--mono)}
+.logbox .lg.act{color:#fbbf24}
+.logbox .lg.rec{color:#86efac}
+.codebox{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+         padding:12px 12px 8px;margin-top:10px}
+.codebox pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.8;
+             font-family:var(--mono),monospace;color:#a5f3fc}
+.codebox .copy{position:absolute;top:8px;right:8px;background:var(--card-hover);border:1px solid var(--line);
+               color:var(--muted);border-radius:8px;padding:3px 10px;font-size:11.5px;cursor:pointer}
+.codebox .copy:hover{color:#22d3ee;border-color:#22d3ee}
 .kv{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);
     padding:7px 0;border-bottom:1px dashed var(--line)}
 .kv b{color:var(--text)}
@@ -2670,6 +3401,7 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
         <div class="sm" id="ovSub">检测到注意力下降，已暂停播放</div>
       </div>
       <div class="speed" id="speedTag">已降速 0.75x</div>
+      <svg class="sparklive" id="liveSpark" preserveAspectRatio="none" viewBox="0 0 300 34"></svg>
       <div class="bar"><i id="progress"></i></div>
     </div>
     <div class="controls">
@@ -2683,10 +3415,11 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
     <div class="controls" style="margin-top:8px">
       <input id="chInput" placeholder="章节标题（如：例 3 · 顶点式）">
       <button onclick="markChapter()">打点本章</button>
+      <button onclick="exportChapters()">导出章节 CSV</button>
     </div>
     <div class="marks" id="marks"></div>
     <div class="desc" id="markTip" style="margin-top:6px">打点后，学习报告「课程低谷定位」会自动把注意力低谷对齐到课程内容。</div>
-    <div class="note">演示：按 <b>1 / 2 / 3</b> 可一键触发。播放器监听到状态变化后自动暂停或降速；
+    <div class="note">演示：按 <b>1 / 2 / 3 / 4</b> 触发分心/疲劳/干扰/离开，<b>0</b> 恢复正常。播放器监听到状态变化后自动暂停或降速；
     主动干预 + 番茄钟 + 分心预测，形成「感知 → 决策 → 干预」闭环。</div>
   </section>
 
@@ -2703,6 +3436,26 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
     </div>
     <div class="note">嵌入代码：<br><code>&lt;iframe src="http://你的IP:8012/widget"&gt;&lt;/iframe&gt;</code></div>
   </section>
+
+  <section class="card">
+    <h2 style="font-size:15px;margin:0 0 10px">接入代码（两步接入任何网课平台）</h2>
+    <p class="meta" style="margin:0">① 一行 iframe 嵌入状态卡片：</p>
+    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codeIframe">&lt;iframe src="http://你的IP:8012/widget" style="width:360px;height:120px;border:0"&gt;&lt;/iframe&gt;</pre></div>
+    <p class="meta" style="margin:12px 0 0">② 轮询 <code>/api/live</code> 实现主动干预（分心暂停 / 疲劳降速）：</p>
+    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codePoll">setInterval(async () => {
+  const s = (await (await fetch('/api/live')).json()).session || {};
+  if (s.state === 'distracted') player.pause();   // 分心 → 暂停
+  if (s.state === 'fatigued')   player.rate(0.75); // 疲劳 → 降速
+}, 1500);</pre></div>
+    <p class="meta" style="margin:12px 0 0">也可用 WebSocket <code>/ws</code> 推送（10Hz，无需轮询）。
+    打点接口 <code>POST /api/session/chapter</code> 可把课程章节与注意力曲线对齐。</p>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:15px;margin:0 0 10px">干预事件日志 <span class="pill" id="logCount">0</span>
+      <button style="float:right" onclick="document.getElementById('logBox').innerHTML=''">清空</button></h2>
+    <div class="logbox" id="logBox"><div class="lg"><span class="t">--:--:--</span>等待状态变化…（模拟触发 1/2/3/4/0 可看到播放器的自动干预）</div></div>
+  </section>
 </div>
 
 <script>
@@ -2712,6 +3465,46 @@ const speedTag = document.getElementById('speedTag');
 const progressEl = document.getElementById('progress');
 const toggleBtn = document.getElementById('toggleBtn');
 const playLayer = document.getElementById('playLayer');
+
+// ---- 干预事件日志（给集成方看播放器收到什么、何时干预）----
+let logN = 0;
+function logLine(text, cls){
+  const box = document.getElementById('logBox');
+  if (box.firstChild && box.firstChild.textContent.indexOf('等待状态变化') >= 0) box.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'lg' + (cls ? ' ' + cls : '');
+  div.innerHTML = '<span class="t">' + new Date().toTimeString().slice(0, 8) + '</span><span>' +
+    String(text).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) + '</span>';
+  box.insertBefore(div, box.firstChild);
+  while (box.children.length > 30) box.removeChild(box.lastChild);
+  document.getElementById('logCount').textContent = ++logN;
+}
+
+// ---- 播放器底部实时注意力曲线 ----
+const sparkData = [];
+function drawSpark(){
+  const svg = document.getElementById('liveSpark');
+  if (sparkData.length < 2){ svg.innerHTML = ''; return; }
+  const n = sparkData.length;
+  const pts = sparkData.map((v, i) =>
+    (300 * i / (n - 1)).toFixed(1) + ',' + (32 - Math.max(0, Math.min(100, v)) / 100 * 30).toFixed(1));
+  svg.innerHTML = '<polygon points="0,34 ' + pts.join(' ') + ' 300,34" fill="rgba(45,212,191,.18)"/>' +
+    '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#2dd4bf" stroke-width="1.6"/>';
+}
+
+function copyCode(btn){
+  const pre = btn.parentElement.querySelector('pre');
+  const txt = pre.textContent;
+  const done = () => { btn.textContent = '已复制'; setTimeout(() => btn.textContent = '复制', 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(() => {});
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    ta.remove();
+  }
+}
 
 function setPlaying(v){
   playing = v;
@@ -2747,6 +3540,13 @@ async function poll(){
     document.getElementById('kRisk').textContent = f.risk!=null ? Math.round(f.risk*100)+'%' : '--';
     document.getElementById('kExpr').textContent = e.label_cn || '--';
 
+    // 播放器底部实时注意力曲线（最近 60 个采样 ≈ 90 秒）
+    if (s.session_active) {
+      sparkData.push(s.score || 0);
+      if (sparkData.length > 60) sparkData.shift();
+      drawSpark();
+    }
+
     if(st !== wasState && s.session_active){
       wasState = st;
       if(st === 'distracted' || st === 'away'){
@@ -2758,14 +3558,22 @@ async function poll(){
           ? '检测到暂时离开，暂停播放等待回来'
           : '检测到注意力下降，已暂停播放并提醒';
         speedTag.style.display = 'none'; speed = 1;
+        logLine(st === 'away'
+          ? '状态 → 暂时离开：player.pause()（回来后自动恢复）'
+          : '状态 → 分心：player.pause() 并提醒学生', 'act');
       } else if(st === 'fatigued'){
         speed = 0.75;
         speedTag.style.display = 'block';
         speedTag.textContent = '已降速 0.75x';
         if(!playing) setPlaying(true);
+        logLine('状态 → 疲劳：player.rate(0.75) 降速播放', 'act');
       } else if(st === 'focused'){
+        const resumed = autoPaused;
         speed = 1; speedTag.style.display = 'none';
-        if(autoPaused){ setPlaying(true); autoPaused = false; }
+        if(resumed){ setPlaying(true); autoPaused = false; }
+        logLine('状态 → 恢复专注：player.rate(1)' + (resumed ? '，恢复播放' : '，继续正常播放'), 'rec');
+      } else {
+        logLine('状态 → ' + (s.state_label || st), '');
       }
     }
   }catch(e){}
@@ -2809,6 +3617,21 @@ async function markChapter(){
 document.getElementById('chInput').addEventListener('keydown', ev => {
   if(ev.key === 'Enter') markChapter();
 });
+
+function exportChapters(){
+  if (!chapters.length){ alert('还没有章节打点，先打点本章。'); return; }
+  const lines = ['序号,会话时间(秒),会话时间,视频时间(秒),视频时间,章节标题'];
+  chapters.forEach((c, i) => {
+    lines.push([i + 1, Math.round(c.t), fmtTs(c.t), Math.round(c.course_pos || 0),
+      fmtTs(c.course_pos || 0), '"' + String(c.title).replace(/"/g, '""') + '"'].join(','));
+  });
+  const blob = new Blob(['\\ufeff' + lines.join('\\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '章节打点_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 </script>
 </div></body></html>"""
 

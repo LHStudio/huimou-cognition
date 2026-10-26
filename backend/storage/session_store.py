@@ -361,7 +361,8 @@ class SessionStore:
             out.append({"session_id": sid, "created_at": created, "engine": eng,
                         "total_score": d.get("total_score"),
                         "grade_label": d.get("grade_label"),
-                        "headline": d.get("headline")})
+                        "headline": d.get("headline"),
+                        "stats": d.get("stats")})
         return out
 
     def delete_session(self, sid):
