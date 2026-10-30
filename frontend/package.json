@@ -1,0 +1,20 @@
+{
+  "name": "huimou-coach",
+  "private": true,
+  "type": "module",
+  "version": "1.11.0",
+  "description": "慧眸认知 · AI 学习教练工作台（Vue 3 + Vite + Pinia 构建到 static/coach/）",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "vue": "^3.5.13",
+    "pinia": "^2.3.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0",
+    "@vitejs/plugin-vue": "^5.2.0"
+  }
+}

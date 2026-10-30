@@ -46,3 +46,8 @@ id_ed25519
 # 用户本地课程资料/错题本（个人内容，不入库）
 data/notes/
 data/settings.json
+data/plan.json
+
+# AI 教练工作台前端工程（构建产物 static/coach/ 入库，node_modules 不入库）
+frontend/node_modules/
+frontend/.vite/

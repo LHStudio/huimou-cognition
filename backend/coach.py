@@ -20,6 +20,8 @@ import threading
 import time
 import urllib.request
 
+import config as app_config
+
 from backend import achievements as achievements_mod
 from backend import analytics as analytics_mod
 from backend.report import svg_charts as svg
@@ -753,6 +755,166 @@ def _agent_chat(cfg, question, bundle, ctx, history):
     return (msg.get("content") or "").strip()[:MAX_ANSWER], tools_used
 
 
+# ---------------------------------------------------------- 流式接口（v1.11）
+def _http_chat_stream(cfg, payload):
+    """流式版 _http_chat：OpenAI 兼容 SSE，逐行解析 `data: {json}` 与 `data: [DONE]`。
+
+    payload 需已含 "stream": true。逐个 yield choices[0].delta 对象；
+    content 增量与 tool_calls 分片（按 index 聚合 id/function.name/arguments）
+    由调用方完成。
+    """
+    url = str(cfg.llm_base_url).rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+    key = str(getattr(cfg, "llm_api_key", "") or "")
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                 headers=headers, method="POST")
+    timeout = _f(getattr(cfg, "llm_timeout_s", 30), 30.0)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        for raw in resp:  # HTTPResponse 可按行迭代（bytes）
+            line = raw.decode("utf-8", errors="replace").strip()
+            if not line.startswith("data:"):
+                continue  # 空行 / 注释行 / 其他 SSE 字段
+            data_str = line[len("data:"):].strip()
+            if data_str == "[DONE]":
+                break
+            try:
+                data = json.loads(data_str)
+            except (ValueError, TypeError):
+                continue
+            choices = data.get("choices") or []
+            delta = ((choices[0] if choices else {}) or {}).get("delta") or {}
+            if delta:
+                yield delta
+
+
+def _stream_round(cfg, payload):
+    """一轮流式调用：返回 (content 增量列表, 按 index 聚合排序的 tool_calls 列表)。"""
+    content_parts, calls_map = [], {}
+    for delta in _http_chat_stream(cfg, payload):
+        piece = str(delta.get("content") or "")
+        if piece:
+            content_parts.append(piece)
+        for tc in delta.get("tool_calls") or []:
+            try:
+                idx = int(tc.get("index") or 0)
+            except (TypeError, ValueError):
+                idx = 0
+            slot = calls_map.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+            if tc.get("id"):
+                slot["id"] = str(tc["id"])
+            fn = tc.get("function") or {}
+            if fn.get("name"):
+                slot["name"] = str(fn["name"])
+            slot["arguments"] += str(fn.get("arguments") or "")
+    calls = [calls_map[i] for i in sorted(calls_map)]
+    return content_parts, calls
+
+
+def _agent_chat_stream(cfg, question, bundle, ctx, history):
+    """流式版工具调用循环（generator）：事件语义与 _agent_chat 一致。
+
+    逐个 yield 事件 dict：
+        {"type": "phase", "phase": "thinking"}              进入推理
+        {"type": "text",  "text": 增量}                      回答内容增量
+        {"type": "tool",  "tool": {name, args, ok, ms, brief}}  工具执行结果
+        {"type": "final", "answer", "source", "model", "tools"}  收尾
+    多轮工具调用：每轮流式收集 content 与 tool_calls；有 tool_calls 执行并
+    继续；无 tool_calls 时把流式 content 增量直接透传后收尾。
+    """
+    messages = ([{"role": "system", "content": _AGENT_SYSTEM}]
+                + list(history or [])
+                + [{"role": "user", "content": "【数据摘要】%s\n【用户问题】%s"
+                                               % (_mini_digest(bundle), question)}])
+    tools_used = []
+    rounds = max(1, int(getattr(cfg, "llm_agent_rounds", 4) or 4))
+    for _ in range(rounds):
+        payload = {
+            "model": cfg.llm_model,
+            "messages": messages,
+            "tools": _AGENT_TOOLS,
+            "tool_choice": "auto",
+            "stream": True,
+            "temperature": 0.4,
+            "max_tokens": 900,
+        }
+        parts, calls = _stream_round(cfg, payload)
+        if not calls:
+            text = "".join(parts).strip()[:MAX_ANSWER]
+            yield {"type": "text", "text": text}
+            yield _final_event(text, "llm", tools_used, cfg)
+            return
+        calls = [dict(c, id=c["id"] or "call_%d" % i) for i, c in enumerate(calls)]
+        messages.append({"role": "assistant", "content": "".join(parts),
+                         "tool_calls": [{"id": c["id"], "type": "function",
+                                         "function": {"name": c["name"],
+                                                      "arguments": c["arguments"]}}
+                                        for c in calls]})
+        for call in calls[:4]:
+            name = call["name"]
+            try:
+                args = json.loads(call["arguments"] or "{}")
+                if not isinstance(args, dict):
+                    args = {}
+            except Exception:
+                args = {}
+            t0 = time.time()
+            try:
+                result = _run_tool(name, args, ctx)
+                ok = not (isinstance(result, dict) and result.get("error"))
+            except Exception as exc:
+                result, ok = {"error": _brief_error(exc)}, False
+            record = {"name": name, "args": args, "ok": ok,
+                      "ms": int((time.time() - t0) * 1000),
+                      "brief": _short(json.dumps(result, ensure_ascii=False,
+                                                 default=str), 200)}
+            tools_used.append(record)
+            yield {"type": "tool", "tool": record}
+            messages.append({"role": "tool",
+                             "tool_call_id": str(call["id"]),
+                             "content": _short(json.dumps(result, ensure_ascii=False,
+                                                          default=str), 2400)})
+    # 轮次耗尽：强制其基于已取到的数据总结（同样走流式，不再给工具）
+    payload = {
+        "model": cfg.llm_model,
+        "messages": messages + [{"role": "user",
+                                 "content": "请基于已经获取到的数据直接给出最终回答。"}],
+        "stream": True,
+        "temperature": 0.4,
+        "max_tokens": 900,
+    }
+    parts, _disc = _stream_round(cfg, payload)
+    text = "".join(parts).strip()[:MAX_ANSWER]
+    yield {"type": "text", "text": text}
+    yield _final_event(text, "llm", tools_used, cfg)
+
+
+def _final_event(answer, source, tools, cfg=None):
+    """final 收尾事件：回传完整回答、来源、模型名与工具记录列表。"""
+    model = ""
+    if cfg is not None and source == "llm":
+        model = str(getattr(cfg, "llm_model", "") or "")
+    return {"type": "final", "answer": str(answer or ""), "source": source,
+            "model": model, "tools": list(tools or [])}
+
+
+def _typewriter_chunks(text, size=16):
+    """把完整文本切成约 size 字小块（离线打字机效果用）。"""
+    text = str(text or "")
+    return [text[i:i + size] for i in range(0, len(text), size)]
+
+
+def _offline_stream(question, bundle):
+    """离线规则引擎的流式版：整段语切成 ~16 字小块逐块推送（打字机效果）。"""
+    text = _offline(question, bundle)
+    yield {"type": "phase", "phase": "thinking"}
+    for chunk in _typewriter_chunks(text):
+        yield {"type": "text", "text": chunk}
+        time.sleep(0.02)
+    yield _final_event(text, "offline", [])
+
+
 # ----------------------------------------------------------------------
 def answer(store, cfg, sid, question, services=None):
     """入口：返回 {answer, source, model?, agent?, tools?}；LLM 失败自动回退离线规则引擎。
@@ -790,3 +952,256 @@ def answer(store, cfg, sid, question, services=None):
                     + "\n\n（云端模型暂不可用：%s，已自动切换本地规则引擎）" % note,
                     "source": "offline", "model": "", "llm_error": note}
     return {"answer": _offline(question, bundle), "source": "offline", "model": ""}
+
+
+def answer_stream(store, cfg, sid, question, services=None, thread_key=None):
+    """流式版 answer()（generator）：逐个 yield 事件 dict，调用方序列化为 NDJSON。
+
+    与 answer() 保持一致的回退与记忆语义：
+        engine==llm + agent      → _agent_chat_stream；异常先 yield
+          {"type":"fallback","error":...} 再接离线流；
+        engine==llm 未配 agent   → 非工具纯流式（复用 _LLM_SYSTEM 上下文拼装，
+          直推内容增量，无工具）；
+        engine==offline          → 规则引擎流（打字机效果）。
+    历史记忆：仅 agent 模式在 final 之后把 user+assistant 追加到 thread_key
+    （缺省 sid or "global"，与 answer() 一致）；plain / offline 模式不追加。
+    """
+    question = (question or "").strip()[:MAX_QUESTION]
+    bundle = build_bundle(store, sid)
+    if engine(cfg) == "llm":
+        if agent_enabled(cfg):
+            key = thread_key or sid or "global"
+            hist_limit = int(getattr(cfg, "coach_history_max", 12) or 12)
+            ctx = {"store": store, "cfg": cfg, "sid": sid,
+                   "services": services or {}}
+            final = None
+            try:
+                for ev in _agent_chat_stream(cfg, question, bundle, ctx,
+                                             _history_get(key, hist_limit)):
+                    if ev.get("type") == "final":
+                        final = ev
+                    yield ev
+            except Exception as exc:
+                yield {"type": "fallback", "error": _brief_error(exc)}
+                for ev in _offline_stream(question, bundle):
+                    yield ev
+                return
+            if final and final.get("answer"):
+                _history_append(key, "user", question, hist_limit)
+                _history_append(key, "assistant", final["answer"], hist_limit)
+            return
+        # 未配置 agent：纯问答流式（无工具），逐增量透传，最终一次性收尾
+        payload = {
+            "model": cfg.llm_model,
+            "messages": [
+                {"role": "system", "content": _LLM_SYSTEM},
+                {"role": "user", "content": "【统计 JSON】%s\n\n【用户问题】%s" % (
+                    json.dumps(_llm_context(bundle), ensure_ascii=False), question)},
+            ],
+            "stream": True,
+            "temperature": 0.4,
+            "max_tokens": 700,
+        }
+        try:
+            parts = []
+            for delta in _http_chat_stream(cfg, payload):
+                piece = str(delta.get("content") or "")
+                if piece:
+                    parts.append(piece)
+                    yield {"type": "text", "text": piece}
+            text = "".join(parts)[:MAX_ANSWER]
+            if text:
+                yield _final_event(text, "llm", [], cfg)
+                return
+        except Exception as exc:
+            yield {"type": "fallback", "error": _brief_error(exc)}
+    # 离线兜底（engine==offline，或 LLM 空响应/异常）
+    for ev in _offline_stream(question, bundle):
+        yield ev
+
+
+# ----------------------------------------------------------------------
+# 学习计划（v1.11）：LLM 生成 4-6 条待执行学习计划，失败回退规则引擎；
+# 持久化到 data/plan.json（与 settings.json 同一 data 目录）
+# ----------------------------------------------------------------------
+_PLAN_SYSTEM = (
+    "你是「慧眸认知」学习状态系统的学习计划规划师。基于给定的学习统计数据，"
+    "生成 4-6 条今天的具体学习计划：每条 text 不超过 36 字、可直接执行，"
+    "并引用数据中的具体数字（分数/分钟/次数）；tag 只能取「专注|休息|复盘|弱点|纠错」之一。"
+    '只输出 JSON：{"items":[{"text":"...","tag":"专注"}]}，禁止输出任何其他文字。'
+)
+
+_PLAN_TAGS = ("专注", "休息", "复盘", "弱点", "纠错")
+
+_PLAN_LOCK = threading.Lock()
+
+
+def _plan_path():
+    """计划落盘路径：data 目录下 plan.json（目录复用 settings.json 所在目录）。"""
+    return app_config.DATA_DIR / "plan.json"
+
+
+def load_plan():
+    """读取已保存的学习计划 dict；无文件/损坏/形状不对时返回 None。"""
+    try:
+        data = json.loads(_plan_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        return data
+    return None
+
+
+def save_plan(plan):
+    """校验并落盘学习计划（服务端保证 id 存在），返回规整后的 plan dict。
+
+    校验失败抛 ValueError（app 层转 400）；文件读写用模块级 Lock 串行化。
+    """
+    if not isinstance(plan, dict):
+        raise ValueError("计划必须是 JSON 对象")
+    items = plan.get("items")
+    if not isinstance(items, list) or not items:
+        raise ValueError("items 必须是非空数组")
+    if len(items) > 20:
+        raise ValueError("计划项数量不能超过 20")
+    clean = []
+    for i, it in enumerate(items, 1):
+        if not isinstance(it, dict):
+            raise ValueError("第 %d 条计划必须是对象" % i)
+        text = str(it.get("text") or "").strip()
+        if not text:
+            raise ValueError("第 %d 条计划 text 不能为空" % i)
+        tag = str(it.get("tag") or "专注").strip() or "专注"
+        clean.append({"id": str(it.get("id") or "p%d" % i).strip() or "p%d" % i,
+                      "text": text[:100], "tag": tag[:10],
+                      "done": bool(it.get("done"))})
+    created = _f(plan.get("created_at"), 0.0)
+    out = {"created_at": created if created > 0 else _now_ts(),
+           "items": clean}
+    path = _plan_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _PLAN_LOCK:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, indent=2)
+    return out
+
+
+def clear_plan():
+    """删除 plan.json（不存在时静默成功）。删除失败保留旧文件，不致命。"""
+    with _PLAN_LOCK:
+        try:
+            _plan_path().unlink()
+        except (FileNotFoundError, OSError):
+            pass
+
+
+def _now_ts():
+    return round(time.time(), 3)
+
+
+def generate_plan(store, cfg, sid=None):
+    """生成学习计划并落盘返回：LLM 严格 JSON 优先，异常/失败/未配置走规则兜底。"""
+    items = None
+    if engine(cfg) == "llm":
+        try:
+            payload = {
+                "model": cfg.llm_model,
+                "messages": [
+                    {"role": "system", "content": _PLAN_SYSTEM},
+                    {"role": "user", "content":
+                        "【统计 JSON】%s\n请基于以上数据只输出要求的 JSON 学习计划。"
+                        % json.dumps(_llm_context(build_bundle(store, sid)),
+                                     ensure_ascii=False)},
+                ],
+                "temperature": 0.4,
+                "max_tokens": 600,
+            }
+            data = _http_chat(cfg, payload)
+            text = (((data.get("choices") or [{}])[0].get("message") or {})
+                    .get("content")) or ""
+            items = _plan_parse(text)
+        except Exception:
+            items = None
+    if not items:
+        items = _rule_plan(store, cfg)
+    return save_plan({"created_at": _now_ts(), "items": items})
+
+
+def _plan_parse(text):
+    """宽松解析模型输出 JSON：校验后规整为 4-6 条 items；形状不符返回 None。"""
+    t = str(text or "")
+    lo, hi = t.find("{"), t.rfind("}")
+    if lo < 0 or hi <= lo:
+        return None
+    try:
+        data = json.loads(t[lo:hi + 1])
+    except (ValueError, TypeError):
+        return None
+    raw = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return None
+    items = []
+    for it in raw:
+        if not isinstance(it, dict):
+            continue
+        txt = str(it.get("text") or "").strip()
+        if not txt:
+            continue
+        tag = str(it.get("tag") or "专注").strip()
+        items.append({"text": txt[:36], "tag": tag if tag in _PLAN_TAGS else "专注"})
+    if len(items) < 4:
+        return None
+    return items[:6]
+
+
+def _rule_plan(store, cfg=None):
+    """规则兜底计划：基于最后一个会话 summary 与今日 analytics，4-6 条带数字项。"""
+    bundle = build_bundle(store, None)
+    s = _summary(bundle)
+    an = bundle.get("analytics") or {}
+    today = an.get("today") or {}
+    daily = an.get("daily") or []
+    items = []
+    if s:
+        # 分心/低谷分钟 → 复盘并配番茄节奏
+        pm = [p for p in (s.get("per_minute") or []) if p.get("avg_score") is not None]
+        worst = min(pm, key=lambda p: _f(p.get("avg_score"), 999)) if pm else None
+        if worst is not None:
+            items.append({"text": "复盘第 %d 分钟低谷（%.0f 分），记录分心诱因"
+                          % (int(_f(worst.get("minute"))) + 1, _f(worst.get("avg_score"))),
+                          "tag": "复盘"})
+        distracted = _f(today.get("focus_minutes"))
+        total_min = _f(today.get("minutes"))
+        if total_min > 0 and distracted < total_min:
+            items.append({"text": "下次学习安排 %.0f 分钟纯专注（今日占比 %.0f%%）"
+                          % (max(15.0, total_min * 0.5),
+                             100.0 * distracted / total_min), "tag": "专注"})
+        fun_min = _f((s.get("desktop") or {}).get("fun_time")) / 60.0
+        if fun_min >= 1:
+            items.append({"text": "专注期屏蔽娱乐应用，减少 %.0f 分钟娱乐时间" % fun_min,
+                          "tag": "纠错"})
+        perclos = _f(s.get("perclos_avg")) * 100
+        if perclos >= 8:
+            items.append({"text": "闭眼占比 %.0f%% 偏高：今晚 %s 前入睡"
+                          % (perclos, "23 点" if perclos < 20 else "22 点"),
+                          "tag": "弱点"})
+    elif daily:
+        # 无已结束会话：参考近 14 天表现做补强计划
+        scored = [d for d in daily if d.get("avg_score") is not None]
+        low = min(scored, key=lambda d: _f(d.get("avg_score"), 999)) if scored else None
+        if low is not None:
+            items.append({"text": "%s 得 %.0f 分偏低：先用 20 分钟重练当天弱项" % (
+                          str(low.get("date") or ""), _f(low.get("avg_score"))),
+                          "tag": "复盘"})
+    if _f(today.get("sessions")) <= 0:
+        items.append({"text": "今天还没开测：先跑 1 段 25 分钟专注学习",
+                      "tag": "专注"})
+    items.append({"text": "每学习 45 分钟远眺/起身休息 5 分钟", "tag": "休息"})
+    if not any(i["tag"] == "弱点" for i in items):
+        avg = _f(today.get("avg_score"))
+        if avg > 0:
+            items.append({"text": "针对今日均分 %.0f 预习薄弱知识点 20 分钟" % avg,
+                          "tag": "弱点"})
+    if not any(i["tag"] == "纠错" for i in items):
+        items.append({"text": "把今天第 1 次分心发生的位置/应用记进分心台账", "tag": "纠错"})
+    return items[:6]

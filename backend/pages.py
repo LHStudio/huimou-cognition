@@ -13,6 +13,7 @@ VERSION = Config().version
 NAV_ITEMS = (
     ("/", "仪表盘", "dashboard"),
     ("/evaluation", "AI 评价", "evaluation"),
+    ("/coach", "AI 教练", "coach"),
     ("/analytics", "学习画像", "analytics"),
     ("/reports", "历史报告", "reports"),
     ("/model", "模型卡片", "model"),

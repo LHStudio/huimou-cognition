@@ -4,7 +4,7 @@
 变成可量化、可回顾、可改进的数据资产。视线 / 头部姿态 / 眨眼疲劳 / 表情 / 键鼠行为 / 身体姿态七维融合，
 实时评分、提前 30 秒分心预警、番茄钟干预、AI 学习教练与完整学习报告。
 
-- **当前版本**：v1.10.0 · **Design by LHStudio**
+- **当前版本**：v1.11.0 · **Design by LHStudio**
 - **开源地址**：https://github.com/LHStudio/huimou-cognition
 - **隐私承诺**：全部画面仅在本机处理，只保存数值化指标，视频不出本机；支持人脸打码模式
 
@@ -24,6 +24,7 @@
 | 番茄钟与目标 | 25/5 专注-休息循环，**自适应模式**（疲劳趋势自动缩短专注、延长休息）；目标时长×目标分数进度环，达成触发祝贺 |
 | AI 学习评价 | 会话结束自动生成六维评分 + 亮点/待改进/下一步动作；规则引擎（离线可复现）先出、大模型智能体补总评，支持追问 |
 | AI 学习教练 | 智能体模式：9 个工具主动取数（含**本地课程资料/错题本检索** search_notes）+ 动作执行 + 多轮记忆；接国产大模型（DeepSeek 等 OpenAI 兼容端点），未配置自动回退离线规则引擎 |
+| 教练工作台 | **Vue 3 + Pinia 组件化前台**（v1.11.0，`frontend/` 独立工程）：NDJSON **流式多轮对话**（思考/工具/作答三阶段实时可视化）、`/api/live` 实时状态条、AI 本周计划「生成 → 勾选执行 → 持久化追踪」闭环 |
 | 桌面活动监控 | 前台窗口分类（学习/娱乐/其他/挂机，仅本机、不截屏），娱乐停留过久提醒；键鼠仅统计频次不记录内容 |
 | 环境与同伴感知 | 光线不足提醒、第二张人脸检测（他人干扰，计分 0.72 折扣）、疑似使用手机启发式、**托腮/玩手机检测**（手部靠近面部）、**身体倾斜提醒**（MediaPipe Pose） |
 | 学习小组 | 同 WiFi 自动发现（UDP 广播，免输 IP），数值上报（无画面），实时排行 + 本周专注榜/打卡/连续天数 |
@@ -40,6 +41,7 @@
 | --- | --- | --- |
 | `/` | 仪表盘 | 实时视频 + KPI + 曲线/雷达/时间轴 + 学习计划 + AI 评价 |
 | `/evaluation` | AI 评价 | 评价 KPI、六维雷达、总分走势、**六维趋势折线**、**两次评价对比器**、追问 AI 教练 + 历史列表 |
+| `/coach` | **AI 教练工作台**（v1.11.0） | Vue 3 组件化 SPA：**流式多轮对话**（思考/工具调用/作答全程可视化、可随时中断）、实时状态条（`/api/live`）、**AI 本周计划**生成与勾选执行闭环、常见追问 chips、复制/重置/`Esc` 停止/`/`聚焦等全套键盘流 |
 | `/analytics` | 学习画像 | 今日/累计/最佳时段/分心占比 + **专注日历热力图** + **统计范围切换（7/14/30 天）** + **周目标编辑器（即时生效）** + 状态分布环图 + 工作日 vs 周末 |
 | `/reports` | 历史报告 | 统计条 + 搜索/过滤/排序 + **多选批量删除** + **列表汇总 CSV 导出** + **加载更多（最多 300 条）** |
 | `/model` | 模型卡片 | 特征权重（含启发式对照）、双模型回测对比、表情分类头混淆矩阵与各类别 P/R/F1、**实时推理沙盒（滑杆直调 w·x+b→sigmoid）** |
@@ -240,8 +242,9 @@ huimou-cognition/
 ## 测试
 
 ```bash
-.venv\Scripts\python tests\e2e_demo.py              # 端到端冒烟（230 项断言，演示模式）
+.venv\Scripts\python tests\e2e_demo.py              # 端到端冒烟（235 项断言，演示模式）
 .venv\Scripts\python tests\test_regressions.py      # 针对性回归（41 项）
+.venv\Scripts\python tests\test_coach_ai.py          # 教练流式接口 + 学习计划（31 项，零网络）
 .venv\Scripts\python tests\test_fixes_round2.py     # 第二轮修复回归（36 项）
 .venv\Scripts\python tests\test_temporal.py         # 时序卷积模型（29 项，纯 numpy）
 .venv\Scripts\python tests\test_expression_head.py  # 表情分类头（39 项，纯 numpy）
@@ -433,6 +436,33 @@ HM_LLM_AGENT_ROUNDS=4
   模型卡片展示对两种后端通用，权重落盘协议按 arch 元信息自动分发载入。
 
 ## 更新日志
+
+### v1.11.0（2026-10-30）· AI 学习教练工作台
+
+- **全新前端工程 `frontend/`（Vue 3 + Vite 6 + Pinia 2）**：组件化重构——7 个单文件
+  组件（ChatThread/ChatMessage/ToolChips/Composer/SuggestionChips/LiveStrip/PlanBoard）+
+  独立 Pinia store（流式状态机）+ API/Markdown 工具层；`npm run build` 产物落
+  `static/coach/`（主 JS 100KB[gzip 40KB]，PlanBoard 异步路由独立 chunk），
+  FastAPI 根路径 `/coach` 直接托管（无产物时自动降级提示构建命令）。
+- **NDJSON 流式教练对话**：新路由 `POST /api/coach/chat/stream`（SSE 解析器 +
+  逐事件透传），四类事件——`phase`（思考中）/ `text`（增量作答，打字机效果）/
+  `tool`（9 工具调用逐个亮卡：名称+参数摘要+成败+耗时）/ `final`（权威收尾）。
+  智能体模式多轮工具链全程流式可视化；云端异常自动回退离线打字机（16 字/块）。
+- **前端交互完整键鼠流**：Enter 发送 / Shift+Enter 换行（IME 组合保护）、
+  `Esc` 中断（AbortController）、`/`·`i` 聚焦输入框、发送中「■ 停止」、
+  失焦滚动自动停跟随+「↓ 新回复」浮钮、消息一键复制、75s 静默超时兜底。
+- **AI 本周学习计划闭环**（创新功能）：`generate_plan` 用 LLM 按「低谷时段复盘/
+  娱乐应用纠错/PERCLOS 弱点」+ 今日分析数据生成 4-6 条计划项，LLM 解析失败自动
+  规则兜底；前端 PlanBoard 五色 tag（专注/休息/复盘/弱点/纠错）+ 进度条 +
+  checkbox 即点即存（乐观更新+失败回滚）+ 重新生成/清空，持久化 `data/plan.json`。
+- **工作台实时状态条**：工作台内复用 `/api/live` ——大分数+状态彩点、分心风险条
+  （0~1→宽度%）、提前量秒数、番茄钟阶段，2s 轮询自愈（连续 3 次失败退避 10 s）。
+- **工程素养**：无 `console.log`/TODO，`content-visibility`+`rAF` 合帧流式重绘，
+  `prefers-reduced-motion` 全覆盖；受限 Markdown 白名单渲染（先整体转义再转换，
+  防 XSS）。
+- 测试：新增 `tests/test_coach_ai.py` 31 项（离线流事件一致性/流式 HTTP/计划
+  生成-读改删-非法 400/`/coach` 降级页，零网络）；`test_regressions.py` 41 项、
+  `e2e_demo.py`（扩展至 **235 项**）全部通过。
 
 ### v1.7.3（2026-10-24）
 

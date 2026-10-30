@@ -683,6 +683,103 @@ def create_app(cfg):
         return {"ok": True}
 
     # ------------------------------------------------------------------
+    # AI 学习教练 · 流式问答与学习计划（v1.11）
+    # ------------------------------------------------------------------
+    @app.post("/api/coach/chat/stream")
+    async def coach_chat_stream(request: Request):
+        """流式教练问答：NDJSON（每行一个 json 事件），同步 generator 在
+        starlette 线程池迭代；answer 内部负责异常回退与历史追加的收尾语义。"""
+        body = {}
+        try:
+            b = await request.json()
+            if isinstance(b, dict):
+                body = b
+        except Exception:
+            pass
+        question = str(body.get("question") or body.get("message") or "").strip()[:300]
+        sid = str(body.get("session_id") or "").strip()
+        # 教练多轮记忆键：thread_id 优先，缺省回退 session_id or "global"
+        thread_id = str(body.get("thread_id") or "").strip() or sid or "global"
+
+        def _ndjson(events):
+            for ev in events:
+                yield json.dumps(ev, ensure_ascii=False) + "\n"
+
+        if not question:
+            return StreamingResponse(
+                _ndjson([{"type": "error", "error": "请输入问题"}]),
+                media_type="application/x-ndjson")
+
+        def _events():
+            return coach.answer_stream(store, cfg, sid, question, _agent_services(),
+                                       thread_key=thread_id)
+
+        return StreamingResponse(_ndjson(_events()),
+                                 media_type="application/x-ndjson")
+
+    @app.get("/api/coach/plan")
+    async def coach_plan_get():
+        """读取持久化的学习计划（无则为 null）。"""
+        plan = await asyncio.to_thread(coach.load_plan)
+        return {"ok": True, "plan": plan}
+
+    @app.post("/api/coach/plan/generate")
+    async def coach_plan_generate():
+        """生成学习计划：LLM 优先，失败回退规则引擎；生成即落盘。"""
+        plan = await asyncio.to_thread(coach.generate_plan, store, cfg, "")
+        return {"ok": True, "plan": plan}
+
+    @app.put("/api/coach/plan")
+    @app.post("/api/coach/plan")  # 同路径 POST 别名（前端兼容）
+    async def coach_plan_put(request: Request):
+        """保存学习计划（body {items:[{id?,text,tag,done}]}）；非法 body 400。"""
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON")
+        try:
+            plan = await asyncio.to_thread(coach.save_plan, body if isinstance(body, dict) else {})
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return {"ok": True, "plan": plan}
+
+    @app.delete("/api/coach/plan")
+    async def coach_plan_delete():
+        """删除学习计划（plan.json）。"""
+        await asyncio.to_thread(coach.clear_plan)
+        return {"ok": True}
+
+    @app.get("/coach", response_class=HTMLResponse)
+    async def coach_page():
+        """AI 教练工作台：优先返回已构建静态页；未构建时给标准化降级提示页。"""
+        index = app_config.STATIC_DIR / "coach" / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        return HTMLResponse(
+            """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+""" + pages.CSS_LINK + """
+<title>慧眸认知 · AI 教练</title>
+<style>
+body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft YaHei",sans-serif; }
+.page { max-width:760px; margin:0 auto; padding:28px 20px 60px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 24px; margin-top:16px; line-height:1.8; }
+.card h2 { font-size:18px; margin:0 0 10px; }
+.card code { background:var(--card-2); border:1px solid var(--line); border-radius:6px; padding:2px 6px; }
+.card a { color:#22d3ee; }
+</style></head>
+<body>""" + pages.topbar(active="coach") + """
+<div class="page"><div class="card">
+<h2>AI 教练工作台尚未构建</h2>
+<p>前端静态产物 <code>static/coach/index.html</code> 还不存在。请在项目根目录执行：</p>
+<p><code>cd frontend &amp;&amp; npm install &amp;&amp; npm run build</code></p>
+<p>构建完成后刷新本页即可使用 AI 教练工作台（流式对话 / 学习计划 / 快捷提问）。</p>
+<p>当前仍可通过 <a href="/evaluation">AI 评价</a> 查看每次学习的评价报告。</p>
+</div></div></body></html>""")
+
+    # ------------------------------------------------------------------
     # AI 学习评价（会话结束自动生成：规则评价 + 智能体评价）
     # ------------------------------------------------------------------
     def _agent_services():
