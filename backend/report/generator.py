@@ -1,11 +1,9 @@
-# -*- coding: utf-8 -*-
 """学习报告生成：总结 + 智能建议 + 内联 SVG 图表 -> 单文件 HTML。"""
 import json
 import time
 
 from backend import pages
 from backend.report import svg_charts as svg
-from backend.report.svg_charts import STATE_LABELS
 
 
 def build_recommendations(summary):
@@ -151,7 +149,7 @@ def build_recommendations(summary):
     risk_events = summary.get("risk_events", 0)
     risk_max = summary.get("risk_max", 0.0)
     if risk_events >= 3 or risk_max >= 0.85:
-        recs.append(("warn", "本次触发分心预警 %d 次（最高风险 %.0f%%）：系统已在你分心前提前提醒，建议把高风险时段安排为休息。" 
+        recs.append(("warn", "本次触发分心预警 %d 次（最高风险 %.0f%%）：系统已在你分心前提前提醒，建议把高风险时段安排为休息。"
                      % (risk_events, risk_max * 100)))
 
     # ---- 分心方向分析 ----

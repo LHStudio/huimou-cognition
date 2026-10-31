@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """分心预测的时序卷积模型（1D-CNN）：纯 numpy 实现，零深度学习框架依赖。
 
 与既有逻辑回归（backend/attention/predictor.py）并列，构成"模型选型对照"：
@@ -24,7 +23,6 @@
 同时保留可解释的模型选型叙事（同一份数据上与逻辑回归做时间切分回测对比）。
 """
 import json
-import math
 import time
 
 import numpy as np
@@ -425,7 +423,7 @@ def evaluate(y_true, probs, threshold=0.65):
 def load_model(path):
     """从 JSON 载入时序模型；文件缺失/损坏返回 None。"""
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             d = json.load(f)
         return TemporalCNN.from_json(d)
     except Exception:

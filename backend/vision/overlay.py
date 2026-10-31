@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """画面叠加层：人脸网格、视线箭头、HUD 状态面板（OpenCV 绘制，ASCII 标注）。"""
 import math
 

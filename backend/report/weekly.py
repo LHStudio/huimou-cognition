@@ -1,8 +1,8 @@
-# -*- coding: utf-8 -*-
 """注意力周报：近 7 天 vs 上一周对比，亮点/建议 + 可分享页面。
 
 数据复用 analytics.overview（跨会话 summary 聚合），无需明细记录。
 """
+import contextlib
 import time
 
 from backend import pages
@@ -44,10 +44,8 @@ def _agg_states(days):
     out = {"focused": 0.0, "normal": 0.0, "distracted": 0.0, "fatigued": 0.0, "away": 0.0}
     for d in days:
         for k, v in (d.get("state") or {}).items():
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 out[k] = out.get(k, 0.0) + float(v or 0.0)
-            except (TypeError, ValueError):
-                pass
     return out
 
 

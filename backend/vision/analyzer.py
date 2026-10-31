@@ -1,15 +1,15 @@
-# -*- coding: utf-8 -*-
 """单帧分析器：编排 Face Mesh -> 头部姿态 / 视线 / 眨眼 / 行为 -> FrameAnalysis。
 
 同时负责在线校准（采集基线）与基线自动加载。所有计算均为帧级，
 时序融合与状态判定在 backend/attention 中完成。
 """
+import contextlib
 import json
 import statistics
 import time
 
 import config as app_config
-from backend.vision import face_mesh, head_pose, gaze, blink, behavior
+from backend.vision import behavior, blink, face_mesh, gaze, head_pose
 from backend.vision.expression import ExpressionAnalyzer
 from backend.vision.types import FrameAnalysis
 
@@ -65,7 +65,7 @@ class Analyzer:
     # ------------------------------------------------------------------
     def _load_baseline(self):
         try:
-            with open(app_config.CALIBRATION_PATH, "r", encoding="utf-8") as f:
+            with open(app_config.CALIBRATION_PATH, encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             return None
@@ -110,10 +110,8 @@ class Analyzer:
         self._auto_calib_retry_at = 0.0   # 重置后允许自动校准重新开始
         self.primary_id = None            # 身份锁随基线一起清除
         self._subject_hint = None
-        try:
+        with contextlib.suppress(Exception):
             app_config.CALIBRATION_PATH.unlink(missing_ok=True)
-        except Exception:
-            pass
 
     def _finish_calibration(self):
         s = self.calib_samples
@@ -352,10 +350,8 @@ class Analyzer:
 
         # 5c) 在线采样到表情分类头样本库（高置信帧，节流写入）
         if main_bs:
-            try:
+            with contextlib.suppress(Exception):
                 self.expr.log_sample(ts, main_bs)
-            except Exception:
-                pass
 
         # 6) 校准采样
         if self.calib_active:

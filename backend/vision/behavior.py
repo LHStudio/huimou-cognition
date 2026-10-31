@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """行为分析：嘴部纵横比、小动作（坐姿波动）、人脸位置/尺度。
 
 多模态行为维度：
@@ -6,8 +5,8 @@
   - Fidget：近 10s 头部姿态波动（标准差），反映坐姿稳定性。
   - Closeness：人脸像素高度 / 校准基线，用于坐姿距离提醒。
 """
-from collections import deque
 import math
+from collections import deque
 
 # 嘴部关键点
 MOUTH_TOP_INNER = 13

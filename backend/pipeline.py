@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
 """处理流水线：摄像头采集 / 演示模式 -> 分析 -> 叠加绘制 -> MJPEG 编码。
 
 - 摄像头模式：cv2 采集 + MediaPipe Face Mesh + 全部视觉分析 + 画面标注
 - 演示模式：无摄像头时生成模拟信号，走同一套评分/记录/事件链路
 """
+import contextlib
 import threading
 import time
 
@@ -101,10 +101,8 @@ class Pipeline:
             if cap is not None and cap.isOpened():
                 return cap
             if cap is not None:
-                try:
+                with contextlib.suppress(Exception):
                     cap.release()
-                except Exception:
-                    pass
         return None
 
     def _run_camera(self):
@@ -189,10 +187,8 @@ class Pipeline:
                         self.error = "摄像头读取失败（可能被拔出或占用），正在重连…"
                         self.camera_ready = False
                         self.video_available = False
-                        try:
+                        with contextlib.suppress(Exception):
                             cap.release()
-                        except Exception:
-                            pass
                         cap = None
                         while not self._stop.is_set() and cap is None:
                             cap = self._open_capture(cv2)
@@ -296,15 +292,11 @@ class Pipeline:
             self.video_available = False
         finally:
             if cap is not None:
-                try:
+                with contextlib.suppress(Exception):
                     cap.release()
-                except Exception:
-                    pass
             if monitor is not None:
-                try:
+                with contextlib.suppress(Exception):
                     monitor.stop()
-                except Exception:
-                    pass
 
     def _with_scored(self, fa):
         """绘制时使用最近一次评分结果（scorer 在 manager 内更新）。"""

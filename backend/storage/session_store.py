@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
 """SQLite 会话存储：会话元数据、2Hz 指标记录、事件。"""
+import contextlib
 import json
 import sqlite3
 import threading
@@ -112,10 +112,8 @@ class SessionStore:
         with self._lock:
             if not self._closed:
                 self._closed = True
-                try:
+                with contextlib.suppress(Exception):
                     self._conn.close()
-                except Exception:
-                    pass
 
     def lifetime_totals(self):
         """全量累计统计（SQL 聚合）。明细列表接口有 400 条上限，

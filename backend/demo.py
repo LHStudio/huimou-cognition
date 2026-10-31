@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """演示模式：无摄像头时生成逼真的多模态学习行为信号。
 
 模拟一段约 5.2 分钟的学习过程（专注 -> 一般 -> 阅读书写 -> 分心[他人干扰] ->
@@ -12,63 +11,63 @@ import random
 from backend.vision.types import FrameAnalysis
 
 # 桌面活动剧本：模拟"在学习软件 / 娱乐应用 / 挂机"的切换（桌面活动监控演示）
-DESKTOP_STUDY = dict(title="高等数学课件.pdf - WPS Office", app="wps", category="study")
-DESKTOP_NOTES = dict(title="学习笔记 - OneNote", app="onenote", category="study")
-DESKTOP_PDF = dict(title="线性代数 教材.pdf - SumatraPDF", app="sumatrapdf", category="study")
-DESKTOP_FUN = dict(title="哔哩哔哩 - 视频", app="bilibili", category="fun")
-DESKTOP_IDLE = dict(title="桌面", app="explorer", category="idle")
+DESKTOP_STUDY = {"title": "高等数学课件.pdf - WPS Office", "app": "wps", "category": "study"}
+DESKTOP_NOTES = {"title": "学习笔记 - OneNote", "app": "onenote", "category": "study"}
+DESKTOP_PDF = {"title": "线性代数 教材.pdf - SumatraPDF", "app": "sumatrapdf", "category": "study"}
+DESKTOP_FUN = {"title": "哔哩哔哩 - 视频", "app": "bilibili", "category": "fun"}
+DESKTOP_IDLE = {"title": "桌面", "app": "explorer", "category": "idle"}
 
 # (持续秒数, 阶段名, 参数)
 # conf/bore/smil：表情维度（困惑/无聊/愉悦，blendshapes 模拟）
 # input：键鼠活跃度（次/分，键盘鼠标行为融合演示）
 PHASES = [
-    (55, "focused", dict(h=0.0, hs=3.5, v=-1.0, vs=3.0, perclos=0.05,
-                         blink=16.0, fidget=0.10, yawn=0.0, closeness=1.00,
-                         present=True, bright=115.0, desk=DESKTOP_STUDY,
-                         conf=0.16, bore=0.05, smil=0.10, input=96.0,
-                         hand=0.05, tilt=2.0)),
-    (25, "normal", dict(h=14.0, hs=6.0, v=-3.0, vs=5.0, perclos=0.08,
-                        blink=14.0, fidget=0.30, yawn=0.0, closeness=1.02,
-                        present=True, bright=112.0, desk=DESKTOP_STUDY,
-                        conf=0.20, bore=0.16, smil=0.05, input=34.0,
-                        hand=0.15, tilt=3.0)),
+    (55, "focused", {"h": 0.0, "hs": 3.5, "v": -1.0, "vs": 3.0, "perclos": 0.05,
+                         "blink": 16.0, "fidget": 0.10, "yawn": 0.0, "closeness": 1.00,
+                         "present": True, "bright": 115.0, "desk": DESKTOP_STUDY,
+                         "conf": 0.16, "bore": 0.05, "smil": 0.10, "input": 96.0,
+                         "hand": 0.05, "tilt": 2.0}),
+    (25, "normal", {"h": 14.0, "hs": 6.0, "v": -3.0, "vs": 5.0, "perclos": 0.08,
+                        "blink": 14.0, "fidget": 0.30, "yawn": 0.0, "closeness": 1.02,
+                        "present": True, "bright": 112.0, "desk": DESKTOP_STUDY,
+                        "conf": 0.20, "bore": 0.16, "smil": 0.05, "input": 34.0,
+                        "hand": 0.15, "tilt": 3.0}),
     # 低头阅读/记笔记：视线向下但姿态稳定 -> 阅读姿态识别，不算分心
-    (35, "reading", dict(h=4.0, hs=3.0, v=-50.0, vs=4.0, perclos=0.06,
-                         blink=14.0, fidget=0.14, yawn=0.0, closeness=1.02,
-                         present=True, bright=110.0, desk=DESKTOP_PDF,
-                         conf=0.30, bore=0.08, smil=0.02, input=62.0,
-                         hand=0.10, tilt=2.0)),
+    (35, "reading", {"h": 4.0, "hs": 3.0, "v": -50.0, "vs": 4.0, "perclos": 0.06,
+                         "blink": 14.0, "fidget": 0.14, "yawn": 0.0, "closeness": 1.02,
+                         "present": True, "bright": 110.0, "desk": DESKTOP_PDF,
+                         "conf": 0.30, "bore": 0.08, "smil": 0.02, "input": 62.0,
+                         "hand": 0.10, "tilt": 2.0}),
     # 分心阶段中段模拟"他人进入画面"（他人干扰检测）；桌面切到娱乐应用
-    (30, "distracted", dict(h=36.0, hs=8.0, v=-4.0, vs=7.0, perclos=0.06,
-                            blink=19.0, fidget=0.38, yawn=0.0, closeness=1.05,
-                            present=True, bright=108.0, desk=DESKTOP_FUN,
-                            conf=0.12, bore=0.52, smil=0.08, input=8.0,
-                            hand=0.72, tilt=10.0)),
-    (40, "focused", dict(h=-1.0, hs=4.0, v=-1.0, vs=3.0, perclos=0.05,
-                         blink=15.0, fidget=0.12, yawn=0.0, closeness=1.00,
-                         present=True, bright=115.0, desk=DESKTOP_STUDY,
-                         conf=0.15, bore=0.06, smil=0.12, input=88.0,
-                         hand=0.05, tilt=2.0)),
+    (30, "distracted", {"h": 36.0, "hs": 8.0, "v": -4.0, "vs": 7.0, "perclos": 0.06,
+                            "blink": 19.0, "fidget": 0.38, "yawn": 0.0, "closeness": 1.05,
+                            "present": True, "bright": 108.0, "desk": DESKTOP_FUN,
+                            "conf": 0.12, "bore": 0.52, "smil": 0.08, "input": 8.0,
+                            "hand": 0.72, "tilt": 10.0}),
+    (40, "focused", {"h": -1.0, "hs": 4.0, "v": -1.0, "vs": 3.0, "perclos": 0.05,
+                         "blink": 15.0, "fidget": 0.12, "yawn": 0.0, "closeness": 1.00,
+                         "present": True, "bright": 115.0, "desk": DESKTOP_STUDY,
+                         "conf": 0.15, "bore": 0.06, "smil": 0.12, "input": 88.0,
+                         "hand": 0.05, "tilt": 2.0}),
     # 疲劳阶段：低头犯困（深度低头）+ 含"光线变暗"窗口（环境光线检测）
-    (45, "fatigued", dict(h=5.0, hs=6.0, v=-46.0, vs=5.0, perclos=0.38,
-                          blink=7.5, fidget=0.20, yawn=1.0, closeness=1.08,
-                          present=True, bright=92.0, desk=DESKTOP_NOTES,
-                          conf=0.22, bore=0.62, smil=0.0, input=12.0,
-                          hand=0.58, tilt=14.0)),
-    (12, "away", dict(h=0.0, hs=2.0, v=0.0, vs=2.0, perclos=0.05,
-                      blink=16.0, fidget=0.0, yawn=0.0, closeness=1.0,
-                      present=False, bright=100.0, desk=DESKTOP_IDLE,
-                      conf=0.0, bore=0.0, smil=0.0, input=0.0)),
-    (45, "focused", dict(h=-2.0, hs=4.0, v=-2.0, vs=3.5, perclos=0.06,
-                         blink=16.0, fidget=0.12, yawn=0.0, closeness=0.98,
-                         present=True, bright=115.0, desk=DESKTOP_STUDY,
-                         conf=0.18, bore=0.05, smil=0.10, input=92.0,
-                         hand=0.05, tilt=2.0)),
-    (25, "normal", dict(h=14.0, hs=7.0, v=-3.0, vs=5.0, perclos=0.09,
-                        blink=15.0, fidget=0.32, yawn=0.0, closeness=1.00,
-                        present=True, bright=112.0, desk=DESKTOP_NOTES,
-                        conf=0.24, bore=0.20, smil=0.04, input=28.0,
-                        hand=0.18, tilt=4.0)),
+    (45, "fatigued", {"h": 5.0, "hs": 6.0, "v": -46.0, "vs": 5.0, "perclos": 0.38,
+                          "blink": 7.5, "fidget": 0.20, "yawn": 1.0, "closeness": 1.08,
+                          "present": True, "bright": 92.0, "desk": DESKTOP_NOTES,
+                          "conf": 0.22, "bore": 0.62, "smil": 0.0, "input": 12.0,
+                          "hand": 0.58, "tilt": 14.0}),
+    (12, "away", {"h": 0.0, "hs": 2.0, "v": 0.0, "vs": 2.0, "perclos": 0.05,
+                      "blink": 16.0, "fidget": 0.0, "yawn": 0.0, "closeness": 1.0,
+                      "present": False, "bright": 100.0, "desk": DESKTOP_IDLE,
+                      "conf": 0.0, "bore": 0.0, "smil": 0.0, "input": 0.0}),
+    (45, "focused", {"h": -2.0, "hs": 4.0, "v": -2.0, "vs": 3.5, "perclos": 0.06,
+                         "blink": 16.0, "fidget": 0.12, "yawn": 0.0, "closeness": 0.98,
+                         "present": True, "bright": 115.0, "desk": DESKTOP_STUDY,
+                         "conf": 0.18, "bore": 0.05, "smil": 0.10, "input": 92.0,
+                         "hand": 0.05, "tilt": 2.0}),
+    (25, "normal", {"h": 14.0, "hs": 7.0, "v": -3.0, "vs": 5.0, "perclos": 0.09,
+                        "blink": 15.0, "fidget": 0.32, "yawn": 0.0, "closeness": 1.00,
+                        "present": True, "bright": 112.0, "desk": DESKTOP_NOTES,
+                        "conf": 0.24, "bore": 0.20, "smil": 0.04, "input": 28.0,
+                        "hand": 0.18, "tilt": 4.0}),
 ]
 CYCLE = sum(p[0] for p in PHASES)   # 312 秒
 

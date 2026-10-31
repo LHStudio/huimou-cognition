@@ -192,7 +192,7 @@ def test_predictor_switch():
           str(comp.get("active")))
 
 
-if __name__ == "__main__":
+def main():
     test_gradient()
     test_train()
     test_predict()
@@ -204,4 +204,16 @@ if __name__ == "__main__":
         print("失败项:")
         for f in FAIL:
             print("  -", f)
-        sys.exit(1)
+        return 1
+    print("全部通过")
+    return 0
+
+
+def test_all():
+    """pytest 统一入口：等价于 `python tests/test_temporal_lstm.py`。"""
+    rc = main()
+    assert (rc or 0) == 0, "自检含失败项，详见测试输出"
+
+
+if __name__ == "__main__":
+    sys.exit(main())

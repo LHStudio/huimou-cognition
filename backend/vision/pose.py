@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """身体姿态估计（MediaPipe Pose，单人/主脸）：手腕-脸部距离与躯干倾斜特征。
 
 只服务主学习者（一人），不计多人——多人场景由"学习小组"（一人一摄像头一实例）覆盖。
@@ -18,8 +17,9 @@ import math
 import os
 import shutil
 import tempfile
-import urllib.request
 from pathlib import Path
+
+import httpx
 
 POSE_MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
                   "pose_landmarker_lite/float16/latest/pose_landmarker_lite.task")
@@ -54,7 +54,11 @@ def _cache_path() -> Path:
 def _download(dst: Path):
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".part")
-    urllib.request.urlretrieve(POSE_MODEL_URL, tmp)
+    with httpx.stream("GET", POSE_MODEL_URL, timeout=60, follow_redirects=True) as resp:
+        resp.raise_for_status()
+        with tmp.open("wb") as fh:
+            for chunk in resp.iter_bytes():
+                fh.write(chunk)
     tmp.replace(dst)
 
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """注意力融合评分与学习状态机。
 
 融合六个维度（各 0~1，加权求和 *100）：
@@ -190,11 +189,10 @@ class AttentionScorer:
 
         old_state = self.state
         changed = False
-        if candidate != self.state:
-            if ts - self.last_switch_ts >= cfg.state_min_dwell_s:
-                self.state = candidate
-                self.last_switch_ts = ts
-                changed = True
+        if candidate != self.state and ts - self.last_switch_ts >= cfg.state_min_dwell_s:
+            self.state = candidate
+            self.last_switch_ts = ts
+            changed = True
 
         fa.score = round(self.score, 1)
         fa.state = self.state

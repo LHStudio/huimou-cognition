@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """FastAPI 应用：REST API + WebSocket 实时推送 + MJPEG 视频流 + 报告页面。"""
 import asyncio
 import csv
@@ -8,23 +7,18 @@ import logging
 import math
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from html import escape as _esc
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import (FileResponse, HTMLResponse, Response,
-                               StreamingResponse)
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import config as app_config
 from backend import achievements as achievements_mod
-from backend import analytics
-from backend import app_settings
+from backend import analytics, app_settings, coach, evaluation, pages
 from backend import classroom as classroom_mod
-from backend import coach
-from backend import evaluation
 from backend import group as group_mod
-from backend import pages
 from backend.notify import DailyNotifier
 from backend.pipeline import Pipeline
 from backend.report import generator
@@ -39,11 +33,9 @@ BOUNDARY = b"--huimouframe"
 def create_app(cfg):
     cfg.ensure_dirs()
     # 运行时设置覆盖（周目标等）：与 LLM 字段一样「设置页改动即时生效」
-    try:
+    with suppress(TypeError, ValueError):
         cfg.weekly_goal_minutes = float(app_settings.get_settings()
                                         .get("weekly_goal_minutes") or 600)
-    except (TypeError, ValueError):
-        pass
     store = SessionStore()
     manager = SessionManager(cfg, store)
     classroom = classroom_mod.ClassroomTracker(cfg)
@@ -85,10 +77,8 @@ def create_app(cfg):
     def _group_leave_internal():
         rep = gstate.get("reporter")
         if rep is not None:
-            try:
+            with suppress(Exception):
                 rep.stop()
-            except Exception:
-                pass
         gstate.update({"role": None, "code": None, "host": None,
                        "member_id": None, "reporter": None, "joined_at": None})
 
@@ -121,18 +111,38 @@ def create_app(cfg):
                 manager.stop_session()
         except Exception:
             logging.exception("关闭时保存进行中会话失败")
-        try:
+        with suppress(Exception):
             classroom.stop()
-        except Exception:
-            pass
         pipeline.stop()
         _group_leave_internal()
-        try:
+        with suppress(Exception):
             store.close()
-        except Exception:
-            pass
 
     app = FastAPI(title="慧眸认知 HuiMou Cognition", version=cfg.version, lifespan=lifespan)
+
+    # ------------------------------------------------------------------
+    # LAN 模式可选鉴权：HM_LAN_TOKEN / run.py --token 设置后全站需要携带
+    # （X-HM-Token 头、?token= 参数或 hm_token cookie 任一即可）。
+    # 本机模式（127.0.0.1）默认不启用，保持零配置体验。
+    # ------------------------------------------------------------------
+    lan_token = str(getattr(cfg, "lan_token", "") or "")
+    if lan_token:
+        exempt_paths = {"/favicon.ico", "/hybridaction"}
+
+        @app.middleware("http")
+        async def _lan_token_guard(request, call_next):
+            given = (request.headers.get("X-HM-Token")
+                     or request.query_params.get("token")
+                     or request.cookies.get("hm_token")
+                     or "")
+            if given != lan_token and request.url.path not in exempt_paths:
+                return JSONResponse(
+                    {"error": "缺少 LAN 访问令牌：设置 HM_LAN_TOKEN 后，请在 URL 加 ?token=<令牌> 或 X-HM-Token 头"},
+                    status_code=401)
+            resp = await call_next(request)
+            if given == lan_token and request.query_params.get("token") == lan_token:
+                resp.set_cookie("hm_token", lan_token, samesite="lax")
+            return resp
 
     # ------------------------------------------------------------------
     # 页面
@@ -622,7 +632,7 @@ def create_app(cfg):
         try:
             return await asyncio.to_thread(notifier.send, None, channel)
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/report/weekly/send")
     async def weekly_send(request: Request):
@@ -638,7 +648,7 @@ def create_app(cfg):
             return await asyncio.to_thread(
                 lambda: notifier.send(report=notifier.build_weekly_report(), channel=channel))
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/notify/status")
     async def notify_status():
@@ -735,12 +745,12 @@ def create_app(cfg):
         """保存学习计划（body {items:[{id?,text,tag,done}]}）；非法 body 400。"""
         try:
             body = await request.json()
-        except Exception:
-            raise HTTPException(status_code=400, detail="请求体必须是 JSON")
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="请求体必须是 JSON") from exc
         try:
             plan = await asyncio.to_thread(coach.save_plan, body if isinstance(body, dict) else {})
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True, "plan": plan}
 
     @app.delete("/api/coach/plan")
@@ -874,11 +884,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft
         if expr is not None:
             return expr.head_status()
         try:
-            from backend.vision import expression_head as head_mod
             import json as _json
+
+            from backend.vision import expression_head as head_mod
             meta = {}
             try:
-                with open(head_mod.HEAD_PATH, "r", encoding="utf-8") as f:
+                with open(head_mod.HEAD_PATH, encoding="utf-8") as f:
                     meta = (_json.load(f) or {}).get("meta") or {}
             except Exception:
                 meta = {}
@@ -917,7 +928,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft
         try:
             ok = expr.log_human_label(label)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": bool(ok), "label": label,
                 "message": "已记录人工标注" if ok else "暂无可标注的最近帧"}
 
@@ -933,7 +944,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft
                 head_mod.train, store=store, use_distill=True,
                 min_samples=int(getattr(cfg, "expression_head_min_samples", 200)))
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=str(exc))
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
         if not meta:
             return {"ok": False, "error": "样本不足，无法训练",
                     "min_samples": int(getattr(cfg, "expression_head_min_samples", 200))}
@@ -985,7 +996,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft
         except Exception as e:
             raise HTTPException(
                 status_code=502,
-                detail="暂时连不上组长（%s）。请确认两台设备连接的是同一个 WiFi，且组长已创建小组。" % e)
+                detail="暂时连不上组长（%s）。请确认两台设备连接的是同一个 WiFi，且组长已创建小组。" % e) from e
         rep.start()
         gstate.update({"role": "member", "code": code, "host": host,
                        "member_id": mid, "name": name, "reporter": rep,
@@ -1697,10 +1708,8 @@ def _analytics_html(data, ach=None, days=7):
     state7 = {"focused": 0.0, "normal": 0.0, "distracted": 0.0, "fatigued": 0.0, "away": 0.0}
     for d in daily:
         for k, v in (d.get("state") or {}).items():
-            try:
+            with suppress(TypeError, ValueError):
                 state7[k] = state7.get(k, 0.0) + float(v or 0.0)
-            except (TypeError, ValueError):
-                pass
     total_state_s = sum(state7.values())
     distract_pct = (state7.get("distracted", 0.0) / total_state_s * 100.0) if total_state_s > 0 else None
 

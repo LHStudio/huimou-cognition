@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - 残留进程清理
 
 用法:
@@ -11,13 +10,13 @@
     "端口 8012 已被占用"）。本脚本把这些残留实例一次性收干净。
 """
 import argparse
+import contextlib
 import json
 import os
 import signal
 import subprocess
 import sys
 import time
-
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -105,10 +104,8 @@ def _kill(pid):
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=30)
     else:
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
 
 
 def _targets(port=None):

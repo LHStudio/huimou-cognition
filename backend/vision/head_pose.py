@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """头部姿态估计：基于 solvePnP 的 6 点模型 + 欧拉角分解。
 
 坐标系约定（输出前已按 config 符号校正）：
@@ -6,8 +5,8 @@
   pitch 正 = 抬头
   roll  仅用于展示与稳定性评估
 """
-import numpy as np
 import cv2
+import numpy as np
 
 # 标准人脸 3D 模型（OpenCV 经典模型按 ~1/7.7 缩放，单位近似 cm）
 MODEL_POINTS = np.array(

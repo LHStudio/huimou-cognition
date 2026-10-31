@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """课堂模式：多脸逐人注意力统计（教师端分布视图）。
 
 演示模式下为每名"学生"各跑一份独立的 DemoSource + AttentionScorer
@@ -8,14 +7,12 @@
 
 对外仅暴露 start/stop/tick_demo/feed_camera/snapshot，页面在 /classroom。
 """
-import random
 import threading
 import time
 
 from backend import demo as demo_mod
 from backend.attention.scorer import AttentionScorer
-from backend.vision import blink, behavior
-from backend.vision.types import FrameAnalysis
+from backend.vision import behavior, blink
 
 try:
     from backend.attention.timeseries import STATE_LABELS
@@ -158,7 +155,7 @@ class ClassroomTracker:
     def snapshot(self):
         with self._lock:
             rows = []
-            dist = {k: 0 for k in STATE_LABELS}
+            dist = dict.fromkeys(STATE_LABELS, 0)
             for sid in sorted(self._seats, key=lambda s: int(s[1:])):
                 st = self._seats[sid]
                 if st["present"]:

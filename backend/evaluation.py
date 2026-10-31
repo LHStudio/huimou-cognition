@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """AI 学习评价：会话结束后自动生成多维评价（规则引擎 + 大模型智能体增强）。
 
 两层结构（对应"感知—决策—执行"中的决策层）：
@@ -19,6 +18,7 @@
 规则评价同步产出（毫秒级），智能体评价在后台线程异步产出（数秒~数十秒），
 前端轮询 /api/evaluation/current 即可看到"生成中 → 已完成"的状态流转。
 """
+import contextlib
 import json
 import logging
 import re
@@ -89,7 +89,7 @@ def _score_dimensions(sm):
     dur = _f(sm.get("duration"))
     avg = _f(sm.get("avg_score"))
     st = sm.get("state_time") or {}
-    total_state = sum(_f(v) for v in st.values()) or 1.0
+    sum(_f(v) for v in st.values()) or 1.0
     focus_ratio = _f(sm.get("focus_ratio"))
     std = _f(sm.get("score_std"))
     slope = _f(sm.get("trend_slope"))
@@ -188,7 +188,7 @@ def _grade(score):
 def _highlights(sm, dims):
     """亮点：从数据里挑出做得好的地方（每条都带数字）。"""
     items = []
-    st = sm.get("state_time") or {}
+    sm.get("state_time") or {}
     focus_ratio = _f(sm.get("focus_ratio"))
     avg = _f(sm.get("avg_score"))
     longest = _f(sm.get("longest_focus_s"))
@@ -443,10 +443,8 @@ def merge_agent(rule_eval, agent_obj, tools_used):
 # 持久化 + 异步生成
 # ----------------------------------------------------------------------
 def _save(store, sid, payload):
-    try:
+    with contextlib.suppress(Exception):
         store.save_evaluation(sid, payload)
-    except Exception:
-        pass
 
 
 def _load(store, sid):

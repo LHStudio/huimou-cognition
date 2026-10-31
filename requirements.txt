@@ -1,13 +1,17 @@
-# 慧眸认知 - 运行依赖
-# 核心服务
-fastapi>=0.110
-uvicorn[standard]>=0.27
-websockets>=12.0
-
-# 视觉流水线（演示模式 --demo 无需安装以下两项）
-numpy>=1.24
-opencv-python>=4.8
-mediapipe>=0.10.9
-
+# 慧眸认知 - 运行依赖（兼容入口）
+#
+# 现代做法（推荐）：uv pip compile pyproject.toml -o requirements.lock && uv pip install -r requirements.lock
+#   —— pyproject.toml 为唯一依赖来源，digest 钉死到 requirements.lock。
+# 以下列表与 pyproject.toml 保持一致，供 `pip install -r requirements.txt` 直用（宽松下界）。
+#
+# 核心服务（实测基线：fastapi 0.143.3 / uvicorn 0.54.0 / pydantic 2.14.1）
+fastapi>=0.143,<1.0
+uvicorn[standard]>=0.54,<1.0
+# HTTP 客户端（LLM/小组上报/Webhook/模型下载统一走 httpx）
+httpx>=0.28,<1.0
+# 视觉流水线（--demo 演示模式无需安装以下两项）
+numpy>=2.2,<3
+opencv-python>=5.0,<6
+mediapipe>=1.1,<2
 # 桌面应用原生窗口（run_app.py 默认使用；缺失时自动回退 Edge/Chrome App 模式）
-pywebview>=5.0
+pywebview>=6.2,<7

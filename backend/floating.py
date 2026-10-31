@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """桌面悬浮窗：置顶小圆球实时显示注意力分数（零依赖，tkinter 标准库实现）。
 
 形态与交互（用户口径）：
@@ -13,12 +12,13 @@
   · 圆形外观用 transparentcolor 抠掉四角；圆球与面板所有 UI 操作都在
     自身的 tkinter 线程内完成，由 run_app.py 以独立线程启动
 """
-import json
+import contextlib
 import queue
 import threading
 import time
 import tkinter as tk
-import urllib.request
+
+import httpx
 
 # 与前端设计令牌一致（Linear/Geist 中性暗色）
 BG_KEY = "#010101"        # 抠透明用的关键色（几乎全黑但非纯黑）
@@ -85,8 +85,10 @@ class FloatingWidget:
         while not self._stop_flag:
             snap = None
             try:
-                with urllib.request.urlopen(self.base_url + "/api/live", timeout=2) as r:
-                    snap = json.loads(r.read().decode("utf-8", "ignore")).get("session") or {}
+                r = httpx.get(self.base_url + "/api/live", timeout=2)
+                snap = {}
+                if r.status_code == 200:
+                    snap = (r.json() or {}).get("session") or {}
             except Exception:
                 snap = None
             self._q.put(snap)
@@ -213,10 +215,8 @@ class FloatingWidget:
 
     def _open_main(self, event=None):
         if self.opener:
-            try:
+            with contextlib.suppress(Exception):
                 self.opener()
-            except Exception:
-                pass
         self._set_expand(False)
 
     # ---- 拖动与点击 ----

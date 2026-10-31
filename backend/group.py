@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """学习小组：同一 WiFi 下多人学习排名（无需公网、无需云端、无需手输地址）。
 
 架构（后端到后端，隐私友好）：
@@ -15,16 +14,17 @@
   收齐回复即得到"附近所有可加入的小组"列表，一键加入；
 - 探针只交换上述元数据，不包含任何学习数据、画面或个人信息。
 """
+import contextlib
 import json
 import random
 import socket
 import sqlite3
-import string
 import threading
 import time
-import urllib.request
 import uuid
 from datetime import date, timedelta
+
+import httpx
 
 DISCOVERY_MAGIC = "HUIMOU-COGNITION-DISCOVERY-1"
 DISCOVERY_APP_ID = "huimou-cognition"
@@ -120,7 +120,7 @@ class GroupDiscoveryResponder(threading.Thread):
     def __init__(self, port=DISCOVERY_PORT_DEFAULT, info_fn=None):
         super().__init__(name="huimou-discovery", daemon=True)
         self.port = int(port or DISCOVERY_PORT_DEFAULT)
-        self.info_fn = info_fn or (lambda: {})
+        self.info_fn = info_fn or (dict)
         self.instance_id = uuid.uuid4().hex[:12]
         self._stop = threading.Event()
         self.sock = None
@@ -149,7 +149,7 @@ class GroupDiscoveryResponder(threading.Thread):
         while not self._stop.is_set():
             try:
                 data, addr = s.recvfrom(1024)
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except Exception:
                 break
@@ -187,16 +187,14 @@ def discover_groups(timeout=1.6, port=DISCOVERY_PORT_DEFAULT, my_instance=""):
         probe = DISCOVERY_MAGIC.encode("utf-8")
         for target in _probe_targets(port):
             for _ in range(2):  # 发两遍，降低丢包概率
-                try:
+                with contextlib.suppress(Exception):
                     s.sendto(probe, target)
-                except Exception:
-                    pass
         best = {}
         deadline = time.time() + timeout
         while time.time() < deadline:
             try:
                 data, addr = s.recvfrom(2048)
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except Exception:
                 break
@@ -393,11 +391,9 @@ class GroupHistory:
     def __init__(self, db_path):
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
-        try:
-            # 与主库同一文件的两个连接并发写时避免 SQLITE_BUSY（WAL 已由主连接开启）
+        # 与主库同一文件的两个连接并发写时避免 SQLITE_BUSY（WAL 已由主连接开启）
+        with contextlib.suppress(sqlite3.Error):
             self._conn.execute("PRAGMA busy_timeout=5000")
-        except Exception:
-            pass
         self._conn.executescript(self.SCHEMA)
         self._conn.commit()
         self._last_seen = {}   # (code, member_id) -> (ts, active)：累计真实间隔并防重复上报
@@ -455,7 +451,7 @@ class GroupHistory:
                 "FROM group_member_days WHERE code=? AND day>=?", (code, day_list[0]))
             rows = cur.fetchall()
         members = {}
-        for mid, name, day, focus_s, score_sum, score_n, last_ts in rows:
+        for mid, name, day, focus_s, score_sum, score_n, _last_ts in rows:
             m = members.setdefault(mid, {"member_id": mid, "name": name or "同学",
                                          "days": {}, "focus_s": 0.0,
                                          "score_sum": 0.0, "score_n": 0})
@@ -514,14 +510,11 @@ class GroupReporter(threading.Thread):
         self.last_ok = 0.0
 
     def _post(self, path, payload, timeout=4.0):
-        req = urllib.request.Request(
-            self.host_url + path,
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        resp = httpx.post(self.host_url + path,
+                          json=payload,
+                          headers={"Content-Type": "application/json"},
+                          timeout=timeout)
+        return resp.json()
 
     def join_now(self):
         """立即上报一次入组请求（同步，抛异常表示失败）。"""
@@ -531,9 +524,8 @@ class GroupReporter(threading.Thread):
 
     def fetch_board(self):
         try:
-            with urllib.request.urlopen(
-                    self.host_url + "/api/group/%s/board" % self.code, timeout=4.0) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+            resp = httpx.get(self.host_url + "/api/group/%s/board" % self.code, timeout=4.0)
+            return resp.json()
         except Exception as e:
             self.last_error = "无法连接组长: %s" % e
             return None

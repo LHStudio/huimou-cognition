@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """分心预测预警：双模型架构（逻辑回归 + 时序卷积），无 GPU、零额外依赖。
 
 思路（"分心前 30s 预警"）：
@@ -15,6 +14,7 @@
   * 两者在同一份历史数据上按时间 70/30 切分做回测对比（accuracy/precision/
     recall/F1/虚警率），F1 占优者作为在线推理模型，对比结果写入模型卡片页。
 """
+import contextlib
 import json
 import math
 import threading
@@ -23,8 +23,7 @@ import time
 import numpy as np
 
 import config as app_config
-from backend.attention import temporal
-from backend.attention import temporal_lstm
+from backend.attention import temporal, temporal_lstm
 
 MODEL_PATH = app_config.DATA_DIR / "predictor.json"
 TEMPORAL_PATH = app_config.DATA_DIR / "predictor_temporal.json"
@@ -119,7 +118,7 @@ class DistractionPredictor:
     # ------------------------------------------------------------------
     def _load(self):
         try:
-            with open(MODEL_PATH, "r", encoding="utf-8") as f:
+            with open(MODEL_PATH, encoding="utf-8") as f:
                 m = json.load(f)
             # 旧格式文件可能缺 mean/std：predict() 会直接下标它们，必须先校验
             if (isinstance(m, dict) and len(m.get("w", [])) == len(FEATURES)
@@ -270,10 +269,8 @@ class DistractionPredictor:
             "features": list(FEATURES),
         }
         # 时序卷积模型 + 双模型回测对比（样本足够时；失败静默保持逻辑回归）
-        try:
+        with contextlib.suppress(Exception):
             self._fit_temporal(samples)
-        except Exception:
-            pass
         self._save()
 
     # ------------------------------------------------------------------
@@ -301,7 +298,7 @@ class DistractionPredictor:
                                                  s[3][1] if s[3] else 0))
         cut = max(1, int(len(ordered) * 0.7))
         tr, te = ordered[:cut], ordered[cut:]
-        if len(te) < 5 or len(set(s[1] for s in tr)) < 2 or len(set(s[1] for s in te)) < 2:
+        if len(te) < 5 or len({s[1] for s in tr}) < 2 or len({s[1] for s in te}) < 2:
             # 类别单一时退回随机切分
             import random as _rnd
             shuffled = list(ordered)
@@ -339,7 +336,7 @@ class DistractionPredictor:
         f1_e = m_e.get("f1") or 0.0
         far_t = m_t.get("false_alarm_rate")
         far_l = m_l.get("false_alarm_rate")
-        far_e = m_e.get("false_alarm_rate")
+        m_e.get("false_alarm_rate")
         # 选型规则：F1 不低于基线 0.02，且虚警率不超过基线的 1.5 倍（预警系统宁可漏报也不误报）
         far_ok = True
         if far_t is not None and far_l is not None and far_l > 0:

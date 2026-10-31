@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """纯 Python SVG 图表库（零第三方依赖，报告内联渲染）。
 
 包含：注意力曲线（状态色带）、状态环图、能力雷达、眨眼/PERCLOS 图、
@@ -114,7 +113,7 @@ def attention_curve(curve, duration, chapters=None):
         parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
                      f'text-anchor="end">{gv}</text>')
     # 阈值线
-    for th, lbl in ((60, "60"), (80, "80")):
+    for th, _lbl in ((60, "60"), (80, "80")):
         y = py(th)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
                      f'stroke="#f59e0b" stroke-width="1" stroke-dasharray="4 6" opacity="0.45"/>')
@@ -649,9 +648,9 @@ def hourly_bars(hourly):
     best = None
     best_v = None
     for h in hourly:
-        if h.get("minutes", 0) >= 10 and h.get("avg_score") is not None:
-            if best_v is None or h["avg_score"] > best_v:
-                best_v, best = h["avg_score"], h["hour"]
+        if h.get("minutes", 0) >= 10 and h.get("avg_score") is not None and \
+                (best_v is None or h["avg_score"] > best_v):
+            best_v, best = h["avg_score"], h["hour"]
 
     parts = [f'<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" '
              f'font-family="ui-sans-serif,system-ui,sans-serif">']

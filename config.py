@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - 全局配置
 
 所有算法阈值、融合权重、运行时参数集中于此，便于调参与二次开发。
@@ -82,7 +81,14 @@ class Config:
         self.host = "127.0.0.1"
         self.port = 8012
         self.open_browser = True
-        self.version = "1.11.0"
+        # LAN 模式鉴权（可选）：默认空=不启用；--host 0.0.0.0 暴露到局域网时
+        # 建议设置 HM_LAN_TOKEN，则所有请求需携带 X-HM-Token 头 / ?token= / cookie
+        self.lan_token = str(os.environ.get("HM_LAN_TOKEN", "")).strip()
+        try:
+            from backend.version import __version__ as _ver
+        except Exception:  # pragma: no cover - 直接以脚本方式运行时的兜底
+            _ver = "1.11.0"
+        self.version = _ver
 
         # ---------------- 采集 ----------------
         self.camera_index = 0

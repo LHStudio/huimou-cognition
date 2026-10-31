@@ -1,4 +1,3 @@
-﻿# -*- coding: utf-8 -*-
 """每日学习日报：汇总当天专注数据，支持 SMTP 邮件 / Webhook 推送与定时调度。
 
 配置（环境变量优先，见 config.py）：
@@ -6,13 +5,14 @@
   HM_SMTP_HOST / HM_SMTP_PORT / HM_SMTP_USER / HM_SMTP_PASS / HM_MAIL_TO
   HM_WEBHOOK
 """
-import json
+import contextlib
 import smtplib
 import threading
 import time
-import urllib.request
 from email.header import Header
 from email.mime.text import MIMEText
+
+import httpx
 
 from . import achievements
 
@@ -245,20 +245,15 @@ class DailyNotifier:
                 server.login(self.cfg.smtp_user, self.cfg.smtp_pass)
             server.sendmail(msg["From"], [self.cfg.smtp_to], msg.as_string())
         finally:
-            try:
+            with contextlib.suppress(Exception):
                 server.quit()
-            except Exception:
-                pass
 
     def _send_webhook(self, report):
         payload = {k: v for k, v in report.items() if k != "text"}
         payload["text"] = report["text"]
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(
-            self.cfg.webhook_url, data=data,
-            headers={"Content-Type": "application/json; charset=utf-8"}, method="POST")
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            resp.read()
+        httpx.post(self.cfg.webhook_url, json=payload,
+                   headers={"Content-Type": "application/json; charset=utf-8"},
+                   timeout=15).raise_for_status()
 
     # ------------------------------------------------------------------
     def status(self):

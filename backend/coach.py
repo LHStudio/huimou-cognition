@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """AI 学习教练（智能体版）：大模型通过工具调用主动取数/执行动作，回答学习问题。
 
 接入方式（环境变量或项目根目录 .env，可选）：
@@ -15,13 +14,14 @@
 
 隐私边界：发送给云端的只有聚合数值与统计 JSON，不含任何画面/原始帧。
 """
+import contextlib
 import json
 import threading
 import time
-import urllib.request
+
+import httpx
 
 import config as app_config
-
 from backend import achievements as achievements_mod
 from backend import analytics as analytics_mod
 from backend.report import svg_charts as svg
@@ -189,8 +189,42 @@ _LLM_SYSTEM = (
 )
 
 
+def _llm_url(cfg):
+    return str(cfg.llm_base_url).rstrip("/") + "/chat/completions"
+
+
+def _llm_headers(cfg, *, sse=False):
+    headers = {"Content-Type": "application/json"}
+    if sse:
+        headers["Accept"] = "text/event-stream"
+    key = str(getattr(cfg, "llm_api_key", "") or "")
+    if key:
+        headers["Authorization"] = "Bearer " + key
+    return headers
+
+
+def _chat_json(cfg, payload):
+    """POST /chat/completions 拿 JSON dict（httpx）。
+
+    连接失败/HTTP 5xx 自动重试一次；4xx/请求体异常直接抛出，
+    由调用方 `_brief_error` 转成可读提示。
+    """
+    timeout = _f(getattr(cfg, "llm_timeout_s", 30), 30.0)
+    resp = None
+    for attempt in range(2):
+        try:
+            resp = httpx.post(_llm_url(cfg), json=payload,
+                              headers=_llm_headers(cfg), timeout=timeout)
+            if resp.status_code < 500 or attempt == 1:
+                break
+        except httpx.HTTPError:
+            if attempt == 1:
+                raise
+    resp.raise_for_status()
+    return resp.json()
+
+
 def _call_llm(cfg, question, bundle):
-    url = str(cfg.llm_base_url).rstrip("/") + "/chat/completions"
     payload = {
         "model": cfg.llm_model,
         "messages": [
@@ -201,15 +235,7 @@ def _call_llm(cfg, question, bundle):
         "temperature": 0.4,
         "max_tokens": 700,
     }
-    headers = {"Content-Type": "application/json"}
-    key = str(getattr(cfg, "llm_api_key", "") or "")
-    if key:
-        headers["Authorization"] = "Bearer " + key
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                 headers=headers, method="POST")
-    timeout = _f(getattr(cfg, "llm_timeout_s", 30), 30.0)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    data = _chat_json(cfg, payload)
     text = ((((data.get("choices") or [{}])[0].get("message") or {})
              .get("content")) or "").strip()
     return text[:MAX_ANSWER]
@@ -489,7 +515,7 @@ _AGENT_TOOLS = [
 ]
 
 # 服务端多轮对话记忆（内存态，重启即清空；key = 会话 id 或 "global"）
-_HISTORY = {}
+_HISTORY: dict[str, list] = {}
 _HISTORY_LOCK = threading.Lock()
 
 
@@ -685,16 +711,7 @@ def _tool_search_notes(ctx, args):
 
 # ---------------------------------------------------------- Agent 主循环
 def _http_chat(cfg, payload):
-    url = str(cfg.llm_base_url).rstrip("/") + "/chat/completions"
-    headers = {"Content-Type": "application/json"}
-    key = str(getattr(cfg, "llm_api_key", "") or "")
-    if key:
-        headers["Authorization"] = "Bearer " + key
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                 headers=headers, method="POST")
-    timeout = _f(getattr(cfg, "llm_timeout_s", 30), 30.0)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+    return _chat_json(cfg, payload)
 
 
 def _agent_chat(cfg, question, bundle, ctx, history):
@@ -763,17 +780,12 @@ def _http_chat_stream(cfg, payload):
     content 增量与 tool_calls 分片（按 index 聚合 id/function.name/arguments）
     由调用方完成。
     """
-    url = str(cfg.llm_base_url).rstrip("/") + "/chat/completions"
-    headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
-    key = str(getattr(cfg, "llm_api_key", "") or "")
-    if key:
-        headers["Authorization"] = "Bearer " + key
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                 headers=headers, method="POST")
     timeout = _f(getattr(cfg, "llm_timeout_s", 30), 30.0)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        for raw in resp:  # HTTPResponse 可按行迭代（bytes）
-            line = raw.decode("utf-8", errors="replace").strip()
+    with httpx.stream("POST", _llm_url(cfg), json=payload,
+                      headers=_llm_headers(cfg, sse=True), timeout=timeout) as resp:
+        resp.raise_for_status()
+        for raw in resp.iter_lines():
+            line = raw.strip()
             if not line.startswith("data:"):
                 continue  # 空行 / 注释行 / 其他 SSE 字段
             data_str = line[len("data:"):].strip()
@@ -1080,19 +1092,15 @@ def save_plan(plan):
            "items": clean}
     path = _plan_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _PLAN_LOCK:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(out, f, ensure_ascii=False, indent=2)
+    with _PLAN_LOCK, open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
     return out
 
 
 def clear_plan():
     """删除 plan.json（不存在时静默成功）。删除失败保留旧文件，不致命。"""
-    with _PLAN_LOCK:
-        try:
-            _plan_path().unlink()
-        except (FileNotFoundError, OSError):
-            pass
+    with _PLAN_LOCK, contextlib.suppress(FileNotFoundError, OSError):
+        _plan_path().unlink()
 
 
 def _now_ts():

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """分心预测的 LSTM 时序模型：纯 numpy 实现，零深度学习框架依赖。
 
 与 backend/attention/temporal.py 的 1D-CNN 完全同接口（可互换的后端）：
@@ -30,9 +29,16 @@ import time
 
 import numpy as np
 
-from backend.attention.temporal import (SERIES_DIM, SERIES_LEN, SERIES_FEATURES,
-                                        _Adam, _log_sigmoid, _sigmoid,
-                                        calibrate_threshold, fit_platt)
+from backend.attention.temporal import (
+    SERIES_DIM,
+    SERIES_FEATURES,
+    SERIES_LEN,
+    _Adam,
+    _log_sigmoid,
+    _sigmoid,
+    calibrate_threshold,
+    fit_platt,
+)
 
 
 class TemporalLSTM:
@@ -261,7 +267,7 @@ class TemporalLSTM:
 def load_temporal_any(path):
     """按权重文件的 arch 元信息分发载入：LSTM / CNN 同一落盘协议。"""
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             d = json.load(f)
         arch = str((d.get("meta") or {}).get("arch") or "")
         if "lstm" in arch:

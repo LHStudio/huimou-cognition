@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """眨眼检测与疲劳指标（EAR / PERCLOS / 眨眼频率）。
 
 - EAR(Eye Aspect Ratio)：眼睛纵横比，睁眼 ~0.28-0.35，闭眼 <0.18。

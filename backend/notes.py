@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """本地课程资料/错题本检索（轻量 RAG，零依赖）。
 
 用户把课程笔记、错题整理等放入 data/notes/（支持 .md/.txt，可含子目录），
@@ -15,7 +14,6 @@ import json
 import re
 import threading
 import time
-from pathlib import Path
 
 import config as app_config
 

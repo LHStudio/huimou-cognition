@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
 """跨会话学习画像分析：今日统计、近 N 日趋势、24 小时时段画像。
 
 数据来源：已完成会话的 summary（含 per_minute 与 state_time），
 无需读取明细记录，聚合速度快、可随会话数量线性扩展。
 """
+import contextlib
 import time
 
 
@@ -65,10 +65,8 @@ def overview(store, days=7, now=None):
             # 按日聚合各状态时长（周报"状态分布"环图用；跨天会话整体计入开始日）
             bs = b["state"]
             for k, v in state_time.items():
-                try:
+                with contextlib.suppress(TypeError, ValueError):
                     bs[k] = bs.get(k, 0.0) + float(v or 0.0)
-                except (TypeError, ValueError):
-                    pass
 
         # 逐分钟映射到小时
         per_minute = summary.get("per_minute") or []
@@ -110,10 +108,10 @@ def overview(store, days=7, now=None):
     best_hour = None
     best_hour_score = None
     for h in hourly_out:
-        if h["minutes"] >= 10.0 and h["avg_score"] is not None:
-            if best_hour_score is None or h["avg_score"] > best_hour_score:
-                best_hour_score = h["avg_score"]
-                best_hour = h["hour"]
+        if h["minutes"] >= 10.0 and h["avg_score"] is not None and \
+                (best_hour_score is None or h["avg_score"] > best_hour_score):
+            best_hour_score = h["avg_score"]
+            best_hour = h["hour"]
 
     # 全量累计走 SQL 聚合：明细窗口(400 条)截断会让"累计"数字倒退
     try:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """帧级分析结果数据结构（不依赖 numpy，演示模式可直接构造）。"""
 from dataclasses import dataclass, field
 

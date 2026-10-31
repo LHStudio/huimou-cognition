@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - 桌面应用启动器
 
 以「应用程序」的方式打开仪表盘：独立窗口、无浏览器地址栏/标签页，
@@ -14,6 +13,7 @@ App 模式（--app=URL + 独立用户数据目录）打开独立应用窗口。
     start_app.bat                    # 双击启动（零控制台窗口）
 """
 import argparse
+import contextlib
 import ctypes
 import json
 import os
@@ -85,20 +85,16 @@ def _ensure_streams():
 
 
 def _log(msg):
-    try:
+    with contextlib.suppress(Exception):
         print(msg, flush=True)
-    except Exception:
-        pass
 
 
 def _alert(title, message):
     """无控制台（pythonw）运行时的报错兜底：Windows 弹系统消息框。"""
     _log("[%s] %s" % (title, message))
     if sys.platform == "win32":
-        try:
+        with contextlib.suppress(Exception):
             ctypes.windll.user32.MessageBoxW(None, message, title, 0x10)
-        except Exception:
-            pass
 
 
 def _server_ready(url, timeout_s=45.0):
@@ -142,11 +138,9 @@ def _close_app_windows():
         "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*%s*' } | "
         "ForEach-Object { taskkill /PID $_.ProcessId /T /F }" % PROFILE_DIR.replace("\\", "*")
     )
-    try:
+    with contextlib.suppress(Exception):
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
                        capture_output=True, timeout=30, creationflags=_NOWIN)
-    except Exception:
-        pass
 
 
 def _app_status(url):

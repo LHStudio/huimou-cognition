@@ -1,0 +1,98 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "huimou-cognition"
+description = "慧眸认知 - 多模态学习状态感知系统（MediaPipe 视觉 + 键鼠 + 桌面上下文，本地推理）"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "LHStudio" }]
+requires-python = ">=3.10"
+keywords = ["attention", "mediapipe", "fastapi", "vue3", "learning-analytics"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dynamic = ["version"]
+
+dependencies = [
+    # Web 服务核心（实测基线：fastapi 0.143.3 / uvicorn 0.54.0）
+    "fastapi>=0.143,<1.0",
+    "uvicorn[standard]>=0.54,<1.0",
+    # HTTP 客户端（LLM / 小组上报 / Webhook / 模型下载统一走 httpx）
+    "httpx>=0.28,<1.0",
+    # 视觉流水线（实测基线：numpy 2.2.6 / opencv-python 5.0.0.93 / mediapipe 1.1.1）
+    # mediapipe>=1.x 才是 Tasks API 一代（Google 官方主线；0.10.x legacy Solutions 已停更）
+    "numpy>=2.2,<3",
+    "opencv-python>=5.0,<6",
+    "mediapipe>=1.1,<2",
+    # 桌面应用原生窗口（run_app.py 默认使用；缺失时自动回退 Edge/Chrome App 模式）
+    "pywebview>=6.2,<7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.14",
+    "mypy>=1.19",
+]
+
+[project.urls]
+Homepage = "https://github.com/LHStudio/huimou-cognition"
+
+[tool.hatch.version]
+path = "backend/version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = [".venv", "models", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RET", "PIE", "PERF", "N", "A", "ARG"]
+ignore = [
+    "E501",   # 行长交由 line-length 上限约束，历史长 HTML/SQL 字符串不强拆
+    "N802",   # 后端函数名沿用 snake_case，与既有路由/工具名保持一致
+    "N803",   # 机器学习领域大量使用大写形参（X, W）
+    "N806",   # 同上（局部变量）
+    "N815",   # JSON 键名映射保持 camelCase
+    "SIM108", # 三元重构可读性存疑，保守不改行为
+    "PERF401", # 列表填充循环语义清晰，不强改推导式
+    "PERF203", # 视觉流水线逐帧 try/except 是设计选择的失败回退位
+    "RET504", # 命名后直接返回更贴近原代码风格
+    "UP031",  # "%s" % (x, y) 风格与既有 HTML/报表模板深度耦合，不批量改
+    "ARG001", # 路由/回调函数包含协议签名所需的占位参数
+    "ARG002", # 方法占位参数同理
+    "ARG005", # lambda 占位参数
+    "SIM112", # 环境变量沿用既有 HM_* 命名约定
+    "B905",   # zip 不加 strict 保持 3.10 兼容与行为不变
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E402", "SIM115", "ARG002", "N802"]
+"run_app.py" = ["SIM115"]  # 启动器长持日志句柄（pythonw stdout 重定向/subprocess），非泄漏
+"backend/app.py" = ["B023"]  # 路由闭包在显式循环变量下定义的历史形态
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+no_strict_optional = false
+warn_unused_configs = true
+exclude = [
+    "build/",
+    "models/",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["models", "data", ".venv"]

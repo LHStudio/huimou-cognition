@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """会话管理：注意力评分编排、采样记录、事件检测、番茄钟/目标、WebSocket 快照。"""
 import threading
 import time
@@ -211,7 +210,6 @@ class SessionManager:
         # 且被分析/评价/成就的 avg_score IS NOT NULL 过滤自然排除——
         # 落 0.0 会让误触的几秒会话显示成「平均注意力 0.0 分」
         avg = summary.get("avg_score") if not summary.get("empty") else None
-        persist_error = None
         try:
             self.store.insert_records(sid, records)
             self.store.insert_events(sid, events)

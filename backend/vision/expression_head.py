@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """表情自训练分类头：规则蒸馏初始化 + 人工标注增量学习。
 
 不引入任何深度学习框架，仅用 numpy 实现一个小型 MLP（12 -> 16 tanh -> 5 softmax）：
@@ -302,7 +301,7 @@ class SampleStore:
 
     def _count_lines(self):
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 return sum(1 for _ in f)
         except Exception:
             return 0
@@ -310,7 +309,7 @@ class SampleStore:
     def _truncate_locked(self):
         """从头部截断：保留最新 90% 重写整个文件（摊销重写成本）。"""
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 lines = f.readlines()
             keep = max(1, self.capacity - self.capacity // 10)
             lines = lines[-keep:]
@@ -324,7 +323,7 @@ class SampleStore:
         """读出全部有效样本；坏行（JSON 损坏 / 维度不符 / 标签非法）容错跳过。"""
         out = []
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if not line:
@@ -352,7 +351,7 @@ class SampleStore:
 
     def stats(self):
         """返回 {"total": 总数, "by_label": 各类别计数, "human": 人工标注数}。"""
-        by_label = {k: 0 for k in LABELS}
+        by_label = dict.fromkeys(LABELS, 0)
         total = 0
         human = 0
         for rec in self.load():

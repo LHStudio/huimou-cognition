@@ -276,5 +276,11 @@ def main():
     return 1 if FAIL else 0
 
 
+
+def test_all():
+    "pytest 统一入口：等价于 python tests/test_coach_ai.py 直跑。"
+    rc = main()
+    assert (rc or 0) == 0, "自检含失败项，详见测试输出"
+
 if __name__ == "__main__":
     sys.exit(main())

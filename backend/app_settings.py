@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """应用级设置：少量用户偏好（演示面板开关等）持久化到 data/settings.json。
 
 与 config.py 的区别：config 是算法阈值/启动参数（改代码或命令行），本模块
@@ -29,13 +28,13 @@ DEFAULTS = {
 _PATH = app_config.DATA_DIR / "settings.json"
 
 # 内存覆盖层：磁盘写失败（只读目录/磁盘满）时本次运行内的修改依然生效
-_MEMORY = {}
+_MEMORY: dict[str, object] = {}
 
 
 def _load_raw():
     raw = dict(_MEMORY)
     try:
-        with open(_PATH, "r", encoding="utf-8") as f:
+        with open(_PATH, encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             for k, v in data.items():

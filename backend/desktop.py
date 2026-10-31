@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """桌面活动监控：通过前台窗口判断"在学习还是在干别的"。
 
 原理：轮询前台窗口标题 + 进程名 + 系统空闲时间，按 config 中的
@@ -153,9 +152,7 @@ class InputActivityTracker:
             # API 失败不能当成"持续活跃"（否则 rate 永久虚高），跳过本次采样
             return
         now = time.monotonic()
-        if self._last_idle is not None and idle < self._last_idle - 0.01:
-            self._times.append(now)
-        elif idle < self.cfg.input_poll_s * 0.75:
+        if self._last_idle is not None and idle < self._last_idle - 0.01 or idle < self.cfg.input_poll_s * 0.75:
             self._times.append(now)
         self._last_idle = idle
         cutoff = now - 60.0

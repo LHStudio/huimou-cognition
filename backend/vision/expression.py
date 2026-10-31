@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """表情 / 情绪分析：困惑、无聊、愉悦。
 
 主路径：MediaPipe FaceLandmarker 的 52 路 blendshapes（面部动作单元），
@@ -72,7 +71,7 @@ class ExpressionAnalyzer:
         if not getattr(self.cfg, "expression_head_enabled", True):
             return
         try:
-            with open(head_mod.HEAD_PATH, "r", encoding="utf-8") as f:
+            with open(head_mod.HEAD_PATH, encoding="utf-8") as f:
                 self.head = head_mod.ExpressionHead.from_json(json.load(f))
         except Exception:
             self.head = None

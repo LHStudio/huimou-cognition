@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """时序分析：滚动统计、专注片段提取、趋势回归与总结报告计算。
 
 输入为会话记录列表（2Hz 采样），每条记录含 score/state/各模态信号；
@@ -160,7 +159,7 @@ def compute_summary(records, events, meta):
 
     scores = [r["score"] for r in records]
     duration = records[-1]["t"] - records[0]["t"]
-    state_time = {k: 0.0 for k in STATE_LABELS}
+    state_time = dict.fromkeys(STATE_LABELS, 0.0)
     for r in records:
         state_time[r["state"]] = state_time.get(r["state"], 0.0) + step
 
@@ -238,8 +237,8 @@ def compute_summary(records, events, meta):
     break_count = sum(1 for e in events if e.get("etype") == "pomodoro_break")
 
     # ---- 视线方位分布 ----
-    gaze_zones = {k: 0 for k in ("center", "left", "right", "up", "down")}
-    distracted_zones = {k: 0 for k in ("center", "left", "right", "up", "down")}
+    gaze_zones = dict.fromkeys(("center", "left", "right", "up", "down"), 0)
+    distracted_zones = dict.fromkeys(("center", "left", "right", "up", "down"), 0)
     for r in records:
         if r["state"] == "away":
             continue

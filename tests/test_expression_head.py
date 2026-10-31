@@ -216,5 +216,11 @@ def main():
     print("全部通过")
 
 
+
+def test_all():
+    "pytest 统一入口：等价于 python tests/test_expression_head.py 直跑。"
+    rc = main()
+    assert (rc or 0) == 0, "自检含失败项，详见测试输出"
+
 if __name__ == "__main__":
     main()

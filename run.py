@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - 启动入口
 
 用法:
@@ -7,6 +6,7 @@
     python run.py --demo --demo-speed 10 --port 8012
 """
 import argparse
+import contextlib
 import errno
 import json
 import os
@@ -45,6 +45,9 @@ def parse_args():
     p.add_argument("--restart", action="store_true",
                    help="端口被旧的慧眸实例占用时，自动停止该实例后继续启动")
     p.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+    p.add_argument("--token", type=str, default="",
+                   help="LAN 访问令牌（等价于环境变量 HM_LAN_TOKEN）："
+                        "设置后局域网访问需 URL ?token=<令牌> 或 X-HM-Token 头")
     return p.parse_args()
 
 
@@ -55,6 +58,8 @@ def build_config(args):
     cfg.camera_index = args.camera
     cfg.host = args.host
     cfg.port = args.port
+    if args.token:
+        cfg.lan_token = args.token
     cfg.open_browser = not args.no_browser
     # 设置页保存的 LLM 配置优先于 .env（非空才覆盖；空值=未在界面设置，走 env 兜底）
     try:
@@ -233,10 +238,8 @@ def _terminate(pid):
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
                        timeout=30, creationflags=_NOWIN)
     else:
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
 
 
 def _wait_port_free(host, port, timeout=10.0):
@@ -280,10 +283,8 @@ def main():
     if cfg.open_browser:
         def _open():
             time.sleep(1.2)
-            try:
+            with contextlib.suppress(Exception):
                 webbrowser.open(url)
-            except Exception:
-                pass
         threading.Thread(target=_open, daemon=True).start()
 
     try:
