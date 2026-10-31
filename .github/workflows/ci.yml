@@ -41,4 +41,6 @@ jobs:
         run: pytest tests -q
 
       - name: Gauge version single source
-        run: python -c "import sys; sys.path.insert(0, '.'); from backend.version import VERSION; print('version', VERSION); assert VERSION"
+        run: |
+          python -c "import sys; sys.path.insert(0, '.'); from backend.version import __version__, APP_NAME, short_version; print('version', __version__, short_version()); assert __version__; assert APP_NAME"
+          python -c "import sys; sys.path.insert(0, '.'); import config; print('cfg.version', config.Config().version); assert config.Config().version"
