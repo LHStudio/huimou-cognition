@@ -236,19 +236,25 @@ def test_group_robustness():
 # [6] 小组码消毒（XSS）
 # ------------------------------------------------------------------
 def test_group_code_xss():
-    from backend.api.group import _group_page_html, _safe_group_code
+    import io
+    import os
+    from pathlib import Path
+
+    from backend.api.group import _safe_group_code
 
     evil = '/group/<img src=x onerror=&#97;lert(1)>'
     safe = _safe_group_code(evil)
     check("消毒后仅保留 ASCII 字母数字", safe.isalnum() and safe.isascii(), repr(safe))
-    html = _group_page_html(evil)
+    # 小组页已是 Vue MPA 静态产物：小组码不再服务端注入，
+    # 由前端从 location.pathname 解析（浏览器路由本身已过雏编码）
+    html_path = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) \
+        / "frontend" / "pages" / "group" / "index.html"
+    html = io.open(html_path, encoding="utf-8").read()
+    check("静态小组页存在", html.strip().startswith("<!DOCTYPE html"))
     check("页面不含注入标签/事件", "<img src=x" not in html.lower()
           and "onerror" not in html.lower())
-    init_line = next((ln.strip() for ln in html.splitlines()
-                      if "const INIT_CODE" in ln), "")
-    check("INIT_CODE 行仅含字母数字", "&#" not in init_line and "<" not in init_line
-          and ">" not in init_line and "onerror" not in init_line.lower(), init_line)
-    check("正常小组码保留", 'const INIT_CODE = "AB12"' in _group_page_html("ab12"))
+    check("小组码由前端解析 pathname",
+          'decodeURIComponent((location.pathname.split("/").pop()' in html)
     check("小写码转大写", "AB12" in _safe_group_code("ab12") and "ab12" not in _safe_group_code("ab12"))
 
 
