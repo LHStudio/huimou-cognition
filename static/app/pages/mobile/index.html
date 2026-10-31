@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/css/pages.css?v=1.11.0">
+<title>慧眸认知 · 家长端</title>
+<style>
+.wrap{padding:18px 16px 44px;max-width:560px;margin:0 auto}
+h1{font-size:20px;margin:0 0 2px;font-weight:800}
+.meta{color:var(--dim);font-size:12px;margin-bottom:6px}
+.card{background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid var(--line);
+      border-radius:16px;padding:16px;margin-top:12px;box-shadow:var(--shadow)}
+.hero{display:flex;align-items:center;gap:16px}
+.ring{width:96px;height:96px;border-radius:50%;flex:none;display:flex;align-items:center;
+      justify-content:center;position:relative;background:conic-gradient(#2dd4bf 0deg,var(--line) 0deg)}
+.ring::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--card-2)}
+.ring b{position:relative;z-index:1;font-size:25px;color:var(--accent-2)}
+.hero .t1{font-size:16px;font-weight:700}
+.hero .t2{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.7}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;
+      background:rgba(56,189,248,.12);color:#93c5fd;border:1px solid rgba(56,189,248,.25)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.kpi{background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+.kpi .v{font-size:19px;font-weight:800;color:var(--accent-2);font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
+h2{font-size:14px;margin:0 0 10px}
+.badges{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.b{background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;opacity:.5;
+   transition:opacity .2s,border-color .2s}
+.b.on{opacity:1;border-color:rgba(45,212,191,.4)}
+.b .n{font-size:12.5px;font-weight:600}
+.b.on .n{color:var(--accent-2)}
+.b .p{height:4px;background:var(--line-soft);border-radius:3px;margin-top:7px;overflow:hidden}
+.b .p i{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,var(--accent-2))}
+.b .s{font-size:11px;color:var(--dim);margin-top:4px}
+.week{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.8}
+.trend{display:flex;gap:6px;align-items:flex-end;height:86px;margin-top:6px}
+.tday{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
+.tday .tb{width:100%;border-radius:5px 5px 2px 2px;min-height:3px;background:var(--line)}
+.tday .tl{color:var(--dim);font-size:10.5px}
+.dots{display:flex;gap:6px;margin-top:8px}
+.dots .dt{flex:1;text-align:center;font-size:10px;color:var(--dim)}
+.dots .dt i{display:block;width:10px;height:10px;border-radius:50%;background:var(--line);margin:0 auto 3px}
+.dots .dt i.on{background:#22d4bf;background:#22d3ee;box-shadow:0 0 6px #22d3ee66}
+.vskpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
+pre.report{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.9;margin:0;color:var(--text)}
+button{background:linear-gradient(135deg,#22d3ee,var(--accent-2));color:#06121a;font-weight:700;border:none;
+       border-radius:10px;padding:11px 16px;font-size:13.5px;margin-top:12px;width:100%;cursor:pointer;
+       font-family:inherit;box-shadow:0 4px 16px rgba(34,211,238,.28)}
+button:active{filter:brightness(1.1)}
+.note{color:var(--dim);font-size:12px;line-height:1.8;margin-top:10px}
+.err{color:#fca5a5;font-size:12px;margin-top:8px}
+</style>  <script type="module" crossorigin src="/static/app/assets/mobile-C0enz5c8.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-DTWaUxN-.js">
+</head><body><header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a class="active" href="/m">家长端</a><a href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><span class="ver-chip">v1.11.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script><link rel="stylesheet" href="/static/css/pages.css?v=1.11.0">
+<div class="wrap">
+<h1>家长端</h1>
+<div class="meta">只同步学习数值，不传输任何画面</div>
+
+<section class="card">
+  <div class="hero">
+    <div class="ring" id="ring"><b id="score">--</b></div>
+    <div>
+      <div class="t1"><span id="state">等待中</span> <span class="pill" id="active">未开始</span></div>
+      <div class="t2" id="sub">孩子开始学习后，这里会显示实时状态。</div>
+    </div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="study">--</div><div class="l">本次专注时长</div></div>
+    <div class="kpi"><div class="v" id="streak">--</div><div class="l">连续专注</div></div>
+    <div class="kpi"><div class="v" id="pred">--</div><div class="l">30 秒分心风险</div></div>
+    <div class="kpi"><div class="v" id="expr">--</div><div class="l">当前表情</div></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>今日汇总</h2>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="tdDur">--</div><div class="l">学习时长</div></div>
+    <div class="kpi"><div class="v" id="tdFocus">--</div><div class="l">专注时长</div></div>
+    <div class="kpi"><div class="v" id="tdAvg">--</div><div class="l">平均专注分</div></div>
+    <div class="kpi"><div class="v" id="tdRisk">--</div><div class="l">分心预警</div></div>
+  </div>
+  <div class="week" id="tdSub">今日暂无学习记录</div>
+</section>
+
+<section class="card">
+  <h2>成就徽章 <span class="pill" id="ach-count"></span></h2>
+  <div class="badges" id="badges"></div>
+  <div class="week" id="week"></div>
+</section>
+
+<section class="card">
+  <h2>近 7 天注意力与打卡 <span class="pill">查看完整画像 →</span></h2>
+  <div class="trend" id="trend"><div class="week">加载中…</div></div>
+  <div class="dots" id="dots"></div>
+  <div class="week" id="trendTip">单日专注 ≥10 分钟记一次打卡 · 数据加载后显示黄金时段</div>
+</section>
+
+<section class="card" onclick="location.href='/weekly'">
+  <h2>本周 vs 上周 <span class="pill">查看完整周报 →</span></h2>
+  <div class="vskpis">
+    <div class="kpi"><div class="v" id="wFocusMin">--</div><div class="l">本周专注(分)</div></div>
+    <div class="kpi"><div class="v" id="wDelta">--</div><div class="l">较上周</div></div>
+    <div class="kpi"><div class="v" id="wAvgScore">--</div><div class="l">本周平均分</div></div>
+  </div>
+  <div class="week" id="vsSub">加载中…</div>
+</section>
+
+<section class="card">
+  <h2>本周小结 <span class="pill" id="wkStreak"></span></h2>
+  <pre class="report" id="wkSummary">加载中…</pre>
+</section>
+
+<section class="card">
+  <h2>今日日报</h2>
+  <pre class="report" id="report">加载中…</pre>
+  <button onclick="sendReport()">把今日日报发送到家长邮箱 / 微信</button>
+  <div class="note">需在服务端配置 SMTP 或 Webhook（见 README「每日学习日报」）。发送内容仅统计数据。</div>
+  <div class="err" id="err"></div>
+</section>
+
+<script>
+function fmtMin(m){ m=Math.max(0,Math.round(m||0)); return m>=60 ? (m/60).toFixed(1)+' 小时' : m+' 分钟'; }
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const STATE_COLOR = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'var(--muted)', unknown:'var(--dim)'};
+
+async function refresh(){
+  try{
+    const h = await (await fetch('/api/live')).json();
+    const s = h.session || {};
+    const score = Math.round(s.score||0);
+    const state = s.state||'unknown';
+    const color = STATE_COLOR[state] || 'var(--dim)';
+    document.getElementById('score').textContent = score;
+    document.getElementById('ring').style.background =
+      `conic-gradient(${color} ${score*3.6}deg, var(--line) 0deg)`;
+    document.getElementById('state').textContent = s.state_label || '等待中';
+    document.getElementById('active').textContent = s.session_active ? '学习中' : '未开始';
+    const e = s.expression || {};
+    let sub = '表情：' + (e.label_cn || '中性');
+    if (s.forced) sub += ' · 演示触发：' + s.forced;
+    else if ((s.forecast||{}).level === 'high') sub += ' · 近期容易分心，建议休息';
+    document.getElementById('sub').textContent = sub;
+    document.getElementById('study').textContent = fmtMin((s.study_time||0)/60);
+    document.getElementById('streak').textContent = fmtMin((s.focus_streak||0)/60);
+    const f = s.forecast || {};
+    document.getElementById('pred').textContent = f.risk!=null ? Math.round(f.risk*100)+'%' : '--';
+    document.getElementById('expr').textContent = (e.label_cn || '中性');
+  }catch(e){}
+}
+
+async function loadAch(){
+  try{
+    const a = await (await fetch('/api/achievements')).json();
+    document.getElementById('ach-count').textContent = a.earned + ' / ' + a.total;
+    document.getElementById('badges').innerHTML = (a.badges||[]).map(b => `
+      <div class="b ${b.earned?'on':''}">
+        <div class="n">${b.earned?'★ ':''}${esc(b.name)}</div>
+        <div class="p"><i style="width:${Math.round(b.progress*100)}%"></i></div>
+        <div class="s">${b.value} / ${b.target} ${b.unit}</div>
+      </div>`).join('');
+    const w = a.week||{};
+    document.getElementById('week').textContent =
+      `连续学习 ${a.streak_days} 天 · 本周专注 ${fmtMin(w.focus_minutes)} / ${fmtMin(w.goal_minutes)}（${Math.round((w.progress||0)*100)}%）· 今日 ${fmtMin(a.today_focus_minutes)}`;
+  }catch(e){}
+}
+
+async function loadReport(){
+  try{
+    const r = await (await fetch('/api/report/daily')).json();
+    document.getElementById('report').textContent = r.text || '今日暂无数据';
+    // 今日汇总：同一份数据填充（省一次请求）
+    document.getElementById('tdDur').textContent = fmtMin(r.duration_minutes);
+    document.getElementById('tdFocus').textContent = fmtMin(r.focus_minutes);
+    document.getElementById('tdAvg').textContent =
+      r.avg_score != null ? Number(r.avg_score).toFixed(1) : '--';
+    document.getElementById('tdRisk').textContent = (r.risk_events || 0) + ' 次';
+    document.getElementById('tdSub').textContent = r.sessions > 0
+      ? '共 ' + r.sessions + ' 个会话 · 分心 ' + fmtMin(r.distracted_minutes)
+        + ' · 娱乐 ' + fmtMin(r.fun_minutes || 0) + ' · 困惑提醒 ' + (r.confusion_events || 0) + ' 次'
+      : '今日暂无学习记录';
+  }catch(e){ document.getElementById('report').textContent = '日报加载失败'; }
+}
+
+async function loadTrend(){
+  try{
+    const data = await (await fetch('/api/analytics/overview?days=14')).json();
+    const daily = data.daily || [];
+    const box = document.getElementById('trend');
+    if(!daily.length){ box.innerHTML = '<div class="week">暂无历史数据</div>'; return; }
+    const cur = daily.slice(-7), prev = daily.slice(0, 7);
+    box.innerHTML = cur.map(d => {
+      const v = d.avg_score;
+      const hpx = v == null ? 3 : Math.max(4, v / 100 * 74);
+      const color = v == null ? 'var(--line)' : (v >= 75 ? '#22c55e' : v >= 60 ? '#2dd4bf' :
+                    v >= 45 ? '#f59e0b' : '#ef4444');
+      const tip = d.label + (v == null ? ' 无数据' : ' · ' + v + ' 分 · 专注 '
+        + Math.round(d.focus_minutes || 0) + ' 分钟');
+      return '<div class="tday" title="' + tip + '"><div class="tb" style="height:' +
+        hpx + 'px;background:' + color + '"></div><div class="tl">' +
+        (d.label || '').slice(3) + '</div></div>';
+    }).join('');
+    // 打卡点：单日专注 ≥10 分钟记一次（与小组打卡同口径）
+    document.getElementById('dots').innerHTML = cur.map(d =>
+      '<div class="dt"><i class="' + ((d.focus_minutes || 0) >= 10 ? 'on' : '') + '"></i>' +
+      Math.round(d.focus_minutes || 0) + '分</div>').join('');
+    // 黄金时段提示
+    const bh = (data.totals || {}).best_hour;
+    const tipEl = document.getElementById('trendTip');
+    if (bh != null) {
+      tipEl.textContent = '黄金时段 ' + String(bh).padStart(2, '0') + ':00-' +
+        String(bh + 1).padStart(2, '0') + ':00，重要任务可安排在此时段 · 单日专注 ≥10 分钟记一次打卡';
+    } else {
+      tipEl.textContent = '单日专注 ≥10 分钟记一次打卡 · 继续积累后显示黄金时段';
+    }
+    // 本周 vs 上周
+    const sum = arr => arr.reduce((a, d) => a + (d.focus_minutes || 0), 0);
+    const cf = sum(cur), pf = sum(prev);
+    document.getElementById('wFocusMin').textContent = Math.round(cf);
+    const delta = pf > 0 ? Math.round((cf - pf) / pf * 100) : null;
+    const dEl = document.getElementById('wDelta');
+    if (delta == null) {
+      dEl.textContent = pf > 0 ? '--' : '新一周';
+      dEl.style.color = 'var(--accent-2)';
+    } else {
+      dEl.textContent = (delta >= 0 ? '+' : '') + delta + '%';
+      dEl.style.color = delta >= 0 ? '#4ade80' : '#fbbf24';
+    }
+    const scored = cur.filter(d => d.avg_score != null && (d.minutes || 0) >= 1);
+    const avg = scored.length
+      ? (scored.reduce((a, d) => a + d.avg_score * d.minutes, 0) /
+         scored.reduce((a, d) => a + d.minutes, 0)).toFixed(1) : '--';
+    document.getElementById('wAvgScore').textContent = avg;
+    document.getElementById('vsSub').textContent = pf > 0
+      ? '上周专注 ' + Math.round(pf) + ' 分钟 · ' + (delta == null ? '' :
+        (delta >= 0 ? '本周继续保持，目标再 +10%' : '本周有所回落，试试恢复固定学习时段'))
+      : '上周暂无数据，本周记录将作为对比基线';
+  }catch(e){ /* 趋势加载失败保持占位 */ }
+}
+
+async function sendReport(){
+  const err = document.getElementById('err');
+  err.textContent = '';
+  try{
+    const r = await fetch('/api/report/daily/send', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({channel:'auto'})});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || ('HTTP '+r.status));
+    err.style.color = 'var(--accent-2)';
+    err.textContent = '已发送（' + (d.channels||[]).join(' + ') + '）';
+  }catch(e){ err.style.color = '#fca5a5'; err.textContent = e.message; }
+}
+
+refresh(); loadAch(); loadReport(); loadTrend(); loadWeekly();
+setInterval(refresh, 2000);
+setInterval(loadAch, 30000);
+setInterval(loadReport, 60000);
+setInterval(loadTrend, 60000);
+setInterval(loadWeekly, 300000);
+
+async function loadWeekly(){
+  try{
+    const w = await (await fetch('/api/weekly')).json();
+    const strip = s => String(s || '').replace(/<[^>]+>/g, '');
+    const lines = (w.sentences || []).slice(0, 4).map(s => '· ' + strip(s));
+    const tip = (w.tips || [])[0];
+    if (tip) lines.push('建议：' + strip(tip[1] || tip));
+    document.getElementById('wkSummary').textContent =
+      lines.length ? lines.join('
+') : '本周暂无学习记录';
+    document.getElementById('wkStreak').textContent =
+      w.streak_days ? '连续学习 ' + w.streak_days + ' 天' : '';
+  }catch(e){
+    document.getElementById('wkSummary').textContent = '周报加载失败';
+  }
+}
+</script>
+</div>
+<div id="app" style="display:contents"></div>
+</body></html>

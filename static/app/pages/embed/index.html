@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/css/pages.css?v=1.11.0">
+<title>慧眸认知 · 嵌入示例（网课平台）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif;
+     padding:0}
+.page{max-width:1080px;margin:0 auto;padding:26px 20px 0}
+h1{font-size:22px;margin:0 0 4px}
+.meta{color:var(--muted);font-size:13px;line-height:1.8}
+a{color:#22d3ee;text-decoration:none}
+.layout{display:grid;grid-template-columns:1fr 340px;gap:16px;margin-top:18px}
+@media(max-width:860px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;overflow:hidden}
+.screen{height:330px;border-radius:12px;position:relative;overflow:hidden;
+        background:linear-gradient(135deg,#123 0%,#1a2a4a 45%,#0c2233 100%)}
+.screen::before{content:"";position:absolute;inset:0;
+        background:radial-gradient(circle at 30% 20%,#2dd4bf22,transparent 55%);}
+.play{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+      justify-content:center;gap:14px;color:var(--text)}
+.play .circle{width:74px;height:74px;border-radius:50%;background:#0ea5b7;display:flex;
+      align-items:center;justify-content:center;font-size:30px;color:#fff;cursor:pointer;
+      box-shadow:0 8px 30px #0ea5b755}
+.title{font-size:17px;font-weight:600}
+.desc{font-size:12.5px;color:var(--muted)}
+.bar{position:absolute;left:0;right:0;bottom:0;height:6px;background:#ffffff18}
+.bar i{display:block;height:100%;width:0;background:#2dd4bf;transition:width .9s linear}
+.overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;
+         justify-content:center;gap:10px;background:var(--bg)cc;backdrop-filter:blur(3px);z-index:2}
+.overlay .big{font-size:22px;font-weight:700}
+.overlay .sm{font-size:13px;color:var(--text)}
+.speed{position:absolute;top:12px;right:12px;background:var(--bg)aa;border:1px solid #fbbf2455;
+       color:#fbbf24;border-radius:999px;padding:3px 10px;font-size:12px;display:none}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:10px;
+       padding:9px 14px;font-size:13px;cursor:pointer}
+button:hover{border-color:#22d3ee;color:#22d3ee}
+button.primary{background:#0ea5b7;border-color:#0ea5b7;color:#fff}
+button.primary:hover{background:#22d3ee;color:#062a33}
+input{background:var(--card-2);border:1px solid var(--line);color:var(--text);border-radius:10px;
+      padding:9px 12px;font-size:13px;outline:none;flex:1;min-width:160px}
+input:focus{border-color:#22d3ee}
+.marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.marks span{font-size:12px;color:#fbbf24;border:1px solid #fbbf2455;border-radius:999px;
+            padding:2px 10px}
+.sparklive{position:absolute;left:0;right:0;bottom:6px;height:34px;opacity:.85;pointer-events:none}
+.logbox{max-height:230px;overflow-y:auto;font-size:12.5px;line-height:1.9}
+.logbox .lg{display:flex;gap:8px;padding:5px 8px;border-bottom:1px dashed var(--line)}
+.logbox .lg .t{color:var(--dim);flex:none;font-family:var(--mono)}
+.logbox .lg.act{color:#fbbf24}
+.logbox .lg.rec{color:#86efac}
+.codebox{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+         padding:12px 12px 8px;margin-top:10px}
+.codebox pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.8;
+             font-family:var(--mono),monospace;color:#a5f3fc}
+.codebox .copy{position:absolute;top:8px;right:8px;background:var(--card-hover);border:1px solid var(--line);
+               color:var(--muted);border-radius:8px;padding:3px 10px;font-size:11.5px;cursor:pointer}
+.codebox .copy:hover{color:#22d3ee;border-color:#22d3ee}
+.kv{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);
+    padding:7px 0;border-bottom:1px dashed var(--line)}
+.kv b{color:var(--text)}
+.note{background:var(--card-2);border-left:3px solid #22d3ee;border-radius:10px;padding:10px 14px;
+      font-size:12.5px;color:var(--text);line-height:1.9;margin-top:14px}
+code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+</style>  <script type="module" crossorigin src="/static/app/assets/embed-C0enz5c8.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-DTWaUxN-.js">
+</head><body><header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a href="/m">家长端</a><a class="active" href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><span class="ver-chip">v1.11.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script><link rel="stylesheet" href="/static/css/pages.css?v=1.11.0"><div class="page">
+<h1>iframe 嵌入示例 · 第三方网课平台</h1>
+<p class="meta">慧眸认知提供 <code>/widget</code> 状态卡片，任何网课站点一行 iframe 即可接入；
+再通过 <code>/api/live</code> 实现「分心自动暂停、疲劳自动降速」的主动干预闭环。</p>
+
+<div class="layout">
+  <section class="card">
+    <h2 style="font-size:15px;margin:0 0 10px">模拟网课播放器</h2>
+    <div class="screen">
+      <div class="play" id="playLayer">
+        <div class="circle" id="playBtn">▶</div>
+        <div class="title">第 3 讲 · 二次函数与图像</div>
+        <div class="desc">数学 · 高一 · 32 分钟</div>
+      </div>
+      <div class="overlay" id="overlay">
+        <div class="big" id="ovTitle">已自动暂停</div>
+        <div class="sm" id="ovSub">检测到注意力下降，已暂停播放</div>
+      </div>
+      <div class="speed" id="speedTag">已降速 0.75x</div>
+      <svg class="sparklive" id="liveSpark" preserveAspectRatio="none" viewBox="0 0 300 34"></svg>
+      <div class="bar"><i id="progress"></i></div>
+    </div>
+    <div class="controls">
+      <button class="primary" onclick="togglePlay()" id="toggleBtn">暂停</button>
+      <button onclick="trigger('distracted')">模拟分心（1）</button>
+      <button onclick="trigger('fatigued')">模拟疲劳（2）</button>
+      <button onclick="trigger('extra_face')">他人干扰（3）</button>
+      <button onclick="trigger('away')">模拟离开</button>
+      <button onclick="trigger('focused')">恢复正常</button>
+    </div>
+    <div class="controls" style="margin-top:8px">
+      <input id="chInput" placeholder="章节标题（如：例 3 · 顶点式）">
+      <button onclick="markChapter()">打点本章</button>
+      <button onclick="exportChapters()">导出章节 CSV</button>
+    </div>
+    <div class="marks" id="marks"></div>
+    <div class="desc" id="markTip" style="margin-top:6px">打点后，学习报告「课程低谷定位」会自动把注意力低谷对齐到课程内容。</div>
+    <div class="note">演示：按 <b>1 / 2 / 3 / 4</b> 触发分心/疲劳/干扰/离开，<b>0</b> 恢复正常。播放器监听到状态变化后自动暂停或降速；
+    主动干预 + 番茄钟 + 分心预测，形成「感知 → 决策 → 干预」闭环。</div>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:15px;margin:0 0 10px">嵌入的状态卡片（/widget）</h2>
+    <iframe src="/widget" title="慧眸认知状态卡片"
+      style="width:100%;height:130px;border:0;border-radius:12px;background:transparent"></iframe>
+    <div style="margin-top:12px">
+      <div class="kv"><span>会话状态</span><b id="kActive">--</b></div>
+      <div class="kv"><span>注意力分数</span><b id="kScore">--</b></div>
+      <div class="kv"><span>当前状态</span><b id="kState">--</b></div>
+      <div class="kv"><span>30s 分心风险</span><b id="kRisk">--</b></div>
+      <div class="kv"><span>表情</span><b id="kExpr">--</b></div>
+      <div class="kv"><span>widget postMessage 桥</span><b id="kBridge">未收到</b></div>
+    </div>
+    <div class="note">嵌入代码：<br><code>&lt;iframe src="http://你的IP:8012/widget"&gt;&lt;/iframe&gt;</code></div>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:15px;margin:0 0 10px">接入代码（两步接入任何网课平台）</h2>
+    <p class="meta" style="margin:0">① 一行 iframe 嵌入状态卡片：</p>
+    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codeIframe">&lt;iframe src="http://你的IP:8012/widget" style="width:360px;height:120px;border:0"&gt;&lt;/iframe&gt;</pre></div>
+    <p class="meta" style="margin:12px 0 0">② 轮询 <code>/api/live</code> 实现主动干预（分心暂停 / 疲劳降速）：</p>
+    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codePoll">setInterval(async () => {
+  const s = (await (await fetch('/api/live')).json()).session || {};
+  if (s.state === 'distracted') player.pause();   // 分心 → 暂停
+  if (s.state === 'fatigued')   player.rate(0.75); // 疲劳 → 降速
+}, 1500);</pre></div>
+    <p class="meta" style="margin:12px 0 0">也可用 WebSocket <code>/ws</code> 推送（10Hz，无需轮询），
+    或监听 <code>postMessage</code>（跨域 iframe 友好，状态卡片每 2 秒向父页面推送）：</p>
+    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codeMsg">window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'huimou:state') {
+    console.log('专注分', e.data.score, '状态', e.data.state_label,
+                '风险', e.data.risk, '学习中', e.data.active);
+  }
+});</pre></div>
+    <p class="meta" style="margin:12px 0 0">打点接口 <code>POST /api/session/chapter</code> 可把课程章节与注意力曲线对齐。</p>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:15px;margin:0 0 10px">干预事件日志 <span class="pill" id="logCount">0</span>
+      <button style="float:right" onclick="document.getElementById('logBox').innerHTML=''">清空</button></h2>
+    <div class="logbox" id="logBox"><div class="lg"><span class="t">--:--:--</span>等待状态变化…（模拟触发 1/2/3/4/0 可看到播放器的自动干预）</div></div>
+  </section>
+</div>
+
+<script>
+let playing = true, progress = 0, autoPaused = false, speed = 1, wasState = '';
+const overlay = document.getElementById('overlay');
+const speedTag = document.getElementById('speedTag');
+const progressEl = document.getElementById('progress');
+const toggleBtn = document.getElementById('toggleBtn');
+const playLayer = document.getElementById('playLayer');
+
+// ---- 干预事件日志（给集成方看播放器收到什么、何时干预）----
+let logN = 0;
+function logLine(text, cls){
+  const box = document.getElementById('logBox');
+  if (box.firstChild && box.firstChild.textContent.indexOf('等待状态变化') >= 0) box.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'lg' + (cls ? ' ' + cls : '');
+  div.innerHTML = '<span class="t">' + new Date().toTimeString().slice(0, 8) + '</span><span>' +
+    String(text).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) + '</span>';
+  box.insertBefore(div, box.firstChild);
+  while (box.children.length > 30) box.removeChild(box.lastChild);
+  document.getElementById('logCount').textContent = ++logN;
+}
+
+// ---- 播放器底部实时注意力曲线 ----
+const sparkData = [];
+function drawSpark(){
+  const svg = document.getElementById('liveSpark');
+  if (sparkData.length < 2){ svg.innerHTML = ''; return; }
+  const n = sparkData.length;
+  const pts = sparkData.map((v, i) =>
+    (300 * i / (n - 1)).toFixed(1) + ',' + (32 - Math.max(0, Math.min(100, v)) / 100 * 30).toFixed(1));
+  svg.innerHTML = '<polygon points="0,34 ' + pts.join(' ') + ' 300,34" fill="rgba(45,212,191,.18)"/>' +
+    '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#2dd4bf" stroke-width="1.6"/>';
+}
+
+function copyCode(btn){
+  const pre = btn.parentElement.querySelector('pre');
+  const txt = pre.textContent;
+  const done = () => { btn.textContent = '已复制'; setTimeout(() => btn.textContent = '复制', 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(() => {});
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    ta.remove();
+  }
+}
+
+function setPlaying(v){
+  playing = v;
+  toggleBtn.textContent = v ? '暂停' : '播放';
+  playLayer.querySelector('.circle').textContent = v ? '❚❚' : '▶';
+  if(v){ overlay.style.display = 'none'; autoPaused = false; }
+}
+function togglePlay(){ setPlaying(!playing); }
+
+setInterval(() => {
+  if (playing) {
+    progress = (progress + 0.08 * speed) % 100;
+    progressEl.style.width = progress + '%';
+  }
+}, 900);
+
+async function trigger(kind){
+  try{
+    await fetch('/api/demo/trigger', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({kind})});
+  }catch(e){}
+}
+
+async function poll(){
+  try{
+    const h = await (await fetch('/api/live')).json();
+    const s = h.session || {};
+    const st = s.state || 'unknown';
+    const f = s.forecast || {}, e = s.expression || {};
+    document.getElementById('kActive').textContent = s.session_active ? '学习中' : '未开始';
+    document.getElementById('kScore').textContent = Math.round(s.score||0) + ' 分';
+    document.getElementById('kState').textContent = s.state_label || '--';
+    document.getElementById('kRisk').textContent = f.risk!=null ? Math.round(f.risk*100)+'%' : '--';
+    document.getElementById('kExpr').textContent = e.label_cn || '--';
+
+    // 播放器底部实时注意力曲线（最近 60 个采样 ≈ 90 秒）
+    if (s.session_active) {
+      sparkData.push(s.score || 0);
+      if (sparkData.length > 60) sparkData.shift();
+      drawSpark();
+    }
+
+    if(st !== wasState && s.session_active){
+      wasState = st;
+      if(st === 'distracted' || st === 'away'){
+        if(playing){ autoPaused = true; }
+        setPlaying(false);
+        overlay.style.display = 'flex';
+        overlay.querySelector('.big').textContent = st === 'away' ? '已自动暂停（暂时离开）' : '已自动暂停';
+        overlay.querySelector('.sm').textContent = st === 'away'
+          ? '检测到暂时离开，暂停播放等待回来'
+          : '检测到注意力下降，已暂停播放并提醒';
+        speedTag.style.display = 'none'; speed = 1;
+        logLine(st === 'away'
+          ? '状态 → 暂时离开：player.pause()（回来后自动恢复）'
+          : '状态 → 分心：player.pause() 并提醒学生', 'act');
+      } else if(st === 'fatigued'){
+        speed = 0.75;
+        speedTag.style.display = 'block';
+        speedTag.textContent = '已降速 0.75x';
+        if(!playing) setPlaying(true);
+        logLine('状态 → 疲劳：player.rate(0.75) 降速播放', 'act');
+      } else if(st === 'focused'){
+        const resumed = autoPaused;
+        speed = 1; speedTag.style.display = 'none';
+        if(resumed){ setPlaying(true); autoPaused = false; }
+        logLine('状态 → 恢复专注：player.rate(1)' + (resumed ? '，恢复播放' : '，继续正常播放'), 'rec');
+      } else {
+        logLine('状态 → ' + (s.state_label || st), '');
+      }
+    }
+  }catch(e){}
+}
+poll(); setInterval(poll, 1500);
+
+document.addEventListener('keydown', ev => {
+  const map = {'1':'distracted','2':'fatigued','3':'extra_face','4':'away','0':'focused'};
+  if(map[ev.key]) trigger(map[ev.key]);
+});
+
+const COURSE_S = 32 * 60;
+let chapters = [];
+function fmtTs(s){ s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); }
+function escHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]); }
+function renderMarks(){
+  document.getElementById('marks').innerHTML = chapters.map((c, i) =>
+    `<span>${i+1}. 会话 ${fmtTs(c.t)} 《${escHtml(c.title)}》 · 视频 ${fmtTs(c.course_pos || 0)}</span>`
+  ).join('');
+}
+async function markChapter(){
+  const inp = document.getElementById('chInput');
+  const tip = document.getElementById('markTip');
+  const title = inp.value.trim() || ('第 ' + (chapters.length + 1) + ' 课');
+  const course_pos = Math.round(progress / 100 * COURSE_S);
+  try{
+    const r = await fetch('/api/session/chapter', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({title: title, course_pos: course_pos})});
+    const d = await r.json();
+    if(r.status !== 200){
+      tip.textContent = '打点失败：' + (d.detail || '请先开始一次学习会话');
+      return;
+    }
+    chapters.push({t: d.t, title: d.title, course_pos: d.course_pos});
+    renderMarks();
+    inp.value = '';
+    tip.textContent = '已打点：' + d.title + '（会话 ' + fmtTs(d.t) + ' / 视频 ' + fmtTs(d.course_pos || 0) + '）';
+  }catch(e){ tip.textContent = '无法连接本地服务（慧眸认知未启动？）'; }
+}
+document.getElementById('chInput').addEventListener('keydown', ev => {
+  if(ev.key === 'Enter') markChapter();
+});
+
+function exportChapters(){
+  if (!chapters.length){ alert('还没有章节打点，先打点本章。'); return; }
+  const lines = ['序号,会话时间(秒),会话时间,视频时间(秒),视频时间,章节标题'];
+  chapters.forEach((c, i) => {
+    lines.push([i + 1, Math.round(c.t), fmtTs(c.t), Math.round(c.course_pos || 0),
+      fmtTs(c.course_pos || 0), '"' + String(c.title).replace(/"/g, '""') + '"'].join(','));
+  });
+  const blob = new Blob(['\ufeff' + lines.join('\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '章节打点_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// postMessage 桥监听：widget 每 2 秒推一次状态（跨域 iframe 同样有效）
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (!d || d.type !== 'huimou:state') return;
+  const el = document.getElementById('kBridge');
+  el.textContent = '收到：' + d.score + ' 分 · ' + (d.state_label || d.state) +
+    (d.risk != null ? ' · 风险 ' + Math.round(d.risk * 100) + '%' : '');
+  logLine('postMessage 收到状态：' + d.score + ' 分 / ' + (d.state_label || d.state) +
+    (d.risk != null ? ' / 风险 ' + Math.round(d.risk * 100) + '%' : ''), 'rec');
+});
+</script>
+</div>
+<div id="app" style="display:contents"></div>
+</body></html>

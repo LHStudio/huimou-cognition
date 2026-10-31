@@ -563,33 +563,9 @@ def register(ctx: "AppContext") -> APIRouter:
 
     @router.get("/coach", response_class=HTMLResponse)
     async def coach_page():
-        """AI 教练工作台：优先返回已构建静态页；未构建时给标准化降级提示页。"""
-        index = app_config.STATIC_DIR / "coach" / "index.html"
-        if index.is_file():
-            return FileResponse(index)
-        return HTMLResponse(
-            """<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-""" + pages.CSS_LINK + """
-<title>慧眸认知 · AI 教练</title>
-<style>
-body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft YaHei",sans-serif; }
-.page { max-width:760px; margin:0 auto; padding:28px 20px 60px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 24px; margin-top:16px; line-height:1.8; }
-.card h2 { font-size:18px; margin:0 0 10px; }
-.card code { background:var(--card-2); border:1px solid var(--line); border-radius:6px; padding:2px 6px; }
-.card a { color:#22d3ee; }
-</style></head>
-<body>""" + pages.topbar(active="coach") + """
-<div class="page"><div class="card">
-<h2>AI 教练工作台尚未构建</h2>
-<p>前端静态产物 <code>static/coach/index.html</code> 还不存在。请在项目根目录执行：</p>
-<p><code>cd frontend &amp;&amp; npm install &amp;&amp; npm run build</code></p>
-<p>构建完成后刷新本页即可使用 AI 教练工作台（流式对话 / 学习计划 / 快捷提问）。</p>
-<p>当前仍可通过 <a href="/evaluation">AI 评价</a> 查看每次学习的评价报告。</p>
-</div></div></body></html>""")
+        return FileResponse(
+            app_config.STATIC_DIR / "app" / "pages" / "coach" / "index.html",
+            headers={"Cache-Control": "no-store"})
 
     @router.get("/evaluation", response_class=HTMLResponse)
     async def evaluation_page():

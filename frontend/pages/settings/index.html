@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
+<title>慧眸认知 · 设置</title>
+<style>
+.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+.card h2 { font-size:15.5px; margin:0 0 12px; }
+.row { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; }
+.row .info { min-width:0; }
+.row .info b { font-size:14px; display:block; margin-bottom:5px; }
+.row .info p { margin:0; color:var(--muted); font-size:12.8px; line-height:1.85; }
+.switch { position:relative; flex:none; width:46px; height:26px; margin-top:2px; }
+.switch input { position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; z-index:2; }
+.switch i { position:absolute; inset:0; background:var(--card-2); border:1px solid var(--line);
+  border-radius:999px; transition:background .18s, border-color .18s; }
+.switch i::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px;
+  border-radius:50%; background:#8b93a7; transition:transform .18s, background .18s; }
+.switch input:checked + i { background:rgba(45,212,191,.22); border-color:rgba(45,212,191,.55); }
+.switch input:checked + i::after { transform:translateX(20px); background:#2dd4bf; }
+.switch input:focus-visible + i { outline:2px solid #22d3ee66; outline-offset:2px; }
+.saved { color:var(--accent-2); font-size:12.5px; margin-left:10px; opacity:0; transition:opacity .25s; }
+.saved.show { opacity:1; }
+.chip { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px;
+  border:1px solid var(--line); color:var(--muted); }
+.chip.on { color:var(--accent-2); border-color:rgba(45,212,191,.5); background:rgba(45,212,191,.1); }
+.hint { color:var(--muted); font-size:12.8px; line-height:1.9; }
+.kbd { background:var(--card-2); border:1px solid var(--line); border-radius:6px;
+  padding:1px 7px; font-size:12px; font-family:var(--mono,monospace); }
+a { color:#22d3ee; text-decoration:none; }
+.links { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.links a { background:var(--card-2); border:1px solid var(--line); border-radius:10px;
+  padding:7px 14px; font-size:13px; color:var(--text); }
+.links a:hover { border-color:#22d3ee; color:#22d3ee; }
+</style></head><body>
+<!--TOPBAR:settings-->
+<div class="page">
+<div class="page-head">
+  <div><h1>设置</h1><p class="meta">界面与演示偏好 · 保存于本机 data/settings.json</p></div>
+  <div class="actions"><span class="chip">版本 v1.11.0</span>
+  <span class="chip ">当前数据源：摄像头模式</span></div>
+</div>
+
+<section class="card">
+  <h2>演示模式</h2>
+  <div class="row">
+    <div class="info">
+      <b>在仪表盘显示答辩演示面板</b>
+      <p>开启后，仪表盘右栏显示「答辩演示快捷键」面板（模拟分心 / 疲劳 / 他人干扰 / 离开 / 恢复），
+      快捷键 <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span>
+      <span class="kbd">4</span> <span class="kbd">0</span> 同步生效；关闭后面板隐藏、快捷键停用，
+      日常学习不受干扰。演示触发在演示模式下会联动剧本跳转，摄像头模式下仅强制注入对应信号。</p>
+    </div>
+    <label class="switch" title="演示面板开关">
+      <input type="checkbox" id="demoPanel" >
+      <i></i>
+    </label>
+  </div>
+  <p class="hint" style="margin-top:10px">状态：<span id="demoState">…</span><span class="saved" id="savedTip">已保存 ✓</span></p>
+</section>
+
+<section class="card">
+  <h2>桌面悬浮窗</h2>
+  <div class="row">
+    <div class="info">
+      <b>启动时自动打开悬浮球</b>
+      <p>开启后，桌面应用（run_app.py / start_app.bat / 桌面快捷方式）启动时会自动打开一个
+      <b>置顶悬浮球</b>：小圆实时显示当前注意力分数，看网课/写作业时始终可见。
+      单击圆球展开竖排详情（分数/状态/专注时长/番茄钟/目标/表情/键鼠/分心风险），
+      圆球可按住拖动换位置，双击详情面板回到完整主界面，右键可退出悬浮窗。
+      本开关在<b>下次启动桌面应用</b>时生效；直接用浏览器访问时不适用。</p>
+    </div>
+    <label class="switch" title="桌面悬浮窗开关">
+      <input type="checkbox" id="floatingWidget" checked>
+      <i></i>
+    </label>
+  </div>
+  <p class="hint" style="margin-top:10px">状态：<span id="floatingState">…</span><span class="saved" id="savedTip2">已保存 ✓</span></p>
+</section>
+
+<section class="card">
+  <h2>AI 大模型（DeepSeek 等，可选）</h2>
+  <div class="row">
+    <div class="info" style="flex:1">
+      <b>评价/教练智能体接入配置</b>
+      <p>填 OpenAI 兼容端点（推荐 DeepSeek：https://api.deepseek.com/v1 + deepseek-chat）。
+      保存后<b>立即生效</b>并持久化，重启不再依赖 .env；三项留空 = 未启用（走离线规则引擎）。
+      API Key 只显示是否已设置，输入框留空即保持现有 Key 不变。</p>
+    </div>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px">
+    <input id="llmUrl" placeholder="Base URL（如 https://api.deepseek.com/v1）"
+           style="flex:1 1 260px; background:var(--card-2); border:1px solid var(--line);
+                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
+    <input id="llmKey" type="password" placeholder="API Key（留空保持不变）"
+           style="flex:1 1 200px; background:var(--card-2); border:1px solid var(--line);
+                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
+    <input id="llmModel" placeholder="模型名（如 deepseek-chat）"
+           style="flex:1 1 160px; background:var(--card-2); border:1px solid var(--line);
+                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
+    <button id="btnLlmSave" class="btn primary" style="padding:9px 20px">保存</button>
+  </div>
+  <p class="hint" style="margin-top:10px">状态：<span id="llmState">…</span><span class="saved" id="llmTip">已保存 ✓</span></p>
+</section>
+
+<section class="card">
+  <h2>隐私与数据</h2>
+  <p class="hint">所有画面仅在本机处理，只保存数值化指标；顶栏「打码」按钮可随时开启人脸模糊 / 骨架化。
+  历史会话可在 <a href="/reports">历史报告</a> 页逐条删除（记录 / 事件 / 评价一并清除）。</p>
+</section>
+
+<section class="card">
+  <h2>快捷入口</h2>
+  <div class="links">
+    <a href="/">仪表盘</a>
+    <a href="/analytics">学习画像</a>
+    <a href="/reports">历史报告</a>
+    <a href="/model">模型卡片</a>
+    <a href="/about">关于本系统</a>
+  </div>
+</section>
+</div>
+<script>
+let saveTimers = {};
+async function saveSetting(key, checked, stateEl, tipEl) {
+  stateEl.textContent = checked ? '已开启' : '已关闭';
+  try {
+    const body = {};
+    body[key] = checked;
+    const r = await fetch('/api/settings', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    tipEl.classList.add('show');
+    clearTimeout(saveTimers[key]);
+    saveTimers[key] = setTimeout(() => tipEl.classList.remove('show'), 1800);
+  } catch (e) {
+    stateEl.textContent = '保存失败：' + e.message + '（将回退）';
+    return false;
+  }
+  return true;
+}
+
+/* 演示面板开关 */
+const demoBox = document.getElementById('demoPanel');
+const demoState = document.getElementById('demoState');
+const demoTip = document.getElementById('savedTip');
+function renderDemo(on) {
+  demoState.textContent = on ? '已开启 · 仪表盘显示演示面板' : '已关闭 · 仪表盘隐藏演示面板';
+}
+renderDemo(demoBox.checked);
+demoBox.addEventListener('change', async () => {
+  renderDemo(demoBox.checked);
+  const ok = await saveSetting('demo_panel', demoBox.checked, demoState, demoTip);
+  if (!ok) { demoBox.checked = !demoBox.checked; renderDemo(demoBox.checked); }
+});
+
+/* AI 大模型配置（回填脱敏值；key 留空=保持不变） */
+const llmUrl = document.getElementById('llmUrl');
+const llmKey = document.getElementById('llmKey');
+const llmModel = document.getElementById('llmModel');
+const llmState = document.getElementById('llmState');
+const llmTip = document.getElementById('llmTip');
+let llmKeySet = false;
+async function loadLlm() {
+  try {
+    const s = (await (await fetch('/api/settings')).json()).settings || {};
+    llmUrl.value = s.llm_base_url || '';
+    llmModel.value = s.llm_model || '';
+    llmKeySet = !!s.llm_api_key_set;
+  } catch (e) {}
+  try {
+    const st = (await (await fetch('/api/coach/status')).json()) || {};
+    llmState.textContent = st.engine === 'llm'
+      ? '已接入 · 智能体模式（模型 ' + (st.model || '') + '）'
+      : '未接入 · 离线规则引擎（填写并保存后自动切换）';
+  } catch (e) {
+    llmState.textContent = '状态未知';
+  }
+}
+loadLlm();
+document.getElementById('btnLlmSave').addEventListener('click', async () => {
+  const btn = document.getElementById('btnLlmSave');
+  btn.disabled = true;
+  try {
+    const body = {llm_base_url: llmUrl.value.trim(), llm_model: llmModel.value.trim()};
+    if (llmKey.value.trim()) body.llm_api_key = llmKey.value.trim();
+    const r = await fetch('/api/settings', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    llmKey.value = '';
+    llmTip.classList.add('show');
+    setTimeout(() => llmTip.classList.remove('show'), 1800);
+    await loadLlm();
+  } catch (e) {
+    llmState.textContent = '保存失败：' + e.message;
+  }
+  btn.disabled = false;
+});
+
+/* 桌面悬浮窗开关 */
+const flBox = document.getElementById('floatingWidget');
+const flState = document.getElementById('floatingState');
+const flTip = document.getElementById('savedTip2');
+function renderFloating(on) {
+  flState.textContent = on ? '已开启 · 下次启动桌面应用时自动打开悬浮球'
+                           : '已关闭 · 不显示悬浮球';
+}
+renderFloating(flBox.checked);
+flBox.addEventListener('change', async () => {
+  renderFloating(flBox.checked);
+  const ok = await saveSetting('floating', flBox.checked, flState, flTip);
+  if (!ok) { flBox.checked = !flBox.checked; renderFloating(flBox.checked); }
+});
+</script>
+</div>
+<div id="app" style="display:contents"></div>
+<script type="module" src="./main.js"></script>
+</body></html>

@@ -1,20 +1,21 @@
 {
-  "name": "huimou-coach",
+  "name": "huimou-frontend",
   "private": true,
   "type": "module",
-  "version": "1.11.0",
-  "description": "慧眸认知 · AI 学习教练工作台（Vue 3 + Vite + Pinia 构建到 static/coach/）",
+  "version": "1.12.0",
+  "description": "慧眸认知 · 统一前端工程（Vue 3 + Vite MPA + Pinia 构建到 static/app/）",
+  "description_en": "Unified frontend MPA for huimou-cognition",
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "vue": "^3.5.13",
-    "pinia": "^2.3.0"
+    "vue": "^3.5.18",
+    "pinia": "^3.0.3"
   },
   "devDependencies": {
-    "vite": "^6.0.0",
-    "@vitejs/plugin-vue": "^5.2.0"
+    "vite": "^7.0.0",
+    "@vitejs/plugin-vue": "^6.0.0"
   }
 }

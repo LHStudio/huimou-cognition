@@ -609,13 +609,16 @@ def main():
         check("小组页自动发现入口", "重新扫描附近小组" in html and "高级" in html
               and "组长地址" in html)
         status, html = http("GET", f"/group/{gc}")
-        check("小组码直达页面", status == 200 and gc in html)
+        check("小组码直达页面",
+              status == 200 and "学习小组" in html
+              and 'decodeURIComponent((location.pathname' in html,
+              "静态小组页：INIT_CODE 由前端解析 pathname，与路径无关地 200")
         status, html = http("GET", "/group/%3Cimg%20src%3Dx%20onerror%3D%26%2397%3Blert(1)%3E")
         check("小组码路径注入被消毒",
               status == 200 and "<img src=x" not in html.lower()
               and "onerror" not in html.lower()
-              and 'const INIT_CODE = "IMGSRCXO"' in html,
-              "INIT_CODE 行已消毒为字母数字，且未回显注入的 img/onerror")
+              and 'decodeURIComponent((location.pathname' in html,
+              "静态小组页不再服务端回显小组码，注入向量只作为浏览器路径存在")
 
         status, body = http("POST", "/api/group/leave")
         check("退出小组", json.loads(body).get("ok") is True)

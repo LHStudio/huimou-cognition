@@ -1,13 +1,13 @@
 <script setup>
 // 根布局：顶栏 + 左聊天 / 右栏仪表；窄屏单列堆叠
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
-import ChatThread from './components/ChatThread.vue'
-import Composer from './components/Composer.vue'
-import LiveStrip from './components/LiveStrip.vue'
-import SuggestionChips from './components/SuggestionChips.vue'
+import ChatThread from '../../src/components/ChatThread.vue'
+import Composer from '../../src/components/Composer.vue'
+import LiveStrip from '../../src/components/LiveStrip.vue'
+import SuggestionChips from '../../src/components/SuggestionChips.vue'
 // 计划板拆独立 chunk：代码分割，聊收藏时不随主包加载
-const PlanBoard = defineAsyncComponent(() => import('./components/PlanBoard.vue'))
-import { useCoachStore } from './store/coach'
+const PlanBoard = defineAsyncComponent(() => import('../../src/components/PlanBoard.vue'))
+import { useCoachStore } from '../../src/store/coach'
 
 const store = useCoachStore()
 onMounted(() => store.init())

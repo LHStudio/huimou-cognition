@@ -1,0 +1,1 @@
+import{o as a,a as s,w as o,b as e,m as p}from"./mpa-DTWaUxN-.js";import{A as r}from"./AppShell-DZGLDFiV.js";import"./_plugin-vue_export-helper-DlAUqK2U.js";const l={__name:"App",setup(m){return(n,t)=>(a(),s(r,{active:"analytics",title:"统计分析"},{default:o(()=>[...t[0]||(t[0]=[e("h1",null,"统计分析",-1),e("p",{class:"muted"},"页面迁移中 —— 数据与交互将在对齐 e2e 断言后逐页接入。",-1)])]),_:1}))}};p(l);

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<title>慧眸认知 · 状态卡片</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:transparent}
+body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);padding:0}
+.card{background:linear-gradient(160deg,var(--card-2),var(--bg));border:1px solid var(--line);border-radius:16px;
+      padding:14px 16px;display:flex;align-items:center;gap:14px;max-width:360px}
+.ring{width:72px;height:72px;border-radius:50%;flex:none;position:relative;display:flex;
+      align-items:center;justify-content:center;background:conic-gradient(#2dd4bf 0deg,var(--line) 0deg)}
+.ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--card-2)}
+.ring b{position:relative;z-index:1;font-size:19px}
+.t1{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.dot.on{background:#2dd4bf;box-shadow:0 0 0 3px #2dd4bf33}
+.t2{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.6}
+.badge{font-size:11px;background:var(--card-hover);color:#93c5fd;border-radius:999px;padding:1px 8px}
+.warn{color:#fbbf24}
+.danger{color:#f87171}
+a{color:#22d3ee;text-decoration:none;font-size:11px}
+</style></head><body>
+<div class="card">
+  <div class="ring" id="ring"><b id="score">--</b></div>
+  <div style="flex:1;min-width:0">
+    <div class="t1"><span class="dot" id="dot"></span><span id="state">等待学习</span>
+      <span class="badge" id="pomo" style="display:none"></span></div>
+    <div class="t2" id="sub">慧眸认知 · 实时专注状态</div>
+    <div class="t2"><a href="/" target="_blank">打开完整仪表盘 →</a></div>
+  </div>
+</div>
+<script>
+const C = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'var(--muted)', unknown:'var(--dim)'};
+async function refresh(){
+  try{
+    const h = await (await fetch('/api/live')).json();
+    const s = h.session||{};
+    const sc = Math.round(s.score||0), st = s.state||'unknown', col = C[st]||'var(--dim)';
+    score.textContent = sc;
+    ring.style.background = `conic-gradient(${col} ${sc*3.6}deg, var(--line) 0deg)`;
+    state.textContent = s.state_label || '等待学习';
+    dot.className = 'dot' + (s.session_active?' on':'');
+    const f = s.forecast||{}, e = s.expression||{};
+    let sub = s.session_active ? `专注 ${Math.round((s.study_time||0)/60)} 分钟 · 表情 ${e.label_cn||'中性'}` : '点击开始会话后显示实时状态';
+    if(f.risk!=null && f.risk>=0.65) sub += ` · <span class="warn">分心风险 ${Math.round(f.risk*100)}%</span>`;
+    if(st==='distracted') sub = '<span class="danger">检测到分心，已提醒回到学习</span>';
+    if(st==='fatigued') sub = '<span class="warn">检测到疲劳，建议休息一下</span>';
+    sub2.innerHTML = sub;
+    const p = s.pomodoro||{};
+    if(p.active && p.phase){ pomo.style.display=''; pomo.textContent=(p.phase==='focus'?'专注':'休息')+' '+Math.ceil(p.remaining||0)+'s'; }
+    else pomo.style.display='none';
+    // postMessage 桥：父页面（网课平台）无需同源/轮询即可收到状态，跨域 iframe 也能用
+    try{ parent.postMessage({type:'huimou:state', score:sc, state:st,
+      state_label:s.state_label||'', risk:(f.risk==null?null:f.risk),
+      expression:(e.label_cn||''), active:!!s.session_active}, '*'); }catch(e2){}
+  }catch(e){}
+}
+// 兼容不同浏览器：用 id 直接引用
+const ring = document.getElementById('ring'), score = document.getElementById('score');
+const state = document.getElementById('state'), dot = document.getElementById('dot');
+const sub2 = document.getElementById('sub'), pomo = document.getElementById('pomo');
+refresh(); setInterval(refresh, 2000);
+</script>
+<div id="app" style="display:contents"></div>
+<script type="module" src="./main.js"></script>
+</body></html>

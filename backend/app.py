@@ -103,11 +103,11 @@ def create_app(cfg):
             return resp
 
     # ------------------------------------------------------------------
-    # 页面
+    # 页面（Vue MPA 构建产物由 FileResponse 托管；topbar 在构建期注入）
     # ------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
     async def index():
-        return FileResponse(app_config.STATIC_DIR / "index.html",
+        return FileResponse(app_config.STATIC_DIR / "app" / "pages" / "dashboard" / "index.html",
                             headers={"Cache-Control": "no-store"})
 
 
