@@ -4,7 +4,7 @@
 变成可量化、可回顾、可改进的数据资产。视线 / 头部姿态 / 眨眼疲劳 / 表情 / 键鼠行为 / 身体姿态七维融合，
 实时评分、提前 30 秒分心预警、番茄钟干预、AI 学习教练与完整学习报告。
 
-- **当前版本**：v1.11.0 · **Design by LHStudio**
+- **当前版本**：v1.12.0 · **Design by LHStudio**
 - **开源地址**：https://github.com/LHStudio/huimou-cognition
 - **隐私承诺**：全部画面仅在本机处理，只保存数值化指标，视频不出本机；支持人脸打码模式
 
@@ -85,13 +85,15 @@
 ```
 
 ```bash
-# 方式三：手动
+# 方式三：手动（推荐用 uv pip 同步锁文件，版本与 CI 完全一致）
 python -m venv .venv
 .venv\Scripts\activate        # Windows
-pip install -r requirements.txt
+pip install -r requirements.lock        # 锁文件安装（推荐）
+# pip install -r requirements.txt       # 或按范围约束解析
+# uv pip compile pyproject.toml -o requirements.lock   # 依赖变化后重新生成锁文件
 ```
 
-依赖：Python 3.9–3.12 · FastAPI · uvicorn · OpenCV · MediaPipe · NumPy
+依赖：Python ≥ 3.10 · FastAPI · uvicorn · Pydantic v2 · OpenCV · MediaPipe 1.x · NumPy · httpx
 （演示模式与报告渲染仅需 FastAPI/uvicorn，无 GPU 要求）
 
 ### 2. 运行
@@ -284,7 +286,8 @@ HM_LLM_AGENT_ROUNDS=4
 - **端口被占用**：启动时已打印占用进程与停止命令；`--restart` 自动清理，`stop.py` 全清。
 - **摄像头打不开**：确认未被占用；`--camera 1` 换设备；或先 `--demo` 体验。运行中掉线
   自动降级快照模式，点「重新连接摄像头」恢复。
-- **mediapipe 安装失败**：使用 Python 3.9–3.12（3.13 暂无官方 wheel）。
+- **mediapipe 安装失败**：使用 Python ≥ 3.10（mediapipe 1.x 提供 3.9–3.14 官方 wheel；
+  Windows x64 / Linux x86_64+aarch64 / macOS arm64 均覆盖）。
 - **首次启动慢**：MediaPipe Tasks 模型（约 3.7MB）首次自动下载；中文路径自动缓存到
   `%LOCALAPPDATA%\huimou-cognition\`；离线可手动放入 `models/`。
 - **画面卡顿**：v1.5.7 起自适应跳帧自动兜底；也可手动调大 `config.py` 的 `process_every_n`。
@@ -436,6 +439,25 @@ HM_LLM_AGENT_ROUNDS=4
   模型卡片展示对两种后端通用，权重落盘协议按 arch 元信息自动分发载入。
 
 ## 更新日志
+
+### v1.12.0（2026-10-31）· 前端统一 + 工程化整改
+
+- **前端统一为单一 Vue 3 + Vite 7 MPA 工程**（15 个页面全部入 `frontend/`统一构建）：
+  全站统一 `TopBar` 顶栏、统一构建管线（esbuild/rollup 产物带 hash）、统一开发代理与
+  环境注入；仪表盘与教练工作台同为 Vue 工程成员（仪表盘逻辑等价平移，后续迭代响应式化）。
+- **后端 `app.py` 从 4661 行单文件拆为 `backend/api/` 七个域路由模块**
+  （system/sessions/vision/coach/reports/group/classroom）+ `AppContext` 依赖注入；
+  12 处 server 端内联 HTML 页面模板全部删除，页面路由收敛为 `FileResponse`（静态产物 no-store）。
+- **应用生态整改**：LLM/教练（含 SSE 流式）/小组上报/Webhook/模型下载全员换 `httpx`
+  （连接复用 + 显式超时 + 单次重试）；MediaPipe **Tasks API 定版**（legacy Solutions 回退删除）；
+  **局域网模式可选 Token 鉴权**（`HM_LAN_TOKEN`，三通道：header/query/cookie）。
+- **工程化**：`pyproject.toml`（hatchling 动态版本齐一 `backend/version.py`）+ `uv` 锁文件
+  （requirements.lock / requirements-dev.lock）+ `ruff`/`mypy` 全绿 + `pytest` 化测试
+  （`python tests/*.py` 直跑语义保留）+ **GitHub Actions CI**（win/ubuntu × py3.10，
+  lint+type+test 三闸门）。
+- **版本号单一来源**：`backend/version.py` → pyproject 动态版本/前端 vite 注入/README 同步；
+  e2e 237 项回归全绿（235 项既有 + 动态列表/成就接口 2 项补强）；测试中对静态小组页
+  新增前端解析 pathname 的 XSS 语义断言。
 
 ### v1.11.0（2026-10-30）· AI 学习教练工作台
 

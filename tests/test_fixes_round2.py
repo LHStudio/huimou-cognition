@@ -392,12 +392,17 @@ def main():
             "created_at": time.time(),
         })
         code, text = http("GET", "/evaluation")
-        check("/evaluation 200", code == 200, str(code))
-        # 转义后 payload 以 &lt;img 开头，不再是可执行的标签（onerror 一词作为纯文本保留无害）
-        check("/evaluation 注入被转义",
-              "<img src=x" not in text and "&lt;img" in text)
+        check("/evaluation 200（静态 Vue 壳）",
+              code == 200 and 'type="module"' in text and "/static/css/pages.css" in text, str(code))
+        check("/evaluation 注入不进服务端页（转义移交客户端 esc）",
+              "<img src=x" not in text and "&lt;img" not in text)
+        code, body = http("GET", "/api/evaluation")
+        check("/api/evaluation 返回评价记录", code == 200 and sid in body)
         code, text = http("GET", "/reports")
-        check("/reports 200 且含删除按钮", code == 200 and 'button class="del"' in text)
+        check("/reports 200（静态 Vue 壳）",
+              code == 200 and 'type="module"' in text and "/static/css/pages.css" in text)
+        code, data = http("GET", "/api/reports/list")
+        check("/api/reports/list 可供删除按钮的数据源", code == 200 and sid in data)
         code, text = http("DELETE", "/api/session/%s" % sid)
         ok_del = code == 200 and json.loads(text).get("ok") is True
         check("DELETE 会话成功", ok_del, text[:80])

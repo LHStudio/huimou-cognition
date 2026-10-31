@@ -1,1 +1,0 @@
-import{o as a,a as o,w as r,b as t,m as s}from"./mpa-DTWaUxN-.js";import{A as p}from"./AppShell-DZGLDFiV.js";import"./_plugin-vue_export-helper-DlAUqK2U.js";const m={__name:"App",setup(l){return(n,e)=>(a(),o(p,{active:"reports",title:"历史报告"},{default:r(()=>[...e[0]||(e[0]=[t("h1",null,"历史报告",-1),t("p",{class:"muted"},"页面迁移中 —— 数据与交互将在对齐 e2e 断言后逐页接入。",-1)])]),_:1}))}};s(m);

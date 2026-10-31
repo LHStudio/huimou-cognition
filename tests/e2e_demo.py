@@ -423,7 +423,11 @@ def main():
         check("评价追问", status == 200 and ask.get("ok") is True
               and len(ask.get("answer") or "") > 10)
         status, html = http("GET", "/evaluation")
-        check("AI 评价页", status == 200 and "AI 学习评价" in html and "评价历史" in html)
+        check("AI 评价页(静态 Vue 壳)", status == 200 and "AI 学习评价" in html
+              and 'type="module"' in html)
+        status, body = http("GET", "/api/evaluation")
+        check("评价历史接口", status == 200 and sid in body,
+              str(json.loads(body).get("ok")))
         status, html = http("GET", f"/report/{sid}")
         check("报告含 AI 学习评价板块", status == 200 and "AI 学习评价" in html
               and "下一步动作" in html)
@@ -447,8 +451,11 @@ def main():
         check("分析累计会话", (over.get("totals") or {}).get("sessions", 0) >= 1)
 
         status, html = http("GET", "/analytics")
-        check("分析页面", status == 200 and "学习画像" in html)
-        check("画像成就板块", "成就徽章" in html and "连续学习" in html)
+        check("分析页面(静态 Vue 壳)", status == 200 and "学习画像" in html
+              and 'type="module"' in html)
+        status, body = http("GET", "/api/achievements")
+        check("画像成就板块", status == 200
+              and len(json.loads(body).get("badges") or []) >= 8)
 
         print("[6b] v1.3 新能力（隐私打码 / 演示触发 / 成就 / 日报 / 嵌入页）...")
         status, body = http("GET", "/api/privacy")
@@ -707,7 +714,10 @@ def main():
                                 'href="/weekly"', 'href="/screen"')))
 
         status, html = http("GET", "/reports")
-        check("历史报告页", status == 200 and sid in html)
+        check("历史报告页(静态 Vue 壳)", status == 200 and "历史报告" in html
+              and 'type="module"' in html)
+        status, body = http("GET", "/api/reports/list")
+        check("报告列表接口", status == 200 and sid in body)
         status, html = http("GET", f"/report/{sid}")
         check("单次报告统一顶栏", status == 200 and 'class="topnav"' in html
               and "/static/css/pages.css" in html)

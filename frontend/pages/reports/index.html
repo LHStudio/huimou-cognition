@@ -1,12 +1,61 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>历史报告 · 慧眸认知</title>
-</head>
-<body>
-  <div id="app"></div>
-  <script type="module" src="./main.js"></script>
-</body>
-</html>
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
+<title>慧眸认知 · 历史报告</title>
+<style>
+td.ops { white-space: nowrap; }
+td.ck, th.ck { width:30px; text-align:center; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:18px 0; }
+.kpi { background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
+       border-radius:12px; padding:14px 16px; }
+.kpi .value { font-size:24px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }
+.kpi .label { color:var(--muted); font-size:13px; margin-top:2px; }
+.kpi .foot { color:var(--dim); font-size:12px; margin-top:4px; }
+.kpi .value a { color:inherit; font-size:15px; }
+.filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px; }
+.filters input { flex:1; min-width:150px; background:var(--card-2); border:1px solid var(--line);
+                 color:var(--text); border-radius:10px; padding:8px 12px; font-size:13px; outline:none; }
+.filters input:focus { border-color:#22d3ee; }
+.filters select { background:var(--card-2); border:1px solid var(--line); color:var(--text);
+                  border-radius:10px; padding:8px 10px; font-size:13px; outline:none; cursor:pointer; }
+.filters .bulk { background:var(--card-hover); border:1px solid var(--line); color:var(--text);
+                 border-radius:10px; padding:8px 12px; font-size:13px; cursor:pointer; }
+.filters .bulk:hover { border-color:#f87171; color:#f87171; }
+.filters .bulk:disabled { opacity:.4; cursor:default; }
+.pick { accent-color: #2dd4bf; }
+tr.sel td { background: rgba(45, 212, 191, .06); }
+</style></head><body>
+<!--TOPBAR:reports-->
+<div class="page narrow">
+<div class="page-head">
+  <div><h1>历史报告</h1>
+  <p class="meta">点击会话编号查看完整学习报告；CSV 可导出逐秒指标；「删除」连同记录/事件/评价一并清除（隐私清理）</p></div>
+  <div class="actions"><a class="btn sm" href="/api/sessions/export.csv" title="一行一次会话的汇总表，删除前建议先备份">导出列表 CSV</a>
+  <a class="btn sm" href="/analytics">学习画像</a><a class="btn sm" href="/weekly">周报</a></div>
+</div>
+<div class="kpis" id="kpis"></div>
+<div class="filters">
+  <input id="q" placeholder="搜索会话 ID…">
+  <select id="modeSel">
+    <option value="">全部模式</option>
+    <option value="camera">摄像头</option>
+    <option value="demo">演示</option>
+  </select>
+  <select id="sortSel">
+    <option value="time">最近优先</option>
+    <option value="score">分数最高</option>
+    <option value="dur">时长最长</option>
+  </select>
+  <button class="bulk" id="bulkDel" disabled>删除选中（0）</button>
+</div>
+<table class="card" style="padding:6px 10px">
+<thead><tr><th class="ck"><input type="checkbox" id="pickAll" title="全选/反选"></th>
+<th>会话</th><th>开始时间</th><th class="num">时长</th><th class="num">平均注意力</th>
+<th class="num">专注占比</th><th class="num">预警</th><th>模式</th><th></th></tr></thead>
+<tbody id="rows"></tbody></table>
+<div class="hint" id="hint" style="margin-top:12px">加载中…</div></div>
+<div id="app"></div>
+<script type="module" src="./main.js"></script>
+</body></html>

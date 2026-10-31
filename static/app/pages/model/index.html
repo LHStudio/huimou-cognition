@@ -1,16 +1,99 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>模型卡片 · 慧眸认知</title>
-  <script type="module" crossorigin src="/static/app/assets/model-BAYd7KBq.js"></script>
-  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-DTWaUxN-.js">
-  <link rel="modulepreload" crossorigin href="/static/app/assets/_plugin-vue_export-helper-DlAUqK2U.js">
-  <link rel="modulepreload" crossorigin href="/static/app/assets/AppShell-DZGLDFiV.js">
-  <link rel="stylesheet" crossorigin href="/static/app/assets/AppShell-CT3CwjU1.css">
-</head>
-<body>
-  <div id="app"></div>
-</body>
-</html>
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/pages.css?v=1.12.0">
+<title>慧眸认知 · 分心预测模型卡片</title>
+<style>
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:12px; margin:18px 0; }
+.kpi { background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
+       border-radius:12px; padding:14px 16px; }
+.kpi .v { font-size:23px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }
+.kpi .l { color:var(--muted); font-size:13px; margin-top:2px; }
+.kpi .s { color:var(--dim); font-size:12px; margin-top:4px; }
+.card h2 { font-size:15.5px; margin:0 0 10px; }
+.hint { color:var(--muted); font-size:13.5px; line-height:1.9; margin:0; }
+.frow { display:grid; grid-template-columns:170px 1fr 64px; align-items:center; gap:12px; margin:8px 0; }
+.fname { font-size:13.5px; color:var(--text); }
+.fkey { display:block; color:var(--dim); font-size:11px; }
+.fbar { height:12px; background:var(--card-2); border:1px solid var(--line); border-radius:6px;
+        overflow:hidden; position:relative; }
+.fbar i { display:block; height:100%; border-radius:6px; }
+.fbar u { position:absolute; top:0; bottom:0; width:2px; background:#93c5fd; }
+.fval { font-size:13px; text-align:right; font-family:var(--mono); }
+.legend { color:var(--dim); font-size:12.5px; margin-top:10px; line-height:1.8; }
+.tip { background:var(--card-2); border-left:3px solid var(--accent); border-radius:10px; padding:10px 14px;
+       font-size:13.5px; color:var(--text); margin-top:10px; line-height:1.8; }
+.cmp { width:100%; border-collapse:collapse; margin-top:12px; font-size:13.5px; }
+.cmp th, .cmp td { padding:8px 10px; border-bottom:1px solid var(--line-soft); text-align:center; }
+.cmp th:first-child, .cmp td:first-child { text-align:left; color:var(--muted); }
+.cmp th { color:var(--text); font-weight:600; background:var(--card-2); }
+.sb-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:4px 22px; margin:10px 0; }
+.sb-row { display:grid; grid-template-columns:150px 1fr 40px; align-items:center; gap:10px; padding:4px 0; }
+.sb-name { font-size:12.5px; }
+.sb-row input[type=range] { width:100%; accent-color:#2dd4bf; cursor:pointer; }
+.sb-val { font-size:12px; text-align:right; font-family:var(--mono); color:var(--muted); }
+.sb-out { margin-top:10px; }
+.sb-bar { position:relative; height:16px; background:var(--card-2); border:1px solid var(--line);
+          border-radius:8px; overflow:hidden; }
+.sb-bar i { display:block; height:100%; background:linear-gradient(90deg,#22d3ee,#f59e0b,#ef4444);
+            border-radius:8px; transition:width .15s; }
+.sb-bar u { position:absolute; top:0; bottom:0; width:2px; background:#fff; opacity:.85; }
+.sb-read { display:flex; justify-content:space-between; align-items:baseline; margin-top:6px; font-size:13.5px; }
+.sb-read b { font-size:20px; color:var(--accent-2); }
+.sb-ok { color:#86efac; }
+.sb-mid { color:#fcd34d; }
+.sb-bad { color:#fca5a5; font-weight:700; }
+</style>  <script type="module" crossorigin src="/static/app/assets/model-BDa1wPiV.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-Bxi-wGCk.js">
+</head><body>
+<header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a class="active" href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a href="/m">家长端</a><a href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><span class="ver-chip">v1.12.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script><link rel="stylesheet" href="/static/css/pages.css?v=1.12.0">
+<div class="page">
+<div class="page-head">
+  <div><h1>分心预测模型卡片</h1>
+  <p class="meta">逻辑回归（基线）+ 时序模型（1D-CNN / LSTM 同接口可选，自研纯 NumPy，零额外依赖）·
+  特征权重、训练样本量、双模型回测对比与近 7 天预警回测</p></div>
+</div>
+<div class="kpis" id="kpisHost"></div>
+<section class="card"><h2>双模型选型对比（逻辑回归 vs 时序模型）</h2>
+<div id="cmpHost"></div>
+</section>
+<section class="card"><h2>特征权重（正=提高分心风险，负=降低风险）</h2>
+<div id="barsHost"></div>
+<p class="legend">权重基于标准化特征；每次会话结束后用 SQLite 历史记录增量重训，
+样本不足 <span id="minSamples">60</span> 条时使用人工标定的启发式权重。</p>
+<div class="tip" id="trainTipHost"></div>
+</section>
+<section class="card"><h2>近 7 天预警回测</h2>
+<p class="hint" id="btHost"></p>
+<div class="tip" id="btTip">回测口径与在线预警完全一致：滑窗提前 <span id="horizonA">30</span> 秒推理，
+风险 ≥ <span id="thrA">65</span>% 记一次预警；
+预警后 <span id="horizonB">30</span> 秒内出现「分心状态或分数 &lt; 45」记一次命中。</div>
+</section>
+<section class="card"><h2>表情自训练分类头（规则 + 神经网络双路融合）</h2>
+<div id="ehHost"></div>
+</section>
+<section class="card"><h2>实时推理沙盒（拖动滑杆，看模型如何判定风险）</h2>
+<p class="hint">滑杆为<b>标准化特征值</b>（0=个人历史平均水平，正=比平时更糟）。风险由当前在线模型的
+w·x + b 经 sigmoid 计算，与真实推理同公式 —— 直观理解「哪些特征最能把你推向分心」。</p>
+<div class="sb-grid" id="sbGrid"></div>
+<div class="sb-out">
+  <div class="sb-bar"><i id="sbFill" style="width:0%"></i>
+    <u id="sbThr" style="left:65%" title="预警阈值"></u></div>
+  <div class="sb-read"><span>分心风险 <b id="sbRisk">0%</b></span>
+    <span id="sbVerdict" class="sb-ok">安全区</span></div>
+</div>
+<p class="legend" id="sbLegend"></p>
+</section>
+<section class="card"><h2>工作原理</h2>
+<p class="hint" id="howHost">① 特征：最近 <span id="mWindow">--</span> 秒的十维统计（分数均值/方差/斜率、闭眼占比、
+眨眼频率、坐姿波动、视线偏离、离开占比、哈欠、休息阶段）；<br>
+② 标签：该窗口之后 <span id="mHorizon">--</span> 秒内是否出现分心；<br>
+③ 训练：梯度下降 + L2 正则 + 类别不平衡加权，会话结束自动增量重训（历史样本全量回放）；
+时序模型另用逐帧 8 维信号训练 1D-CNN 或 LSTM（config.predict_temporal_model 选择），
+并在时间切分上与逻辑回归做回测对比；<br>
+④ 推理：每 <span id="mInterval">--</span> 秒一次，风险超阈值即触发实时预警事件，并写入学习报告。</p>
+</section>
+</div>
+<div id="app" style="display:contents"></div>
+</body></html>

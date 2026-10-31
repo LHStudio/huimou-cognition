@@ -1,1 +1,0 @@
-import{o as a,a as o,w as s,b as t,m as p}from"./mpa-DTWaUxN-.js";import{A as r}from"./AppShell-DZGLDFiV.js";import"./_plugin-vue_export-helper-DlAUqK2U.js";const m={__name:"App",setup(l){return(n,e)=>(a(),o(r,{active:"model",title:"模型卡片"},{default:s(()=>[...e[0]||(e[0]=[t("h1",null,"模型卡片",-1),t("p",{class:"muted"},"页面迁移中 —— 数据与交互将在对齐 e2e 断言后逐页接入。",-1)])]),_:1}))}};p(m);
