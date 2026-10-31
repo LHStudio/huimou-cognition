@@ -236,7 +236,7 @@ def test_group_robustness():
 # [6] 小组码消毒（XSS）
 # ------------------------------------------------------------------
 def test_group_code_xss():
-    from backend.app import _safe_group_code, _group_page_html
+    from backend.api.group import _group_page_html, _safe_group_code
 
     evil = '/group/<img src=x onerror=&#97;lert(1)>'
     safe = _safe_group_code(evil)
