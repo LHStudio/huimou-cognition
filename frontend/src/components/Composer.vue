@@ -73,13 +73,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', hotKey))
       <button
         v-if="store.sending"
         type="button"
-        class="btn danger small"
+        class="btn danger sm"
         @click="store.stop()"
       >■ 停止</button>
       <button
         v-else
         type="submit"
-        class="btn primary small"
+        class="btn primary sm"
         :disabled="!canSend"
       >发送</button>
     </div>

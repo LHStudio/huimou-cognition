@@ -215,7 +215,7 @@ onMounted(() => {
     const v = parseInt(q('goalInput').value || '0', 10)
     if (!(v >= 60)) {
       msg.textContent = '目标至少 60 分钟'
-      msg.style.color = '#fbbf24'
+      msg.style.color = 'var(--warn)'
       return
     }
     try {
@@ -226,10 +226,10 @@ onMounted(() => {
       })
       if (!r.ok) throw new Error('HTTP ' + r.status)
       msg.textContent = '已保存 ✓（成就与小组卡即时生效）'
-      msg.style.color = '#4ade80'
+      msg.style.color = 'var(--ok)'
     } catch (e) {
       msg.textContent = '保存失败：' + (e && e.message)
-      msg.style.color = '#fca5a5'
+      msg.style.color = 'var(--alert)'
     }
   })
 

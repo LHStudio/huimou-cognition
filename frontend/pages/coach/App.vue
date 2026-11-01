@@ -12,6 +12,10 @@ import { useCoachStore } from '../../src/store/coach'
 const store = useCoachStore()
 onMounted(() => store.init())
 
+// 主题切换按钮（.theme-btn[data-theme-toggle]）的行为由构建期注入的中央
+// THEME_SCRIPT 统一处理（翻 html[data-theme] / localStorage 'hm-theme' /
+// setMeta 同步 theme-color / 不广播 document 'hm-theme' 事件）；页面只挂按钮本体。
+
 // 品牌资源用运行时绑定：绝对路径指向主站 static/img，不参与 vite 资产解析
 const LOGO_URL = '/static/img/logo.svg'
 
@@ -50,8 +54,9 @@ watch(() => store.toastAt, () => {
       </span>
     </div>
     <div class="top-right">
-      <a class="btn ghost small" href="/">返回仪表盘</a>
-      <button class="btn ghost small" :disabled="store.sending" @click="store.resetThread()">
+      <button class="theme-btn" type="button" data-theme-toggle title="切换浅色 / 深色模式" aria-label="切换浅色 / 深色模式"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.1 5.1l1.4 1.4M17.5 17.5l1.4 1.4M18.9 5.1l-1.4 1.4M6.5 17.5l-1.4 1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.7 13.4A8.5 8.5 0 0 1 10.6 3.3 8.5 8.5 0 1 0 20.7 13.4Z"/></svg></button>
+      <a class="btn ghost sm" href="/">返回仪表盘</a>
+      <button class="btn ghost sm" :disabled="store.sending" @click="store.resetThread()">
         清空对话
       </button>
     </div>
@@ -85,58 +90,9 @@ watch(() => store.toastAt, () => {
 </template>
 
 <style scoped>
-.topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding: 10px 22px;
-  border-bottom: 1px solid var(--line-soft);
-  background: rgba(9, 9, 11, 0.88);
-  backdrop-filter: blur(14px);
-  position: sticky;
-  top: 0;
-  z-index: 40;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.logo {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--accent-grad);
-  flex: 0 0 auto;
-}
-.logo img { display: block; width: 100%; height: 100%; }
-.brand-text h1 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  color: var(--text);
-  white-space: nowrap;
-}
-.brand-text p {
-  margin: 2px 0 0;
-  font-size: 11px;
-  color: var(--dim);
-  white-space: nowrap;
-}
+/* 顶栏骨架（.topbar/.brand/.logo/.brand-text/.top-right）由全站 pages.css 统一提供，
+   页面只保留 coach 独有部件的附加样式 */
 .engine-badge { flex: 0 0 auto; }
-.top-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
 
 .layout {
   display: grid;
@@ -184,8 +140,6 @@ watch(() => store.toastAt, () => {
   .col-chat { min-height: 60vh; }
 }
 @media (max-width: 760px) {
-  .topbar { padding: 8px 12px; }
-  .brand-text p { display: none; }
   .layout { padding: 12px 12px 24px; }
 }
 </style>

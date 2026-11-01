@@ -86,8 +86,8 @@ def attention_curve(curve, duration, chapters=None):
              f'font-family="ui-sans-serif,system-ui,sans-serif">']
     parts.append(
         f'<defs><linearGradient id="attGrad" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0%" stop-color="{ACCENT}" stop-opacity="0.35"/>'
-        f'<stop offset="100%" stop-color="{ACCENT}" stop-opacity="0.02"/>'
+        f'<stop offset="0%" stop-color="{ACCENT}" class="svg-a" stop-opacity="0.35"/>'
+        f'<stop offset="100%" stop-color="{ACCENT}" class="svg-a" stop-opacity="0.02"/>'
         f"</linearGradient></defs>"
     )
     # 状态色带
@@ -109,8 +109,8 @@ def attention_curve(curve, duration, chapters=None):
     for gv in (0, 25, 50, 75, 100):
         y = py(gv)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
-        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="end">{gv}</text>')
     # 阈值线
     for th, _lbl in ((60, "60"), (80, "80")):
@@ -121,8 +121,8 @@ def attention_curve(curve, duration, chapters=None):
     for tk in _nice_ticks(dur):
         x = px(tk)
         parts.append(f'<line x1="{x:.1f}" y1="{T}" x2="{x:.1f}" y2="{T + ph}" '
-                     f'stroke="{BG_GRID}" stroke-width="1" opacity="0.5"/>')
-        parts.append(f'<text x="{x:.1f}" y="{H - 10}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g" opacity="0.5"/>')
+        parts.append(f'<text x="{x:.1f}" y="{H - 10}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="middle">{fmt_mmss(tk)}</text>')
     # 课程章节标线（可选）
     if chapters:
@@ -132,7 +132,7 @@ def attention_curve(curve, duration, chapters=None):
             parts.append(
                 f'<line x1="{x:.1f}" y1="{T}" x2="{x:.1f}" y2="{T + ph}" '
                 f'stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.65"/>'
-                f'<text x="{x + 4:.1f}" y="{T + 12}" fill="#fbbf24" font-size="10" '
+                f'<text x="{x + 4:.1f}" y="{T + 12}" fill="#fbbf24" class="svg-warn" font-size="10" '
                 f'opacity="0.9">{label}<title>章节：{esc(str(ch.get("title") or ""))}</title></text>')
     # 曲线
     if curve:
@@ -141,7 +141,7 @@ def attention_curve(curve, duration, chapters=None):
                 + " L ".join(f"{px(p['t']):.1f},{py(p['score']):.1f}" for p in curve)
                 + f" L {px(curve[-1]['t']):.1f},{py(0):.1f} Z")
         parts.append(f'<path d="{area}" fill="url(#attGrad)"/>')
-        parts.append(f'<polyline points="{pts}" fill="none" stroke="{ACCENT}" '
+        parts.append(f'<polyline points="{pts}" fill="none" stroke="{ACCENT}" class="svg-a" '
                      f'stroke-width="2" stroke-linejoin="round"/>')
         step = max(1, len(curve) // 140)
         for p in curve[::step]:
@@ -182,9 +182,9 @@ def state_donut(state_time):
         parts.append(f'<path d="{d}" fill="{color}" opacity="0.9"><title>{STATE_LABELS[st]} '
                      f'{fmt_dur(secs)} ({secs / total * 100:.1f}%)</title></path>')
         angle += sweep
-    parts.append(f'<text x="{cx}" y="{cy - 4}" fill="{TEXT_STRONG}" font-size="22" '
+    parts.append(f'<text x="{cx}" y="{cy - 4}" fill="{TEXT_STRONG}" class="svg-ts" font-size="22" '
                  f'font-weight="700" text-anchor="middle">{fmt_dur(total)}</text>')
-    parts.append(f'<text x="{cx}" y="{cy + 20}" fill="{TEXT}" font-size="12" '
+    parts.append(f'<text x="{cx}" y="{cy + 20}" fill="{TEXT}" class="svg-t" font-size="12" '
                  f'text-anchor="middle">总时长</text>')
     # 图例
     ly = 42
@@ -193,11 +193,11 @@ def state_donut(state_time):
         pct = secs / total * 100
         parts.append(f'<rect x="330" y="{ly - 10}" width="14" height="14" rx="3" '
                      f'fill="{STATE_COLORS[st]}"/>')
-        parts.append(f'<text x="356" y="{ly + 1}" fill="{TEXT_STRONG}" font-size="13">'
+        parts.append(f'<text x="356" y="{ly + 1}" fill="{TEXT_STRONG}" class="svg-ts" font-size="13">'
                      f'{STATE_LABELS[st]}</text>')
-        parts.append(f'<text x="430" y="{ly + 1}" fill="{TEXT}" font-size="13">'
+        parts.append(f'<text x="430" y="{ly + 1}" fill="{TEXT}" class="svg-t" font-size="13">'
                      f'{fmt_dur(secs)}</text>')
-        parts.append(f'<text x="600" y="{ly + 1}" fill="{TEXT}" font-size="13">'
+        parts.append(f'<text x="600" y="{ly + 1}" fill="{TEXT}" class="svg-t" font-size="13">'
                      f'{pct:.1f}%</text>')
         ly += 34
     parts.append("</svg>")
@@ -225,27 +225,27 @@ def components_radar(component_avgs):
 
     for ring in (0.25, 0.5, 0.75, 1.0):
         pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in (pt(i, ring) for i in range(n)))
-        parts.append(f'<polygon points="{pts}" fill="none" stroke="{BG_GRID}" stroke-width="1"/>')
+        parts.append(f'<polygon points="{pts}" fill="none" stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
     for i in range(n):
         x, y = pt(i, 1.0)
         parts.append(f'<line x1="{cx}" y1="{cy}" x2="{x:.1f}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
     vals = [max(0.02, min(1.0, float(component_avgs.get(k, 0.0)))) for k, _ in labels]
     poly = " ".join(f"{x:.1f},{y:.1f}" for x, y in (pt(i, vals[i]) for i in range(n)))
-    parts.append(f'<polygon points="{poly}" fill="{ACCENT}" fill-opacity="0.22" '
+    parts.append(f'<polygon points="{poly}" fill="{ACCENT}" class="svg-a" fill-opacity="0.22" '
                  f'stroke="{ACCENT}" stroke-width="2"/>')
     for i in range(n):
         x, y = pt(i, vals[i])
-        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{ACCENT}"/>')
+        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{ACCENT}" class="svg-a"/>')
         lx, ly = pt(i, 1.22)
         anchor = "middle"
         if lx > cx + 40:
             anchor = "start"
         elif lx < cx - 40:
             anchor = "end"
-        parts.append(f'<text x="{lx:.1f}" y="{ly:.1f}" fill="{TEXT_STRONG}" font-size="12.5" '
+        parts.append(f'<text x="{lx:.1f}" y="{ly:.1f}" fill="{TEXT_STRONG}" class="svg-ts" font-size="12.5" '
                      f'text-anchor="{anchor}">{labels[i][1]}</text>')
-        parts.append(f'<text x="{lx:.1f}" y="{ly + 16:.1f}" fill="{TEXT}" font-size="11.5" '
+        parts.append(f'<text x="{lx:.1f}" y="{ly + 16:.1f}" fill="{TEXT}" class="svg-t" font-size="11.5" '
                      f'text-anchor="{anchor}">{vals[i] * 100:.0f} 分</text>')
     parts.append("</svg>")
     return "".join(parts)
@@ -276,15 +276,15 @@ def blink_perclos_chart(per_minute):
         gv = max_rate * i / 4.0
         y = py_rate(gv)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
-        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="end">{gv:.0f}</text>')
     bw = max(2.0, pw / n * 0.55)
     for i, p in enumerate(per_minute):
         v = p.get("blink_rate", 0.0)
         y = py_rate(v)
         parts.append(f'<rect x="{px(i) - bw / 2:.1f}" y="{y:.1f}" width="{bw:.1f}" '
-                     f'height="{T + ph - y:.1f}" rx="2" fill="{ACCENT}" opacity="0.55">'
+                     f'height="{T + ph - y:.1f}" rx="2" fill="{ACCENT}" class="svg-a" opacity="0.55">'
                      f'<title>第 {p["minute"] + 1} 分钟 · 眨眼 {v:.1f} 次/分</title></rect>')
     line_pts = " ".join(f"{px(i):.1f},{py_perclos(p.get('perclos', 0.0)):.1f}"
                         for i, p in enumerate(per_minute))
@@ -297,13 +297,13 @@ def blink_perclos_chart(per_minute):
                          f'PERCLOS {p.get("perclos", 0.0) * 100:.0f}%</title></circle>')
     step = max(1, n // 12)
     for i in range(0, len(per_minute), step):
-        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" font-size="11" '
+        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="middle">{per_minute[i]["minute"] + 1}</text>')
     parts.append(f'<text x="{W - R + 10}" y="{py_perclos(0.35):.1f}" fill="#f59e0b" '
                  f'font-size="11">35%</text>')
     parts.append(f'<text x="{W - R + 10}" y="{py_perclos(0.0):.1f}" fill="#f59e0b" '
                  f'font-size="11">0%</text>')
-    parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" font-size="11.5">'
+    parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" class="svg-t" font-size="11.5">'
                  f'柱=眨眼频率(次/分) · 线=PERCLOS(闭眼占比)</text>')
     parts.append("</svg>")
     return "".join(parts)
@@ -329,8 +329,8 @@ def per_minute_bars(per_minute):
     for gv in (0, 25, 50, 75, 100):
         y = py(gv)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
-        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="end">{gv}</text>')
     bw = max(3.0, pw / n * 0.6)
     for i, p in enumerate(per_minute):
@@ -345,9 +345,9 @@ def per_minute_bars(per_minute):
                  f'stroke="#f59e0b" stroke-width="1" stroke-dasharray="4 6" opacity="0.5"/>')
     step = max(1, n // 14)
     for i in range(0, len(per_minute), step):
-        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" font-size="11" '
+        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="middle">{per_minute[i]["minute"] + 1}</text>')
-    parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" font-size="11.5">'
+    parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" class="svg-t" font-size="11.5">'
                  f'纵轴=注意力均分，横轴=会话第 N 分钟</text>')
     parts.append("</svg>")
     return "".join(parts)
@@ -372,9 +372,9 @@ def pose_scatter(scatter):
              f'font-family="ui-sans-serif,system-ui,sans-serif">']
     for v in (-30, -15, 0, 15, 30):
         parts.append(f'<line x1="{px(v):.1f}" y1="{T}" x2="{px(v):.1f}" y2="{T + ph}" '
-                     f'stroke="{BG_GRID}" stroke-width="1" opacity="0.6"/>')
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g" opacity="0.6"/>')
         parts.append(f'<line x1="{L}" y1="{py(v):.1f}" x2="{W - R}" y2="{py(v):.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1" opacity="0.6"/>')
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g" opacity="0.6"/>')
     parts.append(f'<line x1="{px(0):.1f}" y1="{T}" x2="{px(0):.1f}" y2="{T + ph}" '
                  f'stroke="{TEXT}" stroke-width="1" opacity="0.35"/>')
     parts.append(f'<line x1="{L}" y1="{py(0):.1f}" x2="{W - R}" y2="{py(0):.1f}" '
@@ -389,10 +389,10 @@ def pose_scatter(scatter):
             f'fill="hsl({hue:.0f},80%,55%)" opacity="0.75">'
             f'<title>偏航 {yaw:.1f}° · 俯仰 {pitch:.1f}° · 分数 {score:.0f}</title></circle>'
         )
-    parts.append(f'<text x="{W - R}" y="{T + ph + 26}" fill="{TEXT}" font-size="11" '
+    parts.append(f'<text x="{W - R}" y="{T + ph + 26}" fill="{TEXT}" class="svg-t" font-size="11" '
                  f'text-anchor="end">头部偏航(右+)</text>')
-    parts.append(f'<text x="{L - 30}" y="{T + 10}" fill="{TEXT}" font-size="11">抬头</text>')
-    parts.append(f'<text x="{L - 30}" y="{T + ph}" fill="{TEXT}" font-size="11">低头</text>')
+    parts.append(f'<text x="{L - 30}" y="{T + 10}" fill="{TEXT}" class="svg-t" font-size="11">抬头</text>')
+    parts.append(f'<text x="{L - 30}" y="{T + ph}" fill="{TEXT}" class="svg-t" font-size="11">低头</text>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -436,9 +436,9 @@ def gaze_donut(zones, note=""):
         parts.append(f'<path d="{d}" fill="{color}" opacity="0.9"><title>{ZONE_LABELS[z]} '
                      f'{n / total * 100:.1f}%</title></path>')
         angle += sweep
-    parts.append(f'<text x="{cx}" y="{cy - 4}" fill="{TEXT_STRONG}" font-size="20" '
+    parts.append(f'<text x="{cx}" y="{cy - 4}" fill="{TEXT_STRONG}" class="svg-ts" font-size="20" '
                  f'font-weight="700" text-anchor="middle">{int(round(total))}</text>')
-    parts.append(f'<text x="{cx}" y="{cy + 20}" fill="{TEXT}" font-size="12" '
+    parts.append(f'<text x="{cx}" y="{cy + 20}" fill="{TEXT}" class="svg-t" font-size="12" '
                  f'text-anchor="middle">采样点数</text>')
     ly = 30
     for z in ("center", "left", "right", "up", "down"):
@@ -446,12 +446,12 @@ def gaze_donut(zones, note=""):
         pct = n / total * 100
         parts.append(f'<rect x="330" y="{ly - 10}" width="14" height="14" rx="3" '
                      f'fill="{ZONE_COLORS[z]}"/>')
-        parts.append(f'<text x="356" y="{ly + 1}" fill="{TEXT_STRONG}" font-size="13">'
+        parts.append(f'<text x="356" y="{ly + 1}" fill="{TEXT_STRONG}" class="svg-ts" font-size="13">'
                      f'{ZONE_LABELS[z]}</text>')
-        parts.append(f'<text x="600" y="{ly + 1}" fill="{TEXT}" font-size="13">{pct:.1f}%</text>')
+        parts.append(f'<text x="600" y="{ly + 1}" fill="{TEXT}" class="svg-t" font-size="13">{pct:.1f}%</text>')
         ly += 36
     if note:
-        parts.append(f'<text x="330" y="{ly + 4}" fill="{TEXT}" font-size="11.5">{esc(note)}</text>')
+        parts.append(f'<text x="330" y="{ly + 4}" fill="{TEXT}" class="svg-t" font-size="11.5">{esc(note)}</text>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -477,13 +477,13 @@ def brightness_chart(per_minute):
     for gv in (0, 64, 128, 192, 255):
         y = py(gv)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
-        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="end">{gv}</text>')
     th = py(55.0)
     parts.append(f'<line x1="{L}" y1="{th:.1f}" x2="{W - R}" y2="{th:.1f}" '
                  f'stroke="#f59e0b" stroke-width="1" stroke-dasharray="4 6" opacity="0.6"/>')
-    parts.append(f'<text x="{L + 6}" y="{th - 6:.1f}" fill="#f59e0b" font-size="11">'
+    parts.append(f'<text x="{L + 6}" y="{th - 6:.1f}" fill="#f59e0b" class="svg-warn" font-size="11">'
                  f'光线不足阈值 55</text>')
     pts = [(i, p.get("brightness")) for i, p in enumerate(per_minute) if p.get("brightness")]
     if pts:
@@ -494,13 +494,13 @@ def brightness_chart(per_minute):
                          f'<title>第 {per_minute[i]["minute"] + 1} 分钟 · 亮度 {v:.0f}/255</title>'
                          f'</circle>')
     else:
-        parts.append(f'<text x="{W / 2}" y="{T + ph / 2}" fill="{TEXT}" font-size="13" '
+        parts.append(f'<text x="{W / 2}" y="{T + ph / 2}" fill="{TEXT}" class="svg-t" font-size="13" '
                      f'text-anchor="middle">本次会话无亮度数据</text>')
     step = max(1, n // 14)
     for i in range(0, len(per_minute), step):
-        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" font-size="11" '
+        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="middle">{per_minute[i]["minute"] + 1}</text>')
-    parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" font-size="11.5">'
+    parts.append(f'<text x="{L}" y="{T - 6}" fill="{TEXT}" class="svg-t" font-size="11.5">'
                  f'纵轴=画面平均亮度(0-255)，横轴=会话第 N 分钟</text>')
     parts.append("</svg>")
     return "".join(parts)
@@ -531,8 +531,8 @@ def daily_bars(daily):
     for gv in (0, 25, 50, 75, 100):
         y = py(gv)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
-        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="end">{gv}</text>')
     bw = max(6.0, pw / n * 0.42)
     fpts = []
@@ -546,21 +546,21 @@ def daily_bars(daily):
                          f'{d.get("sessions", 0)} 个会话</title></rect>')
         else:
             parts.append(f'<rect x="{px(i) - bw:.1f}" y="{T + ph - 4:.1f}" width="{bw:.1f}" '
-                         f'height="4" rx="2" fill="{BG_GRID}"/>')
+                         f'height="4" rx="2" fill="{BG_GRID}" class="svg-g"/>')
         fpts.append((px(i) + bw * 0.6, pyf(d.get("focus_minutes", 0.0))))
-        parts.append(f'<text x="{px(i):.1f}" y="{H - 16}" fill="{TEXT}" font-size="11" '
+        parts.append(f'<text x="{px(i):.1f}" y="{H - 16}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="middle">{d.get("label", "")}</text>')
     line = " ".join(f"{x:.1f},{y:.1f}" for x, y in fpts)
-    parts.append(f'<polyline points="{line}" fill="none" stroke="#5eead4" '
+    parts.append(f'<polyline points="{line}" fill="none" stroke="#5eead4" class="svg-a" '
                  f'stroke-width="2" stroke-dasharray="5 4"/>')
     for (x, y), d in zip(fpts, daily):
-        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.2" fill="#5eead4">'
+        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.2" fill="#5eead4" class="svg-a">'
                      f'<title>专注 {d.get("focus_minutes", 0):.0f} 分钟</title></circle>')
-    parts.append(f'<text x="{W - R + 8}" y="{pyf(max_focus):.1f}" fill="#5eead4" '
+    parts.append(f'<text x="{W - R + 8}" y="{pyf(max_focus):.1f}" fill="#5eead4" class="svg-a" '
                  f'font-size="11">0</text>')
-    parts.append(f'<text x="{W - R + 8}" y="{pyf(max_focus / 2):.1f}" fill="#5eead4" '
+    parts.append(f'<text x="{W - R + 8}" y="{pyf(max_focus / 2):.1f}" fill="#5eead4" class="svg-a" '
                  f'font-size="11">{max_focus / 2:.0f}分</text>')
-    parts.append(f'<text x="{L}" y="{T - 8}" fill="{TEXT}" font-size="11.5">'
+    parts.append(f'<text x="{L}" y="{T - 8}" fill="{TEXT}" class="svg-t" font-size="11.5">'
                  f'柱=日均注意力（左轴 0-100） · 虚线=专注分钟（右轴）</text>')
     parts.append("</svg>")
     return "".join(parts)
@@ -587,8 +587,8 @@ def weekly_compare_bars(this_daily, prev_daily):
     for gv in (0, 25, 50, 75, 100):
         y = py(gv)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
-        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="end">{gv}</text>')
     slot = pw / n
     bw = max(5.0, min(20.0, slot * 0.26))
@@ -605,7 +605,7 @@ def weekly_compare_bars(this_daily, prev_daily):
                          f'<title>上周 {pd.get("date", "")} · 平均 {pv:.1f} 分</title></rect>')
         else:
             parts.append(f'<rect x="{cx - bw - gap:.1f}" y="{T + ph - 3:.1f}" width="{bw:.1f}" '
-                         f'height="3" rx="1.5" fill="{BG_GRID}"/>')
+                         f'height="3" rx="1.5" fill="{BG_GRID}" class="svg-g"/>')
         # 本周柱（右，按分数着色）
         v = d.get("avg_score")
         if v is not None:
@@ -616,15 +616,15 @@ def weekly_compare_bars(this_daily, prev_daily):
                          f'专注 {d.get("focus_minutes", 0):.0f} 分钟</title></rect>')
         else:
             parts.append(f'<rect x="{cx + gap:.1f}" y="{T + ph - 3:.1f}" width="{bw:.1f}" '
-                         f'height="3" rx="1.5" fill="{BG_GRID}"/>')
-        parts.append(f'<text x="{cx:.1f}" y="{H - 16}" fill="{TEXT}" font-size="11" '
+                         f'height="3" rx="1.5" fill="{BG_GRID}" class="svg-g"/>')
+        parts.append(f'<text x="{cx:.1f}" y="{H - 16}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="middle">{d.get("label", "")}</text>')
     parts.append(f'<rect x="{L + 4}" y="{T - 14}" width="11" height="11" rx="2" '
                  f'fill="#22c55e" opacity="0.9"/>')
-    parts.append(f'<text x="{L + 20}" y="{T - 5}" fill="{TEXT_STRONG}" font-size="12">本周</text>')
+    parts.append(f'<text x="{L + 20}" y="{T - 5}" fill="{TEXT_STRONG}" class="svg-ts" font-size="12">本周</text>')
     parts.append(f'<rect x="{L + 60}" y="{T - 14}" width="11" height="11" rx="2" '
                  f'fill="#64748b" opacity="0.38"/>')
-    parts.append(f'<text x="{L + 76}" y="{T - 5}" fill="{TEXT_STRONG}" font-size="12">上周</text>')
+    parts.append(f'<text x="{L + 76}" y="{T - 5}" fill="{TEXT_STRONG}" class="svg-ts" font-size="12">上周</text>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -657,8 +657,8 @@ def hourly_bars(hourly):
     for gv in (0, 25, 50, 75, 100):
         y = py(gv)
         parts.append(f'<line x1="{L}" y1="{y:.1f}" x2="{W - R}" y2="{y:.1f}" '
-                     f'stroke="{BG_GRID}" stroke-width="1"/>')
-        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" font-size="11" '
+                     f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
+        parts.append(f'<text x="{L - 8}" y="{y + 4:.1f}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="end">{gv}</text>')
     bw = pw / n * 0.62
     for h in hourly:
@@ -666,7 +666,7 @@ def hourly_bars(hourly):
         v = h.get("avg_score")
         if v is not None:
             y = py(v)
-            stroke = f' stroke="{ACCENT}" stroke-width="2"' if h["hour"] == best else ""
+            stroke = f' stroke="{ACCENT}" class="svg-a" stroke-width="2"' if h["hour"] == best else ""
             parts.append(f'<rect x="{px(i) - bw / 2:.1f}" y="{y:.1f}" width="{bw:.1f}" '
                          f'height="{T + ph - y:.1f}" rx="3" fill="{_score_color(v)}" '
                          f'opacity="0.9"{stroke}>'
@@ -674,14 +674,14 @@ def hourly_bars(hourly):
                          f'专注 {h.get("focus_minutes", 0):.0f} 分钟</title></rect>')
         else:
             parts.append(f'<rect x="{px(i) - bw / 2:.1f}" y="{T + ph - 3:.1f}" '
-                         f'width="{bw:.1f}" height="3" rx="1.5" fill="{BG_GRID}"/>')
+                         f'width="{bw:.1f}" height="3" rx="1.5" fill="{BG_GRID}" class="svg-g"/>')
     for i in range(0, 24, 2):
-        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" font-size="11" '
+        parts.append(f'<text x="{px(i):.1f}" y="{H - 14}" fill="{TEXT}" class="svg-t" font-size="11" '
                      f'text-anchor="middle">{i}</text>')
     if best is not None:
-        parts.append(f'<text x="{W - R}" y="{T - 8}" fill="{ACCENT}" font-size="12" '
+        parts.append(f'<text x="{W - R}" y="{T - 8}" fill="{ACCENT}" class="svg-a" font-size="12" '
                      f'text-anchor="end">最佳时段 {"%02d:00" % best}（平均 {best_v:.1f} 分）已高亮</text>')
-    parts.append(f'<text x="{L}" y="{T - 8}" fill="{TEXT}" font-size="11.5">'
+    parts.append(f'<text x="{L}" y="{T - 8}" fill="{TEXT}" class="svg-t" font-size="11.5">'
                  f'纵轴=平均注意力，横轴=小时（0-23）</text>')
     parts.append("</svg>")
     return "".join(parts)

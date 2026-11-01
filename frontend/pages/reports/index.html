@@ -10,22 +10,22 @@ td.ck, th.ck { width:30px; text-align:center; }
 .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:18px 0; }
 .kpi { background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
        border-radius:12px; padding:14px 16px; }
-.kpi .value { font-size:24px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }
+.kpi .value { font-size:24px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; min-width:0; overflow-wrap:anywhere; }
 .kpi .label { color:var(--muted); font-size:13px; margin-top:2px; }
 .kpi .foot { color:var(--dim); font-size:12px; margin-top:4px; }
-.kpi .value a { color:inherit; font-size:15px; }
+.kpi .value a { color:inherit; font-size:15px; overflow-wrap:anywhere; word-break:break-word; display:inline-block; max-width:100%; }
 .filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px; }
 .filters input { flex:1; min-width:150px; background:var(--card-2); border:1px solid var(--line);
                  color:var(--text); border-radius:10px; padding:8px 12px; font-size:13px; outline:none; }
-.filters input:focus { border-color:#22d3ee; }
+.filters input:focus { border-color:var(--accent); }
 .filters select { background:var(--card-2); border:1px solid var(--line); color:var(--text);
                   border-radius:10px; padding:8px 10px; font-size:13px; outline:none; cursor:pointer; }
 .filters .bulk { background:var(--card-hover); border:1px solid var(--line); color:var(--text);
                  border-radius:10px; padding:8px 12px; font-size:13px; cursor:pointer; }
-.filters .bulk:hover { border-color:#f87171; color:#f87171; }
+.filters .bulk:hover { border-color:var(--alert); color:var(--alert); }
 .filters .bulk:disabled { opacity:.4; cursor:default; }
-.pick { accent-color: #2dd4bf; }
-tr.sel td { background: rgba(45, 212, 191, .06); }
+.pick { accent-color: var(--accent); }
+tr.sel td { background: var(--ver-bg); }
 </style></head><body>
 <!--TOPBAR:reports-->
 <div class="page narrow">

@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <title>慧眸认知 · 状态卡片</title>
+<link rel="stylesheet" href="/static/css/pages.css?v=1.12.0">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
@@ -10,19 +11,20 @@ body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);paddin
 .card{background:linear-gradient(160deg,var(--card-2),var(--bg));border:1px solid var(--line);border-radius:16px;
       padding:14px 16px;display:flex;align-items:center;gap:14px;max-width:360px}
 .ring{width:72px;height:72px;border-radius:50%;flex:none;position:relative;display:flex;
-      align-items:center;justify-content:center;background:conic-gradient(#2dd4bf 0deg,var(--line) 0deg)}
+      align-items:center;justify-content:center;background:conic-gradient(var(--accent) 0deg,var(--line) 0deg)}
 .ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--card-2)}
 .ring b{position:relative;z-index:1;font-size:19px}
 .t1{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
-.dot.on{background:#2dd4bf;box-shadow:0 0 0 3px #2dd4bf33}
+.dot.on{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)}
 .t2{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.6}
-.badge{font-size:11px;background:var(--card-hover);color:#93c5fd;border-radius:999px;padding:1px 8px}
-.warn{color:#fbbf24}
-.danger{color:#f87171}
-a{color:#22d3ee;text-decoration:none;font-size:11px}
-</style>  <script type="module" crossorigin src="/static/app/assets/widget-ZZpOw4Tl.js"></script>
-  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-Bxi-wGCk.js">
+.badge{font-size:11px;background:var(--card-hover);color:var(--info);border-radius:999px;padding:1px 8px}
+.warn{color:var(--warn)}
+.danger{color:var(--alert)}
+a{color:var(--accent);text-decoration:none;font-size:11px}
+</style>  <script type="module" crossorigin src="/static/app/assets/widget-CFP6UdJv.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-C4RnEp32.js">
+<script>(function(){var t=null,q=null;try{t=localStorage.getItem("hm-theme")}catch(e){}try{q=new URLSearchParams(location.search).get("theme");if(q!=="light"&&q!=="dark")q=null}catch(_){}if(q){t=q}else if(t!=="light"&&t!=="dark"){try{t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(_){t="dark"}}document.documentElement.setAttribute("data-theme",t);function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}setMeta(t);})();</script>
 </head><body>
 <div class="card">
   <div class="ring" id="ring"><b id="score">--</b></div>
@@ -34,7 +36,7 @@ a{color:#22d3ee;text-decoration:none;font-size:11px}
   </div>
 </div>
 <script>
-const C = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'var(--muted)', unknown:'var(--dim)'};
+const C = {focused:'var(--accent)', distracted:'var(--alert)', fatigued:'var(--warn)', away:'var(--muted)', unknown:'var(--dim)'};
 async function refresh(){
   try{
     const h = await (await fetch('/api/live')).json();
@@ -66,4 +68,5 @@ const sub2 = document.getElementById('sub'), pomo = document.getElementById('pom
 refresh(); setInterval(refresh, 2000);
 </script>
 <div id="app" style="display:contents"></div>
+<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});})();</script>
 </body></html>

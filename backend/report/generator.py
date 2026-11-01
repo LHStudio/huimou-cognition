@@ -644,7 +644,13 @@ def _wrap_html(sid, started, mode, body, generated):
 <title>慧眸认知 · 学习状态报告 {svg.esc(sid)}</title>
 <style>
   :root {{ --bg:#09090b; --card:#111114; --line:#202024; --text:#f4f4f5; --muted:#a1a1aa;
-           --accent:#2dd4bf; --accent-2:#5eead4; --line-soft:#17171b; --card-2:#0d0d10; }}
+           --accent:#2dd4bf; --accent-2:#5eead4; --line-soft:#17171b; --card-2:#0d0d10;
+           --panel:#0d1526; --panel-2:#164e63; --text-2:#cbd5e1; --dim2:#64748b;
+           --ok:#22c55e; --warn:#f59e0b; --alert:#ef4444; --info:#38bdf8; }}
+  html[data-theme="light"] {{ --bg:#f5f6f8; --card:#fff; --line:#e1e4e9; --text:#1b1c1f;
+           --muted:#55575e; --accent:#0f766e; --accent-2:#0d9488; --line-soft:#e9ebef; --card-2:#eef0f3;
+           --panel:#f0f4fa; --panel-2:#dbeef8; --text-2:#3d4a5c; --dim2:#6b7280;
+           --ok:#047857; --warn:#b45309; --alert:#dc2626; --info:#0369a1; }}
   * {{ box-sizing:border-box; }}
   body {{ margin:0; background:var(--bg); color:var(--text);
          font-family:"Microsoft YaHei","PingFang SC",ui-sans-serif,system-ui,sans-serif; }}
@@ -658,93 +664,99 @@ def _wrap_html(sid, started, mode, body, generated):
            margin:18px 0; }}
   .kpi {{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }}
   .kpi-value {{ font-size:26px; font-weight:700; color:var(--accent); }}
-  .kpi.primary .kpi-value {{ color:#5eead4; }}
-  .kpi.good .kpi-value {{ color:#22c55e; }}
-  .kpi.warn .kpi-value {{ color:#f59e0b; }}
-  .kpi.alert .kpi-value {{ color:#ef4444; }}
+  .kpi.primary .kpi-value {{ color:var(--accent-2); }}
+  .kpi.good .kpi-value {{ color:var(--ok); }}
+  .kpi.warn .kpi-value {{ color:var(--warn); }}
+  .kpi.alert .kpi-value {{ color:var(--alert); }}
   .kpi-label {{ color:var(--muted); font-size:13px; margin-top:2px; }}
-  .kpi-sub {{ color:#64748b; font-size:12px; margin-top:4px; }}
+  .kpi-sub {{ color:var(--dim2); font-size:12px; margin-top:4px; }}
   .grid, .page > section {{ margin-top:16px; }}
   .card {{ background:var(--card); border:1px solid var(--line); border-radius:16px;
            padding:18px 20px; overflow-x:auto; }}
   .page {{ display:block; }}
   .card h2 {{ font-size:16px; margin:0 0 10px; color:var(--text); }}
   .card h3 {{ font-size:14px; margin:18px 0 8px; }}
-  .overview {{ color:#cbd5e1; line-height:1.9; font-size:14px; margin:0; }}
+  .overview {{ color:var(--text-2); line-height:1.9; font-size:14px; margin:0; }}
   ul.recs {{ list-style:none; margin:0; padding:0; }}
   ul.recs li {{ display:flex; gap:10px; padding:9px 12px; margin:6px 0; border-radius:10px;
-                background:#0d1526; border-left:3px solid var(--muted); font-size:14px;
-                color:#cbd5e1; line-height:1.7; }}
-  ul.recs li.ok {{ border-color:#22c55e; }}
-  ul.recs li.warn {{ border-color:#f59e0b; }}
-  ul.recs li.alert {{ border-color:#ef4444; }}
-  ul.recs li.info {{ border-color:#38bdf8; }}
+                background:var(--panel); border-left:3px solid var(--muted); font-size:14px;
+                color:var(--text-2); line-height:1.7; }}
+  ul.recs li.ok {{ border-color:var(--ok); }}
+  ul.recs li.warn {{ border-color:var(--warn); }}
+  ul.recs li.alert {{ border-color:var(--alert); }}
+  ul.recs li.info {{ border-color:var(--info); }}
   .dot {{ flex:0 0 18px; color:var(--muted); }}
-  ul.recs li.ok .dot {{ color:#22c55e; }}
-  ul.recs li.warn .dot {{ color:#f59e0b; }}
-  ul.recs li.alert .dot {{ color:#ef4444; }}
+  ul.recs li.ok .dot {{ color:var(--ok); }}
+  ul.recs li.warn .dot {{ color:var(--warn); }}
+  ul.recs li.alert .dot {{ color:var(--alert); }}
   table {{ width:100%; border-collapse:collapse; font-size:13px; }}
   th, td {{ text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }}
   th {{ color:var(--muted); font-weight:500; }}
-  tr.lv-warn td:nth-child(2) {{ color:#f59e0b; }}
-  tr.lv-alert td:nth-child(2) {{ color:#ef4444; }}
-  tr.lv-ok td:nth-child(2) {{ color:#22c55e; }}
+  tr.lv-warn td:nth-child(2) {{ color:var(--warn); }}
+  tr.lv-alert td:nth-child(2) {{ color:var(--alert); }}
+  tr.lv-ok td:nth-child(2) {{ color:var(--ok); }}
   .empty {{ color:var(--muted); }}
   /* ---- AI 学习评价板块 ---- */
   .ev-head {{ display:flex; gap:18px; align-items:center; margin-bottom:14px; }}
   .ev-score {{ display:flex; align-items:baseline; gap:2px; flex:0 0 auto; }}
-  .ev-total {{ font-size:38px; font-weight:800; color:#5eead4; }}
+  .ev-total {{ font-size:38px; font-weight:800; color:var(--accent-2); }}
   .ev-score small {{ font-size:12px; color:var(--muted); }}
   .ev-meta {{ min-width:0; }}
   .ev-grade {{ display:inline-block; font-size:12.5px; font-weight:700; padding:2px 11px;
     border-radius:999px; color:#04121a; background:linear-gradient(135deg,#22d3ee,#5eead4);
     margin-bottom:6px; }}
-  .ev-summary {{ color:#cbd5e1; font-size:13.5px; line-height:1.85; margin:6px 0 0; }}
-  .hint {{ color:#64748b; font-size:12px; margin:6px 0 0; }}
+  .ev-summary {{ color:var(--text-2); font-size:13.5px; line-height:1.85; margin:6px 0 0; }}
+  .hint {{ color:var(--dim2); font-size:12px; margin:6px 0 0; }}
   .ev-dims {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 20px; }}
   .ev-dim {{ display:grid; grid-template-columns:70px 1fr 44px; align-items:center; gap:10px; }}
-  .ev-dname {{ font-size:13px; color:#cbd5e1; }}
-  .ev-dbar {{ height:8px; border-radius:5px; background:#0d1526; border:1px solid var(--line); overflow:hidden; }}
+  .ev-dname {{ font-size:13px; color:var(--text-2); }}
+  .ev-dbar {{ height:8px; border-radius:5px; background:var(--panel); border:1px solid var(--line); overflow:hidden; }}
   .ev-dbar i {{ display:block; height:100%; border-radius:5px;
     background:linear-gradient(90deg,#16a34a,#4ade80); }}
   .ev-dval {{ font-size:13px; text-align:right; }}
-  .ev-ddetail {{ grid-column:1/-1; font-size:11.5px; color:#64748b; margin:-2px 0 4px 80px; }}
+  .ev-ddetail {{ grid-column:1/-1; font-size:11.5px; color:var(--dim2); margin:-2px 0 4px 80px; }}
   .ev-notes {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:16px; }}
-  .ev-note {{ background:#0d1526; border:1px solid var(--line); border-radius:12px; padding:11px 13px; }}
+  .ev-note {{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:11px 13px; }}
   .ev-note h3 {{ margin:0 0 6px; font-size:13px; color:var(--muted); }}
   .ev-note ul {{ margin:0; padding-left:17px; }}
-  .ev-note li {{ font-size:13px; color:#cbd5e1; line-height:1.75; margin-bottom:3px; }}
+  .ev-note li {{ font-size:13px; color:var(--text-2); line-height:1.75; margin-bottom:3px; }}
   @media (max-width:760px) {{ .ev-dims, .ev-notes {{ grid-template-columns:1fr; }} }}
   #coach-msgs {{ display:flex; flex-direction:column; gap:8px; margin:10px 0 2px; }}
   .coach-msg {{ max-width:88%; padding:10px 12px; border-radius:12px; font-size:14px;
                line-height:1.8; white-space:pre-wrap; word-break:break-word; }}
-  .coach-msg.user {{ align-self:flex-end; background:#164e63; }}
-  .coach-msg.bot {{ align-self:flex-start; background:#0d1526; border:1px solid var(--line); }}
-  .coach-msg.pending {{ color:#94a3b8; }}
-  .coach-msg .src {{ display:block; color:#64748b; font-size:12px; margin-top:6px; }}
+  .coach-msg.user {{ align-self:flex-end; background:var(--panel-2); }}
+  .coach-msg.bot {{ align-self:flex-start; background:var(--panel); border:1px solid var(--line); }}
+  .coach-msg.pending {{ color:var(--muted); }}
+  .coach-msg .src {{ display:block; color:var(--dim2); font-size:12px; margin-top:6px; }}
   .coach-row {{ display:flex; gap:8px; margin-top:10px; }}
-  #coach-input {{ flex:1; background:#0d1526; border:1px solid var(--line); color:var(--text);
+  #coach-input {{ flex:1; background:var(--panel); border:1px solid var(--line); color:var(--text);
                  border-radius:10px; padding:10px 12px; font-size:14px; outline:none; }}
   #coach-input:focus {{ border-color:var(--accent); }}
   #coach-send {{ background:#0ea5b7; color:#fff; border:none; border-radius:10px;
                 padding:10px 20px; font-size:14px; cursor:pointer; }}
   #coach-send:disabled {{ opacity:.6; cursor:default; }}
   .coach-chips {{ margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; }}
-  .coach-chips button {{ background:#0d1526; color:#7dd3fc; border:1px solid var(--line);
+  .coach-chips button {{ background:var(--panel); color:var(--info); border:1px solid var(--line);
                         border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer; }}
   .coach-chips button:hover {{ border-color:var(--accent); }}
-  .marks-line {{ color:#cbd5e1; font-size:13px; line-height:2.1; margin:0 0 8px; }}
+  .marks-line {{ color:var(--text-2); font-size:13px; line-height:2.1; margin:0 0 8px; }}
   .mark-chip {{ display:inline-block; padding:1px 10px; border-radius:999px; margin:2px 6px 2px 0;
-               border:1px solid #fbbf2455; color:#fbbf24; font-size:12.5px; }}
-  footer {{ margin-top:34px; color:#64748b; font-size:12px; line-height:1.9;
+               border:1px solid color-mix(in srgb, var(--warn) 33%, transparent); color:var(--warn); font-size:12.5px; }}
+  footer {{ margin-top:34px; color:var(--dim2); font-size:12px; line-height:1.9;
             border-top:1px solid var(--line); padding-top:14px; }}
   .report-head-row {{ display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; }}
   .report-actions {{ display:flex; gap:8px; flex:none; }}
   .ract {{ display:inline-block; padding:7px 14px; border-radius:10px; font-size:12.5px;
-           border:1px solid var(--line); color:#e6edf7; background:#0d1526; }}
+           border:1px solid var(--line); color:var(--text); background:var(--panel); }}
   .ract:hover {{ border-color:var(--accent); text-decoration:none; }}
+  svg .svg-g {{ fill:var(--cv-grid); stroke:var(--cv-grid); }}
+  svg .svg-t {{ fill:var(--cv-text); }}
+  svg .svg-ts {{ fill:var(--cv-ts); }}
+  svg .svg-a {{ fill:var(--accent-2); stroke:var(--accent-2); stop-color:var(--accent-2); }}
+  svg .svg-warn {{ fill:var(--warn); stroke:var(--warn); }}
   a {{ color:var(--accent); }}
 </style>
+{pages.THEME_BOOT}
 </head>
 <body>
 {pages.topbar("reports")}

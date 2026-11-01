@@ -9,9 +9,50 @@
     fatigued: "#ef4444",
     away: "#71717a",
   };
-  const GRID = "#202024";
-  const TEXT = "#71717a";
-  const ACCENT = "#2dd4bf";
+
+  /* ---------------- 主题令牌 ----------------
+     绘图用色一律读 CSS 变量（--cv-grid/--cv-text/...，定义在 static/css/pages.css），
+     暗色为默认、html[data-theme="light"] 时自动换为浅色值。
+     localStorage('hm-theme') 由顶栏脚本在 head 内先行设置，本库加载时属性已就位。 */
+  const cv = {};
+  function refreshTheme() {
+    try {
+      const cs = getComputedStyle(document.documentElement);
+      const read = (name, fallback) => {
+        const v = (cs.getPropertyValue(name) || "").trim();
+        return v || fallback;
+      };
+      cv.grid = read("--cv-grid", "#202024");
+      cv.text = read("--cv-text", "#71717a");
+      cv.accent = read("--cv-accent", "#2dd4bf");
+      cv.face = read("--cv-face", "#0c0c0e");
+      cv.tip = read("--cv-tip", "rgba(9,9,11,0.75)");
+      cv.tick = read("--cv-tick", "#e2e8f0");
+      cv.muted = read("--cv-muted", "#334155");
+    } catch (e) { /* 无 DOM 环境兜底保持默认 */ }
+  }
+
+  /* 活动图表登记：主题切换时逐个重绘（draw 内部自带 clearRect，幂等）。 */
+  const live = new Set();
+  function redrawAll() {
+    refreshTheme();
+    live.forEach((c) => {
+      try { c.draw(); } catch (e) { /* 单个画布异常不影响其余 */ }
+    });
+  }
+  refreshTheme();
+  document.addEventListener("hm-theme", function () {
+    // hm-theme 事件与属性变化可能竞争，统一走重绘路径即可
+    redrawAll();
+  });
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(function () { redrawAll(); }).observe(
+      document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+  // 未设过主题时跟随系统的场景：顶栏仅在点击时广播事件，此处补一个媒体查询监听
+  if (global.matchMedia) {
+    try { global.matchMedia("(prefers-color-scheme: light)").addEventListener("change", function () { redrawAll(); }); } catch (e) {}
+  }
 
   function setupCanvas(canvas) {
     const dpr = window.devicePixelRatio || 1;
@@ -51,6 +92,7 @@
       this.canvas = canvas;
       this.windowSec = windowSec || 600;
       this.data = [];
+      live.add(this);
     }
     push(t, score, state) {
       // 降采样：WS 以 10Hz 推送同值点，绘制 2.5Hz 足够还原状态切换；
@@ -76,8 +118,8 @@
       const Y = (s) => T + ph * (1 - Math.max(0, Math.min(100, s)) / 100);
 
       // 网格
-      ctx.strokeStyle = GRID;
-      ctx.fillStyle = TEXT;
+      ctx.strokeStyle = cv.grid;
+      ctx.fillStyle = cv.text;
       ctx.font = "11px sans-serif";
       ctx.lineWidth = 1;
       [0, 25, 50, 75, 100].forEach((v) => {
@@ -91,9 +133,9 @@
       const firstMin = Math.ceil(t0 / 60) * 60;
       for (let t = firstMin; t <= tNow; t += 60) {
         const x = X(t);
-        ctx.strokeStyle = GRID;
+        ctx.strokeStyle = cv.grid;
         ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
-        ctx.fillStyle = TEXT;
+        ctx.fillStyle = cv.text;
         ctx.fillText(fmtTime(t), x, h - B + 4);
       }
       // 均值线（可见窗口内的动态平均值）：虚线画在数据层之下，
@@ -146,7 +188,7 @@
         const x = X(p.t), y = Y(p.score);
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = cv.accent;
       ctx.lineWidth = 2;
       ctx.lineJoin = "round";
       ctx.stroke();
@@ -155,7 +197,7 @@
       const last = this.data[this.data.length - 1];
       ctx.beginPath();
       ctx.arc(X(last.t), Y(last.score), 4, 0, Math.PI * 2);
-      ctx.fillStyle = STATE_COLORS[last.state] || ACCENT;
+      ctx.fillStyle = STATE_COLORS[last.state] || cv.accent;
       ctx.fill();
 
       // 均值文字最后绘制（永远在面积/曲线之上），带半透明底避免与网格混叠
@@ -163,7 +205,7 @@
         ctx.font = "11px sans-serif";
         const tw = ctx.measureText(avgLabel.text).width;
         const ty = Math.max(T + 12, avgLabel.y - 4);
-        ctx.fillStyle = "rgba(9,9,11,0.75)";
+        ctx.fillStyle = cv.tip;
         ctx.fillRect(L + 2, ty - 12, tw + 10, 15);
         ctx.fillStyle = "rgba(245,158,11,0.95)";
         ctx.textAlign = "left"; ctx.textBaseline = "bottom";
@@ -178,6 +220,7 @@
       this.canvas = canvas;
       this.score = 0;
       this.state = "normal";
+      live.add(this);
     }
     set(score, state) { this.score = score; this.state = state; }
     draw() {
@@ -195,7 +238,7 @@
       // 底弧
       ctx.beginPath();
       ctx.arc(cx, cy, R, start, end);
-      ctx.strokeStyle = "#202024";
+      ctx.strokeStyle = cv.grid;
       ctx.lineWidth = 13;
       ctx.stroke();
       // 分区刻度（0/45/75/100 阈值）
@@ -204,10 +247,10 @@
         const x1 = cx + Math.cos(a) * (R - 11), y1 = cy + Math.sin(a) * (R - 11);
         const x2 = cx + Math.cos(a) * (R + 11), y2 = cy + Math.sin(a) * (R + 11);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
-        ctx.strokeStyle = "#2a2a30"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = cv.muted; ctx.lineWidth = 2; ctx.stroke();
       });
       // 值弧
-      const color = STATE_COLORS[this.state] || ACCENT;
+      const color = STATE_COLORS[this.state] || cv.accent;
       const grad = ctx.createLinearGradient(cx - R, cy, cx + R, cy);
       grad.addColorStop(0, "#f59e0b");
       grad.addColorStop(0.55, "#eab308");
@@ -226,11 +269,11 @@
       ctx.fill();
       ctx.shadowBlur = 0;
       // 数字
-      ctx.fillStyle = "#e2e8f0";
+      ctx.fillStyle = cv.tick;
       ctx.font = "700 34px ui-sans-serif, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(this.score.toFixed(1), cx, cy - 8);
-      ctx.fillStyle = "#64748b";
+      ctx.fillStyle = cv.text;
       ctx.font = "12px sans-serif";
       ctx.fillText("注意力分数 / 100", cx, cy + 20);
     }
@@ -242,6 +285,7 @@
       this.canvas = canvas;
       this.values = { gaze: 0.7, head: 0.7, stability: 0.7, alertness: 0.7,
                       engagement: 0.7, expression: 0.7, posture: 0.7 };
+      live.add(this);
     }
     set(components) {
       if (components) this.values = Object.assign(this.values, components);
@@ -266,7 +310,7 @@
       const angle = (i) => -Math.PI / 2 + (i * Math.PI * 2) / n;
 
       // 网格环
-      ctx.strokeStyle = GRID; ctx.lineWidth = 1;
+      ctx.strokeStyle = cv.grid; ctx.lineWidth = 1;
       [0.25, 0.5, 0.75, 1].forEach((ring) => {
         ctx.beginPath();
         for (let i = 0; i <= n; i++) {
@@ -278,7 +322,7 @@
         ctx.closePath(); ctx.stroke();
       });
       // 轴线 + 标签
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = cv.text;
       ctx.font = "12px sans-serif";
       ctx.textAlign = "center";
       for (let i = 0; i < n; i++) {
@@ -303,7 +347,7 @@
       }
       ctx.closePath();
       ctx.fillStyle = "rgba(34,211,238,0.22)";
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = cv.accent;
       ctx.lineWidth = 2;
       ctx.fill();
       ctx.stroke();
@@ -313,7 +357,7 @@
         const a = angle(i);
         ctx.beginPath();
         ctx.arc(cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v, 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = ACCENT;
+        ctx.fillStyle = cv.accent;
         ctx.fill();
       }
     }
@@ -325,6 +369,7 @@
       this.canvas = canvas;
       this.windowSec = windowSec || 600;
       this.data = [];
+      live.add(this);
     }
     push(t, state) {
       const last = this.data[this.data.length - 1];
@@ -347,7 +392,7 @@
       const span = Math.max(30, tNow - t0);
       const X = (t) => L + pw * (t - t0) / span;
 
-      ctx.fillStyle = "#0c0c0e";
+      ctx.fillStyle = cv.face;
       ctx.fillRect(L, T, pw, ph);
       if (this.data.length) {
         for (let i = 0; i < this.data.length; i++) {
@@ -359,10 +404,10 @@
           ctx.fillRect(x0, T, Math.max(1, x1 - x0), ph);
         }
       }
-      ctx.strokeStyle = GRID;
+      ctx.strokeStyle = cv.grid;
       ctx.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
       // 时间刻度
-      ctx.fillStyle = TEXT;
+      ctx.fillStyle = cv.text;
       ctx.font = "11px sans-serif";
       ctx.textAlign = "center";
       const step = span > 480 ? 120 : 60;
@@ -386,6 +431,7 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.data = [];
+      live.add(this);
     }
     set(data) { this.data = data || []; }
     draw() {
@@ -395,14 +441,14 @@
       const pw = w - L - R, ph = h - T - B;
       const n = Math.max(1, this.data.length);
       if (!this.data.length) {
-        ctx.fillStyle = TEXT;
+        ctx.fillStyle = cv.text;
         ctx.font = "12px sans-serif";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText("暂无历史数据，完成会话后显示", w / 2, h / 2);
         return;
       }
       // 基线
-      ctx.strokeStyle = GRID;
+      ctx.strokeStyle = cv.grid;
       ctx.beginPath(); ctx.moveTo(L, T + ph); ctx.lineTo(w - R, T + ph); ctx.stroke();
       const bw = Math.min(26, pw / n * 0.52);
       const today = new Date();
@@ -428,10 +474,10 @@
           ctx.fill();
           ctx.globalAlpha = 1;
         } else {
-          ctx.fillStyle = GRID;
+          ctx.fillStyle = cv.muted;
           ctx.fillRect(cx - bw / 2, T + ph - 3, bw, 3);
         }
-        ctx.fillStyle = TEXT;
+        ctx.fillStyle = cv.text;
         ctx.font = "10.5px sans-serif";
         ctx.textAlign = "center"; ctx.textBaseline = "top";
         ctx.fillText(d.label || "", cx, T + ph + 5);
@@ -439,5 +485,8 @@
     }
   }
 
-  global.HMCharts = { AttentionChart, Gauge, RadarChart, TimelineChart, MiniBars, STATE_COLORS, fmtTime };
+  global.HMCharts = {
+    AttentionChart, Gauge, RadarChart, TimelineChart, MiniBars,
+    STATE_COLORS, fmtTime, themeColors: cv, refreshTheme, redrawAll,
+  };
 })(window);

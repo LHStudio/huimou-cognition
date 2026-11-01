@@ -20,12 +20,12 @@
 .ring-in small { font-size:12px; color:var(--muted); align-self:end; padding-bottom:6px; }
 .hero-meta { min-width:0; }
 .grade { display:inline-block; font-size:13px; font-weight:700; padding:2px 12px; border-radius:999px;
-  color:#04121a; background:linear-gradient(135deg,#22d3ee,var(--accent-2)); margin-bottom:8px; }
+  color:var(--on-accent); background:var(--accent-grad); margin-bottom:8px; }
 .grade.fair { background:linear-gradient(135deg,#fbbf24,#f59e0b); }
 .grade.weak { background:linear-gradient(135deg,#fb7185,#ef4444); }
 .headline { margin:0 0 6px; font-size:15px; font-weight:600; line-height:1.6; }
 .summary { margin:0 0 6px; font-size:13.5px; color:var(--text); opacity:.88; line-height:1.85; }
-.encourage { margin:0 0 6px; font-size:13.5px; color:#86efac; line-height:1.8; }
+.encourage { margin:0 0 6px; font-size:13.5px; color:var(--ok); line-height:1.8; }
 .hint { color:var(--muted); font-size:12.5px; line-height:1.85; }
 .detail-grid { display:grid; grid-template-columns:270px 1fr; gap:18px; align-items:start; margin:14px 0 4px; }
 .radar-box { background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line);
@@ -43,9 +43,9 @@
 .notes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0 10px; }
 .note { background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
 .ntitle { display:inline-block; font-size:12px; font-weight:700; padding:2px 10px; border-radius:999px; margin-bottom:7px; }
-.ntitle.ok { color:#86efac; background:rgba(34,197,94,.14); }
-.ntitle.warn { color:#fcd34d; background:rgba(245,158,11,.14); }
-.ntitle.accent { color:#7dd3fc; background:rgba(56,189,248,.14); }
+.ntitle.ok { color:var(--chip-ok-txt); background:var(--chip-ok-bg); }
+.ntitle.warn { color:var(--chip-warn-txt); background:var(--chip-warn-bg); }
+.ntitle.accent { color:var(--chip-info-txt); background:var(--chip-info-bg); }
 .note ul { margin:0; padding-left:17px; }
 .note li { font-size:13px; line-height:1.8; margin-bottom:4px; }
 .tip { background:var(--card-2); border-left:3px solid var(--accent); border-radius:10px; padding:10px 14px;
@@ -55,8 +55,8 @@
 .ask-row { display:flex; gap:8px; margin-top:8px; }
 .ask-row input { flex:1; background:var(--card-2); border:1px solid var(--line); color:var(--text);
                  border-radius:10px; padding:9px 12px; font-size:13.5px; outline:none; }
-.ask-row input:focus { border-color:#22d3ee; }
-.ask-row button { background:linear-gradient(135deg,#22d3ee,var(--accent-2)); color:#06121a; font-weight:700;
+.ask-row input:focus { border-color:var(--accent); }
+.ask-row button { background:var(--accent-grad); color:var(--on-accent); font-weight:700;
                   border:none; border-radius:10px; padding:9px 18px; cursor:pointer; font-family:inherit; }
 .ask-row button:disabled { opacity:.5; cursor:default; }
 .coach-a { margin-top:10px; background:var(--card-2); border:1px solid var(--line); border-radius:10px;
@@ -71,14 +71,15 @@
 .cmp-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .cmp-row select { background:var(--card-2); border:1px solid var(--line); color:var(--text);
                   border-radius:10px; padding:8px 10px; font-size:13px; outline:none; max-width:280px; }
-.cmp-row select:focus { border-color:#22d3ee; }
+.cmp-row select:focus { border-color:var(--accent); }
 .cmp-vs { color:var(--accent-2); font-weight:800; }
 td.hl { color:var(--text); }
 @media (max-width:820px) { .detail-grid { grid-template-columns:1fr; } .dims, .notes { grid-template-columns:1fr; } }
-</style>  <script type="module" crossorigin src="/static/app/assets/evaluation-N3g3G6Le.js"></script>
-  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-Bxi-wGCk.js">
+</style>  <script type="module" crossorigin src="/static/app/assets/evaluation-BnTUlLIX.js"></script>
+  <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-C4RnEp32.js">
+<script>(function(){var t=null,q=null;try{t=localStorage.getItem("hm-theme")}catch(e){}try{q=new URLSearchParams(location.search).get("theme");if(q!=="light"&&q!=="dark")q=null}catch(_){}if(q){t=q}else if(t!=="light"&&t!=="dark"){try{t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(_){t="dark"}}document.documentElement.setAttribute("data-theme",t);function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}setMeta(t);})();</script>
 </head><body>
-<header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a class="active" href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a href="/m">家长端</a><a href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><span class="ver-chip">v1.12.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script><link rel="stylesheet" href="/static/css/pages.css?v=1.12.0">
+<header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a class="active" href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a href="/m">家长端</a><a href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><button class="theme-btn" type="button" data-theme-toggle title="切换浅色 / 深色模式" aria-label="切换浅色 / 深色模式"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.1 5.1l1.4 1.4M17.5 17.5l1.4 1.4M18.9 5.1l-1.4 1.4M6.5 17.5l-1.4 1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.7 13.4A8.5 8.5 0 0 1 10.6 3.3 8.5 8.5 0 1 0 20.7 13.4Z"/></svg></button><span class="ver-chip">v1.12.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script><link rel="stylesheet" href="/static/css/pages.css?v=1.12.0">
 <div class="page">
 <div class="page-head">
   <div><h1>AI 学习评价</h1><p class="meta">会话结束自动生成 · 规则评价 + 智能体评价</p></div>
@@ -87,4 +88,5 @@ td.hl { color:var(--text); }
 <div id="evalBody"></div>
 </div>
 <div id="app"></div>
+<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});})();</script>
 </body></html>

@@ -1,64 +1,18 @@
-/* 慧眸认知 · AI 学习教练工作台 —— 设计令牌与全局基础样式
-   变量与主站 static/css/style.css 同一套（Linear/Geist 式中性暗色 + 单强调色） */
-:root {
-  --bg: #09090b;
-  --bg-soft: #0c0c0e;
-  --card: #111114;
-  --card-2: #0d0d10;
-  --card-hover: #17171b;
-  --line: #202024;
-  --line-soft: #17171b;
-  --text: #f4f4f5;
-  --muted: #a1a1aa;
-  --dim: #71717a;
-  --accent: #2dd4bf;
-  --accent-2: #5eead4;
-  --accent-grad: linear-gradient(135deg, #14b8a6, #2dd4bf);
-  --ok: #34d399;
-  --info: #38bdf8;
-  --warn: #fbbf24;
-  --alert: #f87171;
-  --away: #71717a;
-  --radius: 14px;
-  --radius-sm: 9px;
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.024) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
-  --mono: "Cascadia Code", Consolas, "SF Mono", monospace;
-}
+/* ============================================================
+   慧眸认知 · AI 学习教练工作台 —— coach 专属附加件
+   全站令牌（:root 暗色默认 + html[data-theme="light"] 浅色覆盖）、
+   html/body 基础、a / ::selection / 滚动条、.card / .btn 全局件
+   均由 static/css/pages.css 提供（页面 <head> 已引入）；
+   本文件只保留 coach 独有部件，跟随构建产物 coach-*.css 加载。
+   ============================================================ */
 
-* { box-sizing: border-box; }
-
-html, body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
-  min-height: 100vh;
-  -webkit-font-smoothing: antialiased;
-}
-
-a { color: var(--accent); text-decoration: none; }
-a:hover { color: var(--accent-2); }
-
-::selection { background: rgba(45, 212, 191, 0.25); }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #26262b; border-radius: 8px; border: 2px solid var(--bg); }
-::-webkit-scrollbar-thumb:hover { background: #323238; }
-::-webkit-scrollbar-track { background: transparent; }
-
-/* 聚焦可用性：统一强调色描边（考核点） */
+/* 聚焦可用性：统一强调色描边 */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-/* ---------------- 通用卡片 / 徽章 ---------------- */
-.card {
-  background: var(--card);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-
+/* ---------------- 通用徽章（coach 顶栏引擎徽章等） ---------------- */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -78,51 +32,10 @@ a:hover { color: var(--accent-2); }
   display: inline-block;
   flex: 0 0 auto;
 }
+/* 辉光属附加动效，允许保留（--ok 同色系，两主题可读） */
 .badge.llm .dot { background: var(--ok); box-shadow: 0 0 8px rgba(52, 211, 153, 0.5); }
 .badge.offline .dot { background: var(--away); }
 .badge.dim .dot { background: var(--dim); }
-
-/* ---------------- 按钮（延续主站风格） ---------------- */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1;
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background: var(--card-hover);
-  color: var(--text);
-  cursor: pointer;
-  font-family: inherit;
-  transition: background .15s, color .15s, border-color .15s, transform .05s;
-  white-space: nowrap;
-}
-.btn:active { transform: translateY(1px); }
-.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
-
-.btn.primary {
-  background: var(--accent-grad);
-  color: #04201b;
-  font-weight: 700;
-}
-.btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
-.btn.ghost {
-  background: transparent;
-  border-color: var(--line);
-  color: var(--muted);
-}
-.btn.ghost:hover:not(:disabled) { color: var(--text); background: var(--card-hover); }
-.btn.danger {
-  background: rgba(248, 113, 113, 0.12);
-  border-color: rgba(248, 113, 113, 0.35);
-  color: var(--alert);
-  font-weight: 600;
-}
-.btn.danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.2); }
-.btn.small { font-size: 12px; padding: 5px 10px; border-radius: 7px; }
 
 /* ---------------- 打字光标 ---------------- */
 .caret {
@@ -139,7 +52,7 @@ a:hover { color: var(--accent-2); }
   61%, 100% { opacity: 0; }
 }
 
-/* 动画友好：偏好减弱动效时禁用光标闪烁等动画（考核点） */
+/* 动画友好：偏好减弱动效时禁用光标闪烁等动画 */
 @media (prefers-reduced-motion: reduce) {
   .caret { animation: none; }
   * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }

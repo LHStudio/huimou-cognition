@@ -117,7 +117,7 @@ async function clearAll() {
 }
 .mini.subtle:hover {
   color: var(--alert);
-  border-color: rgba(248, 113, 113, 0.4);
+  border-color: var(--danger-brd);
 }
 
 .progress {
@@ -192,12 +192,16 @@ li:has(.tick:checked) .text {
   border-radius: 999px;
   border: 1px solid transparent;
 }
-.t-green { color: var(--ok); background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.3); }
-.t-blue { color: var(--info); background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.3); }
+/* 五色标签：green/blue/red 走全站 chip 三件套令牌；purple/orange 系统暂无
+   对应令牌，组件级保留（浅色主题用更深的同色相文字保可读性） */
+.t-green { color: var(--chip-ok-txt); background: var(--chip-ok-bg); border-color: var(--chip-ok-brd); }
+.t-blue { color: var(--chip-info-txt); background: var(--chip-info-bg); border-color: var(--chip-info-brd); }
 .t-purple { color: #c084fc; background: rgba(192, 132, 252, 0.12); border-color: rgba(192, 132, 252, 0.3); }
 .t-orange { color: #fb923c; background: rgba(251, 146, 60, 0.12); border-color: rgba(251, 146, 60, 0.3); }
-.t-red { color: var(--alert); background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.3); }
+.t-red { color: var(--chip-alert-txt); background: var(--chip-alert-bg); border-color: var(--chip-alert-brd); }
 .t-dim { color: var(--muted); background: var(--card-hover); border-color: var(--line); }
+html[data-theme="light"] .t-purple { color: #9333ea; }
+html[data-theme="light"] .t-orange { color: #c2410c; }
 
 .empty {
   margin: 6px 0 2px;

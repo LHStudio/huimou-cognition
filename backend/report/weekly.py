@@ -303,7 +303,7 @@ def build_weekly_html(payload, ach=None):
           padding:14px 16px; }}
   .kpi-value {{ font-size:26px; font-weight:700; color:var(--accent); }}
   .kpi.primary .kpi-value {{ color:var(--accent-2); }}
-  .kpi.good .kpi-value {{ color:#22c55e; }}
+  .kpi.good .kpi-value {{ color:var(--ok); }}
   .kpi-label {{ color:var(--muted); font-size:13px; margin-top:2px; }}
   .kpi-sub {{ color:var(--dim); font-size:12px; margin-top:4px; }}
   .card {{ background:var(--card); border:1px solid var(--line); border-radius:16px;
@@ -314,9 +314,14 @@ def build_weekly_html(payload, ach=None):
   ul.recs {{ list-style:none; margin:0; padding:0; }}
   ul.recs li {{ padding:9px 12px; margin:6px 0; border-radius:10px; background:var(--card-2);
                border-left:3px solid var(--muted); font-size:14px; color:var(--text); }}
-  ul.recs li.ok {{ border-color:#22c55e; }}
-  ul.recs li.warn {{ border-color:#f59e0b; }}
-  ul.recs li.info {{ border-color:#38bdf8; }}
+  ul.recs li.ok {{ border-color:var(--ok); }}
+  ul.recs li.warn {{ border-color:var(--warn); }}
+  ul.recs li.info {{ border-color:var(--info); }}
+  svg .svg-g {{ fill:var(--cv-grid); stroke:var(--cv-grid); }}
+  svg .svg-t {{ fill:var(--cv-text); }}
+  svg .svg-ts {{ fill:var(--cv-ts); }}
+  svg .svg-a {{ fill:var(--accent-2); stroke:var(--accent-2); stop-color:var(--accent-2); }}
+  svg .svg-warn {{ fill:var(--warn); stroke:var(--warn); }}
   a {{ color:var(--accent); }}
   footer {{ margin-top:30px; color:var(--dim); font-size:12px; line-height:1.9; }}
   .bchips {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; }}
@@ -344,6 +349,7 @@ def build_weekly_html(payload, ach=None):
     a {{ color:#0e7490; }}
   }}
 </style>
+{pages.THEME_BOOT}
 </head>
 <body>
 {pages.topbar("weekly")}
@@ -411,10 +417,10 @@ async function sendWeekly() {{
     const d = await r.json();
     if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
     msg.textContent = ' 已发送（' + (d.channels || []).join(' + ') + '）✓';
-    msg.style.color = '#22c55e';
+    msg.style.color = 'var(--ok)';
   }} catch (e) {{
     msg.textContent = ' ' + e.message;
-    msg.style.color = '#fca5a5';
+    msg.style.color = 'var(--alert)';
   }}
   btn.disabled = false;
 }}

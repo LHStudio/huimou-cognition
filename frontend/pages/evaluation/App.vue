@@ -34,22 +34,22 @@ function hexRadar(dims) {
     const v = Math.max(0, Math.min(100, Number(d.score) || 0))
     const p = xy(i, Math.max(0.07, v / 100))
     poly.push(fmt(p))
-    dots += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.6" fill="#2dd4bf"/>'
+    dots += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.6" fill="var(--accent)"/>'
     const lx = (i => { const q = xy(i, 1.24); return q[0] })(i), ly = (i => { const q = xy(i, 1.24); return q[1] })(i)
     const anchor = Math.abs(lx - cx) <= 8 ? 'middle' : (lx < cx ? 'end' : 'start')
-    const color = v >= 75 ? '#4ade80' : (v >= 55 ? '#fbbf24' : '#f87171')
+    const color = v >= 75 ? 'var(--ok)' : (v >= 55 ? 'var(--warn)' : 'var(--alert)')
     labels += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor +
       '" font-size="10.5" fill="var(--muted)">' + esc(d.label || '') + '</text>' +
       '<text x="' + lx.toFixed(1) + '" y="' + (ly + 12).toFixed(1) + '" text-anchor="' + anchor +
       '" font-size="10.5" font-weight="700" fill="' + color + '">' + v.toFixed(0) + '</text>'
   })
   out += '<polygon points="' + poly.join(' ') +
-    '" fill="rgba(45,212,191,.18)" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/>'
+    '" fill="var(--ver-bg)" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>'
   return '<svg viewBox="0 0 190 190" style="width:230px;max-width:100%;display:block;margin:0 auto">' +
     out + dots + labels + '</svg>'
 }
 
-function miniSpark(values, w = 150, h = 34, color = '#2dd4bf') {
+function miniSpark(values, w = 150, h = 34, color = 'var(--accent)') {
   const seq = (values || []).filter(v => v != null)
   if (seq.length < 2) return ''
   const lo = Math.min(...seq), hi = Math.max(...seq), span = Math.max(1e-6, hi - lo)
@@ -74,11 +74,11 @@ function scoreTrend(rows, w = 640, h = 120) {
     pts.map(p => 'L' + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') +
     ' L' + pts[pts.length - 1][0].toFixed(1) + ',' + (h - 26).toFixed(1) + ' Z'
   const dots = pts.map(p => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) +
-    '" r="3" fill="#0b1220" stroke="#2dd4bf" stroke-width="2"/>').join('')
+    '" r="3" fill="var(--card)" stroke="var(--accent)" stroke-width="2"/>').join('')
   const first = seq[0], last = seq[seq.length - 1], best = Math.max(...seq)
   return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto">' +
-    '<polygon points="' + area + '" fill="rgba(45,212,191,.12)"/>' +
-    '<polyline points="' + line + '" fill="none" stroke="#2dd4bf" stroke-width="2.2" stroke-linejoin="round"/>' +
+    '<polygon points="' + area + '" fill="var(--ver-bg)"/>' +
+    '<polyline points="' + line + '" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/>' +
     dots +
     '<text x="' + pts[0][0].toFixed(1) + '" y="' + (h - 10) + '" text-anchor="start" font-size="11" fill="var(--dim)">首次 ' + first.toFixed(1) + '</text>' +
     '<text x="' + (w - 10).toFixed(1) + '" y="' + (h - 10) + '" text-anchor="end" font-size="11" fill="var(--accent-2)">最新 ' + last.toFixed(1) + '</text>' +
@@ -128,14 +128,14 @@ function renderCmp() {
     const va = x.score, vb = (dimB[x.key] || {}).score
     const d = (va != null && vb != null) ? (vb - va) : null
     const dTxt = d == null ? '--' : (d >= 0 ? '+' : '') + d.toFixed(1)
-    const dCol = d == null ? 'var(--dim)' : (d >= 0 ? '#4ade80' : '#fbbf24')
+    const dCol = d == null ? 'var(--dim)' : (d >= 0 ? 'var(--ok)' : 'var(--warn)')
     return '<tr><td>' + esc(x.label) + '</td><td>' + (va == null ? '-' : va) + '</td>' +
       '<td>' + (vb == null ? '-' : vb) + '</td>' +
       '<td style="color:' + dCol + ';font-weight:700">' + dTxt + '</td></tr>'
   }
   const tot = (ra.total != null && rb.total != null) ? rb.total - ra.total : null
   const totTxt = tot == null ? '--' : (tot >= 0 ? '+' : '') + tot.toFixed(1)
-  const totCol = tot == null ? 'var(--dim)' : (tot >= 0 ? '#4ade80' : '#fbbf24')
+  const totCol = tot == null ? 'var(--dim)' : (tot >= 0 ? 'var(--ok)' : 'var(--warn)')
   const out = document.getElementById('cmpOut')
   if (out) out.innerHTML =
     "<table class='hist' style='margin-top:10px'><thead><tr><th>维度</th>" +
@@ -163,7 +163,7 @@ function buildBody(rows, latest) {
     trendFoot = d >= 0
       ? '近 3 次平均高于之前 ' + d.toFixed(1) + ' 分'
       : '近 3 次平均低于之前 ' + (-d).toFixed(1) + ' 分'
-    if (d < 0) trendCls = ' style="color:#fbbf24"'
+    if (d < 0) trendCls = ' style="color:var(--warn)"'
   } else if (recent.length) {
     trendVal = '积累中'
     trendFoot = '再完成 ' + Math.max(1, 4 - scores.length) + ' 次评价即可对比趋势'
@@ -250,7 +250,7 @@ function buildBody(rows, latest) {
       }
       if (vals.length < 2) return ''
       const delta = vals[vals.length - 1] - vals[0]
-      const dcol = delta >= 0 ? '#4ade80' : '#fbbf24'
+      const dcol = delta >= 0 ? 'var(--ok)' : 'var(--warn)'
       return '<div class="dtrend"><span class="dname">' + esc(label) + '</span>' + miniSpark(vals) +
         '<span class="dd"><b style="color:' + dcol + '">' + (delta >= 0 ? '+' : '') + delta.toFixed(1) +
         '</b> 首末变化</span></div>'

@@ -97,7 +97,7 @@ const ehHtml = (data) => {
     for (let i = 0; i < labels.length; i++) {
       const row = i < cm.length ? (cm[i] || []) : []
       const cells = row.map((v, j) =>
-        `<td style="${j === i ? 'background:#14532d;color:#bbf7d0' : (v ? 'background:#7f1d1d;color:#fecaca' : '')}">${v}</td>`)
+        `<td style="${j === i ? 'background:var(--chip-ok-brd);color:var(--chip-ok-txt)' : (v ? 'background:var(--chip-alert-brd);color:var(--chip-alert-txt)' : '')}">${v}</td>`)
       ehRows += `<tr><td>${ehCn[labels[i]] ?? labels[i]}</td>${cells.join('')}</tr>`
     }
   }
@@ -193,19 +193,20 @@ const render = (data) => {
       const hw = toNum(f.heuristic_w)
       const pct = (Math.abs(w) / maxAbs) * 100.0
       const hpct = (Math.abs(hw) / maxAbs) * 100.0
-      const color = w >= 0 ? '#f59e0b' : '#22c55e'
+      const color = w >= 0 ? '#f59e0b' : '#22c55e' // 语义状态色：条形填充，两主题均可读
+      const txtColor = w >= 0 ? 'var(--warn)' : 'var(--ok)' // 数值是正文文字，走语义令牌保证浅色可读
       const marker = trained && Math.abs(hw) > 1e-6
         ? `<u style="left:${Math.min(100.0, hpct).toFixed(1)}%" title="启发式权重 ${signed2(hw)}"></u>`
         : ''
       return `<div class="frow"><div class="fname">${f.label}`
         + `<span class="fkey">${f.key}</span></div>`
         + `<div class="fbar"><i style="width:${pct.toFixed(1)}%;background:${color}"></i>${marker}</div>`
-        + `<div class="fval" style="color:${color}">${signed2(w)}</div></div>`
+        + `<div class="fval" style="color:${txtColor}">${signed2(w)}</div></div>`
     })
   const barsHtml = rows.join('') || '<p class="hint">暂无特征权重</p>'
   const barsLegend = trained
     ? '<p class="legend">橙色/绿色条=当前模型权重（正=提高分心风险，负=降低）；'
-      + '<span style="color:#93c5fd">蓝色竖线</span>=人工标定的启发式权重参考，'
+      + '<span style="color:var(--info)">蓝色竖线</span>=人工标定的启发式权重参考，'
       + '两者差距越大说明模型从你的历史数据里学到的个性化模式越多。</p>'
     : ''
   q('barsHost').innerHTML = barsHtml + barsLegend

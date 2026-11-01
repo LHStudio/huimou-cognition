@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { topbarHtml, cssLink, FALLBACK_VERSION } from './src/topbar.mjs'
+import { topbarHtml, cssLink, THEME_BOOT, THEME_SCRIPT, FALLBACK_VERSION } from './src/topbar.mjs'
 
 // 版本号单一来源：backend/version.py（构建期读取；缺失时回退 FALLBACK_VERSION）
 function readBackendVersion() {
@@ -25,7 +25,6 @@ export const pageEntries = [
   'dashboard',   // /            仪表盘
   'coach',       // /coach       AI 学习教练
   'evaluation',  // /evaluation  AI 学习评价
-  'weekly',      // /weekly      周报
   'reports',     // /reports     历史报告
   'analytics',   // /analytics   统计分析
   'model',       // /model       模型卡片
@@ -55,6 +54,10 @@ const topbarPlugin = {
     if (m) {
       out = out.replace(m[0], topbarHtml(m[1], BACKEND_VERSION) + cssLink(BACKEND_VERSION))
     }
+    // 主题预载脚本进 <head>（在任何样式生效前设置 data-theme，防首帧闪色）
+    out = out.replace('</head>', THEME_BOOT + '\n</head>')
+    // 主题切换逻辑进 <body> 尾（所有页面统一注入，含自有顶栏的 dashboard / coach）
+    out = out.replace('</body>', THEME_SCRIPT + '\n</body>')
     return out
   }
 }

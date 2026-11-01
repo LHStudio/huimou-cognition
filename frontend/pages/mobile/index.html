@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<meta name="theme-color" content="#0b1220">
+<meta name="theme-color" content="#09090b">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
 <title>慧眸认知 · 家长端</title>
 <style>
@@ -12,13 +12,13 @@ h1{font-size:20px;margin:0 0 2px;font-weight:800}
       border-radius:16px;padding:16px;margin-top:12px;box-shadow:var(--shadow)}
 .hero{display:flex;align-items:center;gap:16px}
 .ring{width:96px;height:96px;border-radius:50%;flex:none;display:flex;align-items:center;
-      justify-content:center;position:relative;background:conic-gradient(#2dd4bf 0deg,var(--line) 0deg)}
+      justify-content:center;position:relative;background:conic-gradient(var(--accent) 0deg,var(--line) 0deg)}
 .ring::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--card-2)}
 .ring b{position:relative;z-index:1;font-size:25px;color:var(--accent-2)}
 .hero .t1{font-size:16px;font-weight:700}
 .hero .t2{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.7}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;
-      background:rgba(56,189,248,.12);color:#93c5fd;border:1px solid rgba(56,189,248,.25)}
+      background:var(--chip-info-bg);color:var(--chip-info-txt);border:1px solid var(--chip-info-brd)}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .kpi{background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
 .kpi .v{font-size:19px;font-weight:800;color:var(--accent-2);font-variant-numeric:tabular-nums}
@@ -27,11 +27,11 @@ h2{font-size:14px;margin:0 0 10px}
 .badges{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .b{background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;opacity:.5;
    transition:opacity .2s,border-color .2s}
-.b.on{opacity:1;border-color:rgba(45,212,191,.4)}
+.b.on{opacity:1;border-color:var(--ver-brd)}
 .b .n{font-size:12.5px;font-weight:600}
 .b.on .n{color:var(--accent-2)}
 .b .p{height:4px;background:var(--line-soft);border-radius:3px;margin-top:7px;overflow:hidden}
-.b .p i{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,var(--accent-2))}
+.b .p i{display:block;height:100%;background:var(--accent-grad)}
 .b .s{font-size:11px;color:var(--dim);margin-top:4px}
 .week{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.8}
 .trend{display:flex;gap:6px;align-items:flex-end;height:86px;margin-top:6px}
@@ -41,15 +41,15 @@ h2{font-size:14px;margin:0 0 10px}
 .dots{display:flex;gap:6px;margin-top:8px}
 .dots .dt{flex:1;text-align:center;font-size:10px;color:var(--dim)}
 .dots .dt i{display:block;width:10px;height:10px;border-radius:50%;background:var(--line);margin:0 auto 3px}
-.dots .dt i.on{background:#22d4bf;background:#22d3ee;box-shadow:0 0 6px #22d3ee66}
+.dots .dt i.on{background:var(--accent);box-shadow:0 0 6px var(--sel-bg)}
 .vskpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
 pre.report{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.9;margin:0;color:var(--text)}
-button{background:linear-gradient(135deg,#22d3ee,var(--accent-2));color:#06121a;font-weight:700;border:none;
+button{background:var(--accent-grad);color:var(--on-accent);font-weight:700;border:none;
        border-radius:10px;padding:11px 16px;font-size:13.5px;margin-top:12px;width:100%;cursor:pointer;
-       font-family:inherit;box-shadow:0 4px 16px rgba(34,211,238,.28)}
+       font-family:inherit;box-shadow:0 4px 16px var(--sel-bg)}
 button:active{filter:brightness(1.1)}
 .note{color:var(--dim);font-size:12px;line-height:1.8;margin-top:10px}
-.err{color:#fca5a5;font-size:12px;margin-top:8px}
+.err{color:var(--chip-alert-txt);font-size:12px;margin-top:8px}
 </style></head><body><!--TOPBAR:mobile-->
 <div class="wrap">
 <h1>家长端</h1>
@@ -121,7 +121,7 @@ button:active{filter:brightness(1.1)}
 <script>
 function fmtMin(m){ m=Math.max(0,Math.round(m||0)); return m>=60 ? (m/60).toFixed(1)+' 小时' : m+' 分钟'; }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const STATE_COLOR = {focused:'#2dd4bf', distracted:'#f87171', fatigued:'#fbbf24', away:'var(--muted)', unknown:'var(--dim)'};
+const STATE_COLOR = {focused:'var(--accent)', distracted:'var(--alert)', fatigued:'var(--warn)', away:'var(--muted)', unknown:'var(--dim)'};
 
 async function refresh(){
   try{
@@ -191,8 +191,8 @@ async function loadTrend(){
     box.innerHTML = cur.map(d => {
       const v = d.avg_score;
       const hpx = v == null ? 3 : Math.max(4, v / 100 * 74);
-      const color = v == null ? 'var(--line)' : (v >= 75 ? '#22c55e' : v >= 60 ? '#2dd4bf' :
-                    v >= 45 ? '#f59e0b' : '#ef4444');
+      const color = v == null ? 'var(--line)' : (v >= 75 ? 'var(--ok)' : v >= 60 ? 'var(--accent)' :
+                    v >= 45 ? 'var(--warn)' : 'var(--alert)');
       const tip = d.label + (v == null ? ' 无数据' : ' · ' + v + ' 分 · 专注 '
         + Math.round(d.focus_minutes || 0) + ' 分钟');
       return '<div class="tday" title="' + tip + '"><div class="tb" style="height:' +
@@ -223,7 +223,7 @@ async function loadTrend(){
       dEl.style.color = 'var(--accent-2)';
     } else {
       dEl.textContent = (delta >= 0 ? '+' : '') + delta + '%';
-      dEl.style.color = delta >= 0 ? '#4ade80' : '#fbbf24';
+      dEl.style.color = delta >= 0 ? 'var(--ok)' : 'var(--warn)';
     }
     const scored = cur.filter(d => d.avg_score != null && (d.minutes || 0) >= 1);
     const avg = scored.length
@@ -247,7 +247,7 @@ async function sendReport(){
     if(!r.ok) throw new Error(d.detail || ('HTTP '+r.status));
     err.style.color = 'var(--accent-2)';
     err.textContent = '已发送（' + (d.channels||[]).join(' + ') + '）';
-  }catch(e){ err.style.color = '#fca5a5'; err.textContent = e.message; }
+  }catch(e){ err.style.color = 'var(--chip-alert-txt)'; err.textContent = e.message; }
 }
 
 refresh(); loadAch(); loadReport(); loadTrend(); loadWeekly();

@@ -144,6 +144,7 @@ onBeforeUnmount(() => {
   color: var(--dim);
   letter-spacing: .5px;
 }
+/* 状态点辉光：附加动效，属「语义状态点色可留」类（跟随 --ok 同色系，两主题可读） */
 .pulse-dot {
   width: 7px; height: 7px;
   border-radius: 50%;
@@ -219,9 +220,9 @@ onBeforeUnmount(() => {
 .pomo {
   margin-top: 10px;
   font-size: 12.5px;
-  color: var(--info);
-  background: rgba(56, 189, 248, 0.08);
-  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: var(--chip-info-txt);
+  background: var(--chip-info-bg);
+  border: 1px solid var(--chip-info-brd);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
   display: inline-block;

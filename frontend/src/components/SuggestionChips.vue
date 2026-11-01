@@ -80,6 +80,6 @@ async function makePlan() {
 .chip:disabled { opacity: .5; cursor: not-allowed; }
 .chip.special {
   color: var(--accent);
-  border-color: rgba(45, 212, 191, 0.4);
+  border-color: var(--ver-brd);
 }
 </style>

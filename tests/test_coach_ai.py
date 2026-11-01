@@ -245,12 +245,16 @@ def run_http():
         bad_status = http("/api/coach/plan", data={"items": []}, method="PUT")[0]
         check("非法 PUT 返回 400", bad_status == 400, str(bad_status))
 
-        print("[5] GET /coach 页面（static/coach/index.html 不存在走降级页）")
-        has_front = (app_config.STATIC_DIR / "coach" / "index.html").is_file()
+        print("[5] GET /coach 页面（Vue MPA 构建产物页）")
+        has_front = (app_config.STATIC_DIR / "app" / "pages" / "coach" / "index.html").is_file()
         status, body = http("/coach")
         check("页面 200", status == 200, str(status))
         check("包含「慧眸」", "慧眸" in body)
-        if not has_front:
+        if has_front:
+            # MPA 构建页：检查 Vue 宿主与全站样式链接
+            check("构建页含 #app 宿主", 'id="app"' in body)
+            check("构建页引 pages.css", "/static/css/pages.css" in body)
+        else:
             check("降级页含构建提示", "npm run build" in body)
     finally:
         server.stop()

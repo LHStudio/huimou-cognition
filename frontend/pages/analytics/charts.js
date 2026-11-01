@@ -1,11 +1,13 @@
-// 学习画像页 SVG 图表：严格照搬 backend/api/reports.py _heatmap_svg 与
+// 学习画像页 SVG 图表：结构照搬 backend/api/reports.py _heatmap_svg 与
 // backend/report/svg_charts.py state_donut/daily_bars/hourly_bars 的输出结构。
-// 颜色常量取自 svg_charts.py 与 _heatmap_svg()，保证与原服务端渲染逐字节同构。
+// 主题适配：结构色（网格/轴文字/强调色）改读 CSS 令牌（--cv-* 系列），
+// 内联 SVG 直接引用 var() 即可跟随 html[data-theme] 切换，无需重绘；
+// 语义状态色（分心状态五色、分数梯度色、热力青色梯度）保留硬编码——两主题均可读。
 
-const BG_GRID = '#243044'
-const TEXT = '#a1a1aa'
-const TEXT_STRONG = '#f4f4f5'
-const ACCENT = '#2dd4bf'
+const BG_GRID = 'var(--cv-grid)'
+const TEXT = 'var(--cv-text)'
+const TEXT_STRONG = 'var(--text)'
+const ACCENT = 'var(--cv-accent)'
 
 const STATE_COLORS = {
   focused: '#22c55e',
@@ -93,15 +95,15 @@ export function dailyBars(daily) {
       + `text-anchor="middle">${esc(d.label ?? '')}</text>`)
   })
   const line = fpts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-  parts.push(`<polyline points="${line}" fill="none" stroke="#5eead4" `
+  parts.push(`<polyline points="${line}" fill="none" stroke="var(--accent-2)" `
     + 'stroke-width="2" stroke-dasharray="5 4"/>')
   fpts.forEach(([x, y], i) => {
-    parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="#5eead4">`
+    parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="var(--accent-2)">`
       + `<title>专注 ${f0(items[i].focus_minutes)} 分钟</title></circle>`)
   })
-  parts.push(`<text x="${W - R + 8}" y="${pyf(maxFocus).toFixed(1)}" fill="#5eead4" `
+  parts.push(`<text x="${W - R + 8}" y="${pyf(maxFocus).toFixed(1)}" fill="var(--accent-2)" `
     + 'font-size="11">0</text>')
-  parts.push(`<text x="${W - R + 8}" y="${pyf(maxFocus / 2).toFixed(1)}" fill="#5eead4" `
+  parts.push(`<text x="${W - R + 8}" y="${pyf(maxFocus / 2).toFixed(1)}" fill="var(--accent-2)" `
     + `font-size="11">${f0(maxFocus / 2)}分</text>`)
   parts.push(`<text x="${L}" y="${T - 8}" fill="${TEXT}" font-size="11.5">`
     + '柱=日均注意力（左轴 0-100） · 虚线=专注分钟（右轴）</text>')
@@ -231,7 +233,9 @@ export function heatmapSvg(daily) {
   const last = dateOf(items[items.length - 1].date)
   const nWeeks = Math.floor((last - start) / 86400000 / 7) + 1
   const padL = 30
-  const W = padL + nWeeks * (cell + gap) + 8
+  // viewBox 最小宽度：短数据窗口（如演示 1 周）时避免 width:100% 把 17px 单元格拉伸十几倍
+  const MIN_W = 320
+  const W = Math.max(padL + nWeeks * (cell + gap) + 8, MIN_W)
   const H = cell + 4 + 7 * (cell + gap) + 26
 
   const color = (v) => {
@@ -239,7 +243,7 @@ export function heatmapSvg(daily) {
     if (v < 15) return 'rgba(34,211,238,.25)'
     if (v < 40) return 'rgba(34,211,238,.45)'
     if (v < 80) return 'rgba(34,211,238,.7)'
-    return '#2dd4bf'
+    return 'var(--accent)'
   }
 
   const cells = []
@@ -269,11 +273,11 @@ export function heatmapSvg(daily) {
     }
   }
   const legendColors = ['var(--line-soft)', 'rgba(34,211,238,.25)',
-    'rgba(34,211,238,.45)', 'rgba(34,211,238,.7)', '#2dd4bf']
+    'rgba(34,211,238,.45)', 'rgba(34,211,238,.7)', 'var(--accent)']
   const legend = '<g>' + legendColors
     .map((c, i) => `<rect x="${W - 150 + i * 22}" y="${H - 16}" width="13" height="13" `
       + `rx="3" fill="${c}"/>`).join('')
     + `<text x="${W - 160}" y="${H - 5}" font-size="9.5" fill="var(--dim)">专注</text></g>`
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;min-width:520px">`
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:680px;height:auto;min-width:520px">`
     + wlabels + months + cells.join('') + legend + '</svg>'
 }

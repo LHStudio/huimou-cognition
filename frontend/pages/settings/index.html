@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#09090b">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
 <title>慧眸认知 · 设置</title>
@@ -16,29 +17,32 @@
 .switch i { position:absolute; inset:0; background:var(--card-2); border:1px solid var(--line);
   border-radius:999px; transition:background .18s, border-color .18s; }
 .switch i::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px;
-  border-radius:50%; background:#8b93a7; transition:transform .18s, background .18s; }
-.switch input:checked + i { background:rgba(45,212,191,.22); border-color:rgba(45,212,191,.55); }
-.switch input:checked + i::after { transform:translateX(20px); background:#2dd4bf; }
-.switch input:focus-visible + i { outline:2px solid #22d3ee66; outline-offset:2px; }
+  border-radius:50%; background:var(--muted); transition:transform .18s, background .18s; }
+.switch input:checked + i { background:var(--sel-bg); border-color:var(--ver-brd); }
+.switch input:checked + i::after { transform:translateX(20px); background:var(--accent); }
+.switch input:focus-visible + i { outline:2px solid var(--sel-bg); outline-offset:2px; }
+input { background:var(--card-2); border:1px solid var(--line); color:var(--text);
+  border-radius:10px; padding:9px 12px; font-size:13px; outline:none; }
+input:focus { border-color:var(--accent); }
 .saved { color:var(--accent-2); font-size:12.5px; margin-left:10px; opacity:0; transition:opacity .25s; }
 .saved.show { opacity:1; }
 .chip { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px;
   border:1px solid var(--line); color:var(--muted); }
-.chip.on { color:var(--accent-2); border-color:rgba(45,212,191,.5); background:rgba(45,212,191,.1); }
+.chip.on { color:var(--accent-2); border-color:var(--ver-brd); background:var(--ver-bg); }
 .hint { color:var(--muted); font-size:12.8px; line-height:1.9; }
 .kbd { background:var(--card-2); border:1px solid var(--line); border-radius:6px;
   padding:1px 7px; font-size:12px; font-family:var(--mono,monospace); }
-a { color:#22d3ee; text-decoration:none; }
+a { color:var(--accent); text-decoration:none; }
 .links { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
 .links a { background:var(--card-2); border:1px solid var(--line); border-radius:10px;
   padding:7px 14px; font-size:13px; color:var(--text); }
-.links a:hover { border-color:#22d3ee; color:#22d3ee; }
+.links a:hover { border-color:var(--accent); color:var(--accent); }
 </style></head><body>
 <!--TOPBAR:settings-->
 <div class="page">
 <div class="page-head">
   <div><h1>设置</h1><p class="meta">界面与演示偏好 · 保存于本机 data/settings.json</p></div>
-  <div class="actions"><span class="chip">版本 v1.11.0</span>
+  <div class="actions"><span class="chip">版本 v%%VERSION%%</span>
   <span class="chip ">当前数据源：摄像头模式</span></div>
 </div>
 
@@ -90,15 +94,9 @@ a { color:#22d3ee; text-decoration:none; }
     </div>
   </div>
   <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px">
-    <input id="llmUrl" placeholder="Base URL（如 https://api.deepseek.com/v1）"
-           style="flex:1 1 260px; background:var(--card-2); border:1px solid var(--line);
-                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
-    <input id="llmKey" type="password" placeholder="API Key（留空保持不变）"
-           style="flex:1 1 200px; background:var(--card-2); border:1px solid var(--line);
-                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
-    <input id="llmModel" placeholder="模型名（如 deepseek-chat）"
-           style="flex:1 1 160px; background:var(--card-2); border:1px solid var(--line);
-                  color:var(--text); border-radius:10px; padding:9px 12px; font-size:13px; outline:none">
+    <input id="llmUrl" placeholder="Base URL（如 https://api.deepseek.com/v1）" style="flex:1 1 260px">
+    <input id="llmKey" type="password" placeholder="API Key（留空保持不变）" style="flex:1 1 200px">
+    <input id="llmModel" placeholder="模型名（如 deepseek-chat）" style="flex:1 1 160px">
     <button id="btnLlmSave" class="btn primary" style="padding:9px 20px">保存</button>
   </div>
   <p class="hint" style="margin-top:10px">状态：<span id="llmState">…</span><span class="saved" id="llmTip">已保存 ✓</span></p>

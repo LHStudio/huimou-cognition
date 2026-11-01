@@ -96,8 +96,8 @@ async function copyMsg() {
   background: var(--card-2);
 }
 .is-user .bubble {
-  background: rgba(45, 212, 191, 0.1);
-  border-color: rgba(45, 212, 191, 0.32);
+  background: var(--ver-bg);
+  border-color: var(--ver-brd);
   border-top-right-radius: 4px;
 }
 .is-bot .bubble { border-top-left-radius: 4px; }

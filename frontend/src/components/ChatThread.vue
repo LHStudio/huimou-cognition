@@ -109,7 +109,7 @@ onMounted(() => scrollBottom())
   border-radius: 999px;
   background: var(--accent-grad);
   border: none;
-  color: #04201b;
+  color: var(--on-accent);
   font-weight: 700;
   cursor: pointer;
   box-shadow: var(--shadow);
