@@ -87,6 +87,10 @@ input:focus{border-color:var(--accent)}
   <button id="stopBtn" onclick="stopClass()">结束课堂</button>
   <span id="status">未开始</span>
 </div>
+<div class="empty" id="boardErr" style="display:none;color:var(--chip-alert-txt);margin-top:10px">
+  <span id="boardErrMsg">读取课堂数据失败</span>
+  <button type="button" onclick="refresh(true)">重试</button>
+</div>
 
 <div class="kpis">
   <div class="kpi"><div class="kpi-value" id="kPresent">--</div><div class="kpi-label">在场人数</div></div>
@@ -161,7 +165,7 @@ function drawTimeline(){
   document.getElementById('timeline').innerHTML =
     '<svg class="tline" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
     grid +
-    '<polygon points="' + area + '" style="fill:var(--ver-bg)"/>' +
+    '<path d="' + area + '" style="fill:var(--ver-bg);stroke:none"/>' +
     '<polyline points="' + pts + '" fill="none" style="stroke:var(--cv-accent)" stroke-width="2"/>' +
     '<circle cx="' + x(last.t).toFixed(1) + '" cy="' + y(last.v).toFixed(1) + '" r="3.5" style="fill:var(--cv-accent)"/>' +
     '<text x="' + Math.min(W - 40, x(last.t) + 6).toFixed(1) + '" y="' + (y(last.v) - 6).toFixed(1) +
@@ -365,12 +369,30 @@ function fmtPS(s){
   return Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒';
 }
 
-async function refresh(){
+function showBoardErr(show, msg){
+  const el = document.getElementById('boardErr');
+  if (!el) return;
+  el.style.display = show ? 'block' : 'none';
+  if (show){
+    const m = document.getElementById('boardErrMsg');
+    if (m && msg) m.textContent = '读取课堂数据失败：' + msg;
+  }
+}
+
+async function refresh(manual){
   try{
-    const b = await (await fetch('/api/classroom/board')).json();
+    const r = await fetch('/api/classroom/board', {cache:'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const b = await r.json();
     lastBoard = b;
     render(b);
-  }catch(e){}
+    showBoardErr(false);
+  }catch(e){
+    // 失败不再静默：给出可见错误与重试入口，避免页面看起来像「没数据」
+    showBoardErr(true, (e && e.message) || '网络异常');
+    const st = document.getElementById('status');
+    if (st && manual) st.textContent = '读取失败，点「重试」再试';
+  }
 }
 
 async function startClass(){

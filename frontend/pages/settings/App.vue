@@ -5,16 +5,18 @@ import { onMounted } from 'vue'
 onMounted(async () => {
   const r = await fetch('/api/settings').then((x) => x.json()).catch(() => null)
   if (!r) return
+  // 后端返回 {ok, settings:{...}}，需下钻一层；兼容直出平铺结构
+  const s = r.settings || r
   const sync = (id, key) => {
     const el = document.getElementById(id)
-    if (el) el.checked = !!r[key]
+    if (el) el.checked = !!s[key]
   }
   sync('demoPanel', 'demo_panel')
   sync('floatingWidget', 'floating')
   const llmUrl = document.getElementById('llmUrl')
   const llmModel = document.getElementById('llmModel')
-  if (llmUrl) llmUrl.value = r.llm_base_url || ''
-  if (llmModel) llmModel.value = r.llm_model || ''
+  if (llmUrl) llmUrl.value = s.llm_base_url || ''
+  if (llmModel) llmModel.value = s.llm_model || ''
 })
 </script>
 

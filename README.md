@@ -4,7 +4,7 @@
 变成可量化、可回顾、可改进的数据资产。视线 / 头部姿态 / 眨眼疲劳 / 表情 / 键鼠行为 / 身体姿态七维融合，
 实时评分、提前 30 秒分心预警、番茄钟干预、AI 学习教练与完整学习报告。
 
-- **当前版本**：v1.12.0 · **Design by LHStudio**
+- **当前版本**：v1.13.0 · **Design by LHStudio**
 - **开源地址**：https://github.com/LHStudio/huimou-cognition
 - **隐私承诺**：全部画面仅在本机处理，只保存数值化指标，视频不出本机；支持人脸打码模式
 
@@ -49,7 +49,7 @@
 | `/classroom` | 课堂模式 | 座位布局视图 + 班级注意力时间线 + 重点关注卡 + **课堂事件流（进入/恢复需关注自动记录）** + 考勤签到表 + 课堂小结 CSV（含事件流） |
 | `/weekly` | 周报 | 近 7 天 vs 上一周 + 最佳会话 Top3 + 下周目标建议 + 成就徽章 + 打印/存 PDF + **一键发送到邮箱/Webhook** |
 | `/screen` | 数据大屏 | 投影实时视图 + 日期/格言轮播 + **轮播聚焦模式（12s 逐面板高亮）** + **预警大横幅** + 成就徽章与小组排行 |
-| `/m` | 家长端 | 手机只读视图 + 本周 vs 上周 + 7 天打卡点 + **本周小结卡** + 黄金时段提示 |
+| `/m` | 家长端（**v1.13.0 重写**） | 手机只读视图：实时状态 + **判定依据胶囊**（眼睑/眨眼/表情/光线/目光/同框人数）+ 今日进度与 **24 小时分布** + 本周目标 + AI 计划 + 成就徽章 + 7 天趋势 + 日报推送；底部 **家长设置抽屉**（昵称/每日目标/期望分/免打扰时段/提醒开关）；全站指标缺失时显式提示而非假绿 |
 | `/embed` | 嵌入示例 | 网课平台接入演示 + 章节打点/CSV 导出 + **三步接入代码（iframe/轮询/postMessage）** + 干预事件日志 + 实时注意力曲线；`/widget` 每 2 秒向父页面 **postMessage 推送状态**（跨域 iframe 友好） |
 | `/settings` | **设置**（v1.5.6） | 演示面板开关、桌面悬浮窗开关等运行时偏好（持久化到 `data/settings.json`） |
 | `/about` | **关于**（v1.5.6） | 项目名、版本号、Design by LHStudio、技术栈与隐私声明 |
@@ -199,6 +199,7 @@ huimou-cognition/
 │   ├── session_manager.py     # 会话编排：六维评分、采样、事件、预测、目标/番茄钟
 │   ├── demo.py                # 演示模式行为模拟器（9 阶段剧本 + 快捷键跳转）
 │   ├── desktop.py             # 桌面活动监控（窗口分类 + 键鼠频次）
+│   ├── parent.py              # 家长端聚合（规则式提醒/建议/今日与本周口径，无画面）
 │   ├── group.py / classroom.py / achievements.py / analytics.py
 │   ├── coach.py / evaluation.py / notify.py / pomodoro.py
 │   ├── notes.py               # 本地课程资料/错题本检索（教练 search_notes 工具，轻量 RAG）
@@ -228,6 +229,7 @@ huimou-cognition/
 | GET | `/api/session/{id}/export.csv` | 指标 CSV 导出（Excel 中文兼容） |
 | POST | `/api/camera/restart` | 摄像头热重启 |
 | GET | `/api/analytics/overview` · `/api/weekly` | 画像 / 周报数据 |
+| GET | `/api/parent/overview` · GET/POST `/api/parent/settings` | **家长端聚合**（v1.13.0：提醒/建议/今日本周/24 小时分布 + `parent_*` 设置读写） |
 | GET | `/api/model/card` | 模型卡片（双模型对比 + 表情分类头） |
 | GET/POST | `/api/evaluation/*` · `/api/coach/*` | AI 评价与学习教练 |
 | POST | `/api/classroom/start` \| `/stop` · GET `/api/classroom/board` | 课堂模式 |
@@ -244,13 +246,14 @@ huimou-cognition/
 ## 测试
 
 ```bash
-.venv\Scripts\python tests\e2e_demo.py              # 端到端冒烟（235 项断言，演示模式）
+.venv\Scripts\python tests\e2e_demo.py              # 端到端冒烟（237 项断言，演示模式）
 .venv\Scripts\python tests\test_regressions.py      # 针对性回归（41 项）
 .venv\Scripts\python tests\test_coach_ai.py          # 教练流式接口 + 学习计划（31 项，零网络）
 .venv\Scripts\python tests\test_fixes_round2.py     # 第二轮修复回归（36 项）
 .venv\Scripts\python tests\test_temporal.py         # 时序卷积模型（29 项，纯 numpy）
 .venv\Scripts\python tests\test_expression_head.py  # 表情分类头（39 项，纯 numpy）
 .venv\Scripts\python tests\test_evaluation.py       # AI 学习评价（37 项）
+.venv\Scripts\python tests\test_parent.py           # 家长端聚合规则（95 项，零网络）
 ```
 
 e2e 覆盖：健康检查/校准/会话全流程/番茄钟/WS 指标与事件/报告与章节低谷定位/教练/模型卡片/
@@ -316,7 +319,7 @@ HM_LLM_AGENT_ROUNDS=4
 | 家庭教育 / 托管机构 | 全本地推理、只存数值，无原始视频外传风险；日报推送 |
 | 特殊教育 / 康复训练 | 低成本摄像头输出 PERCLOS、专注时长等客观量化指标 |
 
-## 更新日志
+## 更新日志（v1.5.x 归档）
 
 ### v1.5.9（2026-10-24）
 
@@ -439,6 +442,35 @@ HM_LLM_AGENT_ROUNDS=4
   模型卡片展示对两种后端通用，权重落盘协议按 arch 元信息自动分发载入。
 
 ## 更新日志
+
+### v1.13.0（2026-11-04）· 家长端重写 + 全站可用性整改
+
+- **家长端 `/m` 整体重写**（原页面只有一块只读数字，且内联脚本存在语法错误 ——
+  `lines.length ? lines.join('` 后跟裸换行，整段 JS 不执行，线上所有数值都停在占位符）：
+  新增 **判定依据胶囊**（眼睑闭合/眨眼/表情/光线/目光/同框人数 + 阈值高亮，让"分心 62%"
+  可解释）、**今日 24 小时专注分布**（最集中时段自动标注）、本周目标口径（周进度、剩余、
+  日均需要、已过时间占比）、AI 计划同步、成就徽章名单与下一枚进度、7 天趋势四色图例、
+  日报一键推送；空闲时 hero 自动切换为"今日数据"而不是留空。
+- **新增家长聚合后端** `backend/parent.py`（规则式，零网络）+ `/api/parent/overview`：
+  15 条提醒规则（疲劳/离开/高风险/娱乐应用/多人同框/光线/久坐/番茄钟/目标达成/无会话/
+  进度落后/分数下滑/周目标/计划闲置/连续中断/深夜）、正向优先的建议、一句话 headline、
+  免打扰时段（支持跨零点）与提醒开关、`parent_* 五字段设置（昵称/每日目标/期望分/
+  免打扰/提醒开关）持久化到 `data/settings.json`；新增 `tests/test_parent.py`（95 项断言）。
+- **家长设置抽屉可达性**：`role=dialog` + `aria-modal` + 焦点陷阱 + `Esc` 关闭并回焦、
+  打开时锁body滚动、`Enter` 提交、保存前校验（日目标/期望分范围、免打扰必须成对、HH:MM 格式）、
+  保存后回填服务端归一值、读取失败时禁用保存避免"用默认值覆盖配置"。
+- **失败不再伪装成没有数据**：家长端、学习画像、AI 评价、模型卡片、嵌入页、课堂页的取数
+  统一判 `r.ok`，失败显示可点重试的错误条；家长端实时流中断时同步点转为"实时同步中断"。
+- **修复全站 4 个真实缺陷**：① 设置页读 `/api/settings` 少下钻一层 `settings`，导致每次打开
+  设置页把演示面板/悬浮窗开关显示成未勾选、并清空 LLM Base URL（保存后 LLM 静默失效）；
+  ② 嵌入页 `/embed` 的数字键监听未排除输入框，打字会触发演示事件污染真实会话；
+  ③ 面积图把 `path` 塞进 `polygon points`（课堂页与评价页同源缺陷）导致填充区错乱；
+  ④ 学习画像切换 7/14/30 天后三处文案仍写"近 7 天"。
+- **窄屏（≤560px）顶栏**：14 个导航项由折 3 行常驻（高 209px）改为单行横向滑动条
+  （高 49px），并把当前页高亮项自动滚到可见位置；构建配置修正 `pages.css` 被注入两次
+  （第二条落在页面 `<style>` 之后，同特指度反压页面自定义样式）。
+- 版本号 `1.12.0 → 1.13.0`（`backend/version.py` 单一来源），e2e 237 项 + 回归 41 项 +
+  家长端 95 项全绿，ruff/mypy 无新增告警；界面审计清单见 `docs/界面审计-v1.13.0.md`。
 
 ### v1.12.0（2026-10-31）· 前端统一 + 工程化整改
 

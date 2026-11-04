@@ -276,12 +276,27 @@ const render = (data) => {
   q('mInterval').textContent = fmtG(numOr(data.interval_s, 2.0))
 }
 
-onMounted(async () => {
+// 失败不再静默：骨架占位之外给出可见错误与重试入口
+async function loadCard() {
+  const box = document.getElementById('loadErr')
   try {
-    const data = await fetch('/api/model/card').then((r) => r.json())
-    if (data && typeof data === 'object') render(data)
-  } catch (e) { /* 保持静态骨架占位 */ }
-})
+    const r = await fetch('/api/model/card', { cache: 'no-store' })
+    if (!r.ok) throw new Error('HTTP ' + r.status)
+    const data = await r.json()
+    if (!data || typeof data !== 'object') throw new Error('返回格式异常')
+    render(data)
+    if (box) box.style.display = 'none'
+  } catch (e) {
+    if (!box) return
+    box.style.display = 'block'
+    const m = document.getElementById('loadErrMsg')
+    if (m) m.textContent = '模型卡片加载失败：' + ((e && e.message) || '网络异常')
+    const b = document.getElementById('loadRetry')
+    if (b) b.onclick = () => loadCard()
+  }
+}
+
+onMounted(() => loadCard())
 </script>
 
 <template>

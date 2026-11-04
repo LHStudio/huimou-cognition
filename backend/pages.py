@@ -64,7 +64,13 @@ THEME_SCRIPT = (
     'setMeta(t);'
     'document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}'
     'document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;'
-    'if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});})();</script>'
+    'if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});'
+    # 窄屏导航是横向滑动条：把当前页滚到中间，避免 14 个入口里高亮项在屏幕外
+    # 脚本在 <head> 里执行时 .topnav 还不存在，必须等 DOM 解析完再居中
+    'function hmNavCenter(){var nv=document.querySelector(".topnav");if(!nv)return;var ac=nv.querySelector("a.active");'
+    'if(ac&&nv.scrollWidth>nv.clientWidth){nv.scrollLeft=Math.max(0,ac.offsetLeft-nv.clientWidth/2+ac.offsetWidth/2)}}'
+    'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",hmNavCenter)}else{hmNavCenter()}'
+    '})();</script>'
 )
 
 _THEME_BTN = (

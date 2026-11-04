@@ -52,6 +52,10 @@
   <p class="meta">逻辑回归（基线）+ 时序模型（1D-CNN / LSTM 同接口可选，自研纯 NumPy，零额外依赖）·
   特征权重、训练样本量、双模型回测对比与近 7 天预警回测</p></div>
 </div>
+<div class="card" id="loadErr" style="display:none">
+  <p style="color:var(--chip-alert-txt);margin:0" id="loadErrMsg">加载失败</p>
+  <p style="margin:8px 0 0"><button type="button" class="btn sm" id="loadRetry">重试</button></p>
+</div>
 <div class="kpis" id="kpisHost"></div>
 <section class="card"><h2>双模型选型对比（逻辑回归 vs 时序模型）</h2>
 <div id="cmpHost"></div>

@@ -50,11 +50,15 @@
     <a class="btn sm" href="/reports">历史报告</a><a class="btn sm" href="/weekly">注意力周报</a>
   </div>
 </div>
+<div class="card" id="loadErr" style="display:none">
+  <p style="color:var(--chip-alert-txt);margin:0" id="loadErrMsg">加载失败</p>
+  <p style="margin:8px 0 0"><button type="button" class="btn sm" id="loadRetry">重试</button></p>
+</div>
 <div class="kpis" id="kpisHost"></div>
 <div id="badgesHost"></div>
 <section class="card"><h2>专注日历（颜色越深=当日专注越久）</h2>
 <div style="overflow-x:auto" id="heatHost"></div></section>
-<section class="card"><h2>近 7 天学习趋势（柱=平均注意力，线=专注分钟）</h2>
+<section class="card"><h2 id="trendTitle">近 7 天学习趋势（柱=平均注意力，线=专注分钟）</h2>
 <div id="dailyHost"></div></section>
 <section class="card"><h2>24 小时时段画像（找到你的黄金学习时段）</h2>
 <div id="hourlyHost"></div></section>

@@ -50,9 +50,16 @@ const topbarPlugin = {
   enforce: 'pre',
   transformIndexHtml(html) {
     let out = html.replaceAll('%%VERSION%%', BACKEND_VERSION)
+    // pages.css 只注入一次，且必须排在页面自己的 <style> 之前——
+    // 否则同特指度下后者胜出，pages.css 会反压页面自定义（历史缺陷：
+    // 曾经把 cssLink 拼进顶栏占位里，注入结果落在 <style> 之后）。
+    // 现在 14 个页面都在 <head> 自带 pages.css，这里只在缺失时补到 <head> 开头。
+    if (!/\/static\/css\/pages\.css/.test(out)) {
+      out = out.replace(/<head([^>]*)>/i, (s) => s + '\n' + cssLink(BACKEND_VERSION))
+    }
     const m = out.match(/<!--\s*TOPBAR:([a-z]+)\s*-->/)
     if (m) {
-      out = out.replace(m[0], topbarHtml(m[1], BACKEND_VERSION) + cssLink(BACKEND_VERSION))
+      out = out.replace(m[0], topbarHtml(m[1], BACKEND_VERSION))
     }
     // 主题预载脚本进 <head>（在任何样式生效前设置 data-theme，防首帧闪色）
     out = out.replace('</head>', THEME_BOOT + '\n</head>')

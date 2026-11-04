@@ -3,7 +3,7 @@
    v1.5.1 —— 参考 Linear / Vercel Geist 的成熟做法：
    近黑中性底色、无彩色灰阶层次、单一强调色只做「标点」、
    靠表面分层与对比度而非边框发光
-   v1.12.1 —— 主题桥接层：默认暗色；html[data-theme="light"] 覆盖为浅色。
+   v1.13.0 —— 主题桥接层：默认暗色；html[data-theme="light"] 覆盖为浅色。
    所有页面的切换按钮由顶栏注入（topbar.mjs / backend/pages.py 同源）。
    ============================================================ */
 :root {
@@ -17,7 +17,9 @@
   --line-soft: #17171b;
   --text: #f4f4f5;
   --muted: #a1a1aa;
-  --dim: #71717a;
+  /* v1.13.0：--dim 由 #71717a 提亮到 #8b8b94 —— 原值在 --card-2 (#0d0d10) 上实测仅 4.01:1，
+     低于 WCAG AA 4.5:1，而它恰恰承载大量 9.5-11.5px 小字（KPI 脚注/表格数值/时间戳）。 */
+  --dim: #8b8b94;
   --accent: #2dd4bf;
   --accent-2: #5eead4;
   --accent-grad: linear-gradient(135deg, #14b8a6, #2dd4bf);
@@ -86,7 +88,7 @@ html[data-theme="light"] {
   --line-soft: #e9ebef;
   --text: #1b1c1f;
   --muted: #55575e;
-  --dim: #8a8c93;
+  --dim: #6b6e76;   /* 浅色主题同步加深，白底上由 3.1:1 提到 4.9:1 */
   --accent: #0f766e;
   --accent-2: #0d9488;
   --accent-grad: linear-gradient(135deg, #14b8a6, #2dd4bf);
@@ -131,6 +133,15 @@ html[data-theme="light"] {
 }
 
 * { box-sizing: border-box; }
+
+/* v1.13.0 · 全站键盘可达性基线：此前 14 个页面 0 处 :focus-visible，
+   键盘用户与读屏用户完全看不到焦点位置。统一给一圈强调色描边。 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 
 html, body {
   margin: 0;
@@ -259,6 +270,38 @@ html[data-theme="light"] .theme-btn .i-moon { display: block; }
   .topnav a { padding: 6px 10px; font-size: 12.5px; }
 }
 
+/* 窄屏（手机）顶栏：单行不换行，导航横向滑动 + 当前页自动居中，
+   14 个入口在 390px 宽下不再折成三行把首屏挤掉一半。 */
+@media (max-width: 560px) {
+  .topbar {
+    padding: 8px 12px;
+    gap: 8px;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .brand { gap: 8px; flex: none; }
+  .logo { width: 32px; height: 32px; border-radius: 9px; }
+  .brand-text h1 { font-size: 14px; letter-spacing: 0.2px; }
+  .topnav {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-radius: 999px;
+    padding: 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+  }
+  .topnav::-webkit-scrollbar { display: none; }
+  .topnav a { flex: none; padding: 5px 10px; font-size: 12px; }
+  .top-right { gap: 6px; flex: none; }
+  .theme-btn { width: 28px; height: 28px; }
+  .ver-chip { display: none; }
+}
+
 /* ---------------- 页面骨架 ---------------- */
 .page {
   max-width: 1180px;
@@ -373,6 +416,13 @@ table.data, table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13.5px;
+}
+/* 宽表兜底：需要局部滚动的表在外层包一层 .table-wrap；
+   未包裹的老页面在窄屏走 .page 横向滚动 + 单元格不折行，避免 10 列表被压成竖排单字。 */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 760px) {
+  .page { overflow-x: auto; }
+  th, td { white-space: nowrap; }
 }
 th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
 th { color: var(--muted); font-weight: 600; font-size: 12.5px; }

@@ -23,6 +23,17 @@ DEFAULTS = {
     "llm_model": "",
     # 每周专注目标（分钟）：学习画像页可改，成就「周目标达成」实时生效
     "weekly_goal_minutes": 600,
+    # ---- 家长端（/m）偏好：家长自己调，孩子端只显示目标 ----
+    # 孩子昵称（空则统称"孩子"）
+    "parent_child_name": "",
+    # 每日专注目标（分钟）：0 表示按周目标 / 7 自动折算
+    "parent_daily_goal_minutes": 0,
+    # 家长期望的单次会话平均分（低于它才提醒）
+    "parent_target_score": 75,
+    # 免打扰时段：此时段内只保留健康类提示，学习类提醒降级
+    "parent_quiet_hours": "22:00-07:00",
+    # 家长提醒总开关（关闭后只保留中性/正向提示）
+    "parent_alerts_enabled": True,
 }
 
 _PATH = app_config.DATA_DIR / "settings.json"

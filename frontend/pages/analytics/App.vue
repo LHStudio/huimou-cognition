@@ -24,7 +24,7 @@ const fmtMin = (v) => {
 
 const q = (id) => document.getElementById(id)
 
-const tipHtml = (data) => {
+const tipHtml = (data, days = 7) => {
   const totals = data.totals || {}
   const daily = data.daily || []
   if (!totals.sessions) {
@@ -38,7 +38,7 @@ const tipHtml = (data) => {
       + '可以把最难的任务安排在这个区间。')
   }
   const activeDays = daily.filter((d) => d.sessions).length
-  tips.push(`最近 7 天有 <b>${activeDays} 天</b>进行过专注学习。`)
+  tips.push(`最近 ${days} 天有 <b>${activeDays} 天</b>进行过专注学习。`)
   const fm = Number(totals.focus_minutes) || 0.0
   if (fm >= 600) {
     tips.push(`累计专注 ${(fm / 60.0).toFixed(1)} 小时，保持节奏！`)
@@ -78,7 +78,7 @@ const badgesHtml = (ach) => {
     + `</h2><div class="badges">${cards.join('')}</div></section>`
 }
 
-const kpisHtml = (dv) => {
+const kpisHtml = (dv, days = 7) => {
   const { today, totals, bestHour, bestTxt, distractPct, longestDayTxt } = dv
   const avg = totals.avg_score != null ? String(totals.avg_score) : '--' // 端 str() 原样输出
   const foot4 = bestHour != null
@@ -97,7 +97,7 @@ const kpisHtml = (dv) => {
     `<div class="kpi"><div class="value" style="font-size:19px">${bestTxt}</div>`
       + `<div class="label">最佳学习时段</div><div class="foot">${foot4}</div></div>`,
     `<div class="kpi"><div class="value">${pct}</div>`
-      + '<div class="label">分心时间占比</div><div class="foot">近 7 天 · 越低越好</div></div>',
+      + '<div class="label">分心时间占比</div><div class="foot">近 ' + days + ' 天 · 越低越好</div></div>',
     `<div class="kpi"><div class="value" style="font-size:19px">${v6}</div>`
       + `<div class="label">最长单日专注</div><div class="foot">${foot6}</div></div>`,
   ].join('')
@@ -170,7 +170,9 @@ const render = (data, ach, days) => {
     a.classList.toggle('on', Number(a.getAttribute('data-days')) === days)
   })
   // KPI 与徽章
-  q('kpisHost').innerHTML = kpisHtml(dv)
+  q('kpisHost').innerHTML = kpisHtml(dv, days)
+  const trendTitle = q('trendTitle')
+  if (trendTitle) trendTitle.textContent = '近 ' + days + ' 天学习趋势（柱=平均注意力，线=专注分钟）'
   q('badgesHost').innerHTML = badgesHtml(ach)
   // 四张图
   q('heatHost').innerHTML = heatmapSvg(dv.daily)
@@ -205,7 +207,7 @@ const render = (data, ach, days) => {
   q('goalHint').textContent = `本周已专注 ${weekFocus.toFixed(0)} 分钟 · `
     + '目标即时生效于成就徽章「周目标达成」、学习小组周目标卡与每日日报。达成后别忘了奖励自己。'
   // 解读与建议
-  q('tipHost').innerHTML = tipHtml(data)
+  q('tipHost').innerHTML = tipHtml(data, days)
 }
 
 onMounted(() => {
@@ -245,14 +247,37 @@ onMounted(() => {
     })
   })
 
+  // 严格取数：非 2xx 视为失败，避免把服务端错误渲染成「没有数据」
+  const getJson = async (url) => {
+    const r = await fetch(url, { cache: 'no-store' })
+    if (!r.ok) throw new Error('HTTP ' + r.status)
+    return r.json()
+  }
+
+  const setLoadErr = (show, msg, retry) => {
+    const el = document.getElementById('loadErr')
+    if (!el) return
+    el.style.display = show ? 'block' : 'none'
+    if (!show) return
+    const m = document.getElementById('loadErrMsg')
+    if (m) m.textContent = '加载失败：' + (msg || '网络异常')
+    const b = document.getElementById('loadRetry')
+    if (b) b.onclick = () => { setLoadErr(false); retry() }
+  }
+
   async function load(days) {
     const my = ++seq
     const [ovRes, achRes] = await Promise.allSettled([
-      fetch(`/api/analytics/overview?days=${days}`).then((r) => r.json()),
-      fetch('/api/achievements').then((r) => r.json()),
+      getJson(`/api/analytics/overview?days=${days}`),
+      getJson('/api/achievements'),
     ])
     if (my !== seq) return // 已被更晚的切换取代，丢弃过期结果
-    if (ovRes.status !== 'fulfilled' || !ovRes.value) return
+    if (ovRes.status !== 'fulfilled' || !ovRes.value) {
+      const why = ovRes.status === 'rejected' ? (ovRes.reason && ovRes.reason.message) : '空响应'
+      setLoadErr(true, why, () => load(days))
+      return
+    }
+    setLoadErr(false)
     const data = ovRes.value
     const ach = achRes.status === 'fulfilled' ? achRes.value : null
     render(data, ach, days)

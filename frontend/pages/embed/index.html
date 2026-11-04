@@ -271,7 +271,16 @@ async function poll(){
 }
 poll(); setInterval(poll, 1500);
 
+// 数字键快捷演示：输入框/可编辑区内打字或带修饰键时一律不拦截
+function inEditable(el){
+  if(!el) return false;
+  const tag = (el.tagName || '').toUpperCase();
+  if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return !!(el.isContentEditable || el.closest && el.closest('[contenteditable="true"]'));
+}
 document.addEventListener('keydown', ev => {
+  if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if(inEditable(ev.target)) return;
   const map = {'1':'distracted','2':'fatigued','3':'extra_face','4':'away','0':'focused'};
   if(map[ev.key]) trigger(map[ev.key]);
 });
@@ -306,7 +315,13 @@ async function markChapter(){
   }catch(e){ tip.textContent = '无法连接本地服务（慧眸认知未启动？）'; }
 }
 document.getElementById('chInput').addEventListener('keydown', ev => {
-  if(ev.key === 'Enter') markChapter();
+  // 输入法组词中的回车不提交；带修饰键（如 Ctrl+Enter 换行）也不提交
+  if(ev.isComposing || ev.keyCode === 229) return;
+  if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if(ev.key !== 'Enter') return;
+  if(ev.target !== ev.currentTarget) return;
+  ev.preventDefault();
+  markChapter();
 });
 
 function exportChapters(){

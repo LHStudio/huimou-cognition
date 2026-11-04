@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<link rel="stylesheet" href="/static/css/pages.css?v=1.13.0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>慧眸认知 · 智能学习状态感知系统</title>
 <meta name="theme-color" content="#09090b">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="stylesheet" href="/static/css/style.css?v=1.12.0">
+<link rel="icon" href="/static/img/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/static/css/style.css?v=1.13.0">
   <script type="module" crossorigin src="/static/app/assets/dashboard-_gj46Ax0.js"></script>
   <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-C4RnEp32.js">
   <link rel="modulepreload" crossorigin href="/static/app/assets/preload-helper-0ogHOCDB.js">
@@ -25,6 +26,7 @@
   <nav class="topnav">
     <a class="active" href="/">仪表盘</a>
     <a href="/evaluation">AI 评价</a>
+    <a href="/coach">AI 教练</a>
     <a href="/analytics">学习画像</a>
     <a href="/reports">历史报告</a>
     <a href="/model">模型卡片</a>
@@ -375,10 +377,10 @@
 
 <footer class="foot">
   <span>数据本地处理 · 仅保存数值化指标，视频画面不出本机 · 支持隐私打码模式</span>
-  <span><a href="/evaluation" target="_blank">AI 评价</a> · <a href="/analytics" target="_blank">学习画像</a> · <a href="/reports" target="_blank">历史报告</a> · <a href="/group" target="_blank">学习小组</a> · <a href="/classroom" target="_blank">课堂模式</a> · <a href="/weekly" target="_blank">周报</a> · <a href="/screen" target="_blank">数据大屏</a> · <a href="/m" target="_blank">家长端</a> · <a href="/embed" target="_blank">嵌入示例</a> · <a href="/settings" target="_blank">设置</a> · <a href="/about" target="_blank">关于</a> · v1.12.0</span>
+  <span><a href="/evaluation" target="_blank">AI 评价</a> · <a href="/coach" target="_blank">AI 教练</a> · <a href="/analytics" target="_blank">学习画像</a> · <a href="/reports" target="_blank">历史报告</a> · <a href="/group" target="_blank">学习小组</a> · <a href="/classroom" target="_blank">课堂模式</a> · <a href="/weekly" target="_blank">周报</a> · <a href="/screen" target="_blank">数据大屏</a> · <a href="/m" target="_blank">家长端</a> · <a href="/embed" target="_blank">嵌入示例</a> · <a href="/settings" target="_blank">设置</a> · <a href="/about" target="_blank">关于</a> · v1.13.0</span>
 </footer>
 
 <div id="app" style="display:contents"></div>
-<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});})();</script>
+<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});function hmNavCenter(){var nv=document.querySelector(".topnav");if(!nv)return;var ac=nv.querySelector("a.active");if(ac&&nv.scrollWidth>nv.clientWidth){nv.scrollLeft=Math.max(0,ac.offsetLeft-nv.clientWidth/2+ac.offsetWidth/2)}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",hmNavCenter)}else{hmNavCenter()}})();</script>
 </body>
 </html>

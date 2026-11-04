@@ -23,7 +23,7 @@ body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);paddin
 .danger{color:var(--alert)}
 a{color:var(--accent);text-decoration:none;font-size:11px}
 </style></head><body>
-<div class="card">
+<div class="card" id="wcard" title="点击重新读取">
   <div class="ring" id="ring"><b id="score">--</b></div>
   <div style="flex:1;min-width:0">
     <div class="t1"><span class="dot" id="dot"></span><span id="state">等待学习</span>
@@ -36,7 +36,9 @@ a{color:var(--accent);text-decoration:none;font-size:11px}
 const C = {focused:'var(--accent)', distracted:'var(--alert)', fatigued:'var(--warn)', away:'var(--muted)', unknown:'var(--dim)'};
 async function refresh(){
   try{
-    const h = await (await fetch('/api/live')).json();
+    const resp = await fetch('/api/live', {cache:'no-store'});
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const h = await resp.json();
     const s = h.session||{};
     const sc = Math.round(s.score||0), st = s.state||'unknown', col = C[st]||'var(--dim)';
     score.textContent = sc;
@@ -56,13 +58,20 @@ async function refresh(){
     try{ parent.postMessage({type:'huimou:state', score:sc, state:st,
       state_label:s.state_label||'', risk:(f.risk==null?null:f.risk),
       expression:(e.label_cn||''), active:!!s.session_active}, '*'); }catch(e2){}
-  }catch(e){}
+  }catch(e){
+    score.textContent = '--';
+    state.textContent = '读取失败';
+    dot.className = 'dot';
+    ring.style.background = 'conic-gradient(var(--line) 0deg, var(--line) 0deg)';
+    sub2.innerHTML = '<span class="danger">读取失败，点此重试</span>';
+  }
 }
 // 兼容不同浏览器：用 id 直接引用
 const ring = document.getElementById('ring'), score = document.getElementById('score');
 const state = document.getElementById('state'), dot = document.getElementById('dot');
 const sub2 = document.getElementById('sub'), pomo = document.getElementById('pomo');
 refresh(); setInterval(refresh, 2000);
+document.getElementById('wcard').addEventListener('click', () => refresh());
 </script>
 <div id="app" style="display:contents"></div>
 <script type="module" src="./main.js"></script>

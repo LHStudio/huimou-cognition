@@ -37,6 +37,11 @@ def overview(store, days=7, now=None):
     hourly = [{"hour": h, "seconds": 0.0, "focus_seconds": 0.0, "score_seconds": 0.0}
               for h in range(24)]
 
+    # ---- 今日 24 小时骨架（家长端"今天哪个时段最专注"用；只计今天开始的会话）----
+    today_key = _date_str(now)
+    today_hourly = [{"hour": h, "seconds": 0.0, "focus_seconds": 0.0, "score_seconds": 0.0}
+                    for h in range(24)]
+
     total_seconds = 0.0
     total_focus = 0.0
     total_score_seconds = 0.0
@@ -79,12 +84,21 @@ def overview(store, days=7, now=None):
                 hb["seconds"] += 60.0
                 hb["focus_seconds"] += focus_per_min
                 hb["score_seconds"] += float(p.get("avg_score", 0.0)) * 60.0
+                if d == today_key:
+                    th = today_hourly[h]
+                    th["seconds"] += 60.0
+                    th["focus_seconds"] += focus_per_min
+                    th["score_seconds"] += float(p.get("avg_score", 0.0)) * 60.0
         else:
             # 无分钟级数据：按会话开始小时粗分
             h = int(time.localtime(started).tm_hour)
             hourly[h]["seconds"] += dur
             hourly[h]["focus_seconds"] += focus_s
             hourly[h]["score_seconds"] += avg * dur
+            if d == today_key:
+                today_hourly[h]["seconds"] += dur
+                today_hourly[h]["focus_seconds"] += focus_s
+                today_hourly[h]["score_seconds"] += avg * dur
 
     # ---- 组装 ----
     def _fin(bucket):
@@ -98,8 +112,9 @@ def overview(store, days=7, now=None):
 
     daily = [_fin(daily_map[d]) for d in day_seq]
     hourly_out = [_fin(h) for h in hourly]
+    today_hourly_out = [_fin(h) for h in today_hourly]
 
-    today = _date_str(now)
+    today = today_key
     today_bucket = next((x for x in daily if x["date"] == today), None)
     if today_bucket is None:
         today_bucket = {"date": today, "label": _label(now), "sessions": 0,
@@ -139,6 +154,7 @@ def overview(store, days=7, now=None):
         "today": today_bucket,
         "daily": daily,
         "hourly": hourly_out,
+        "today_hourly": today_hourly_out,
         "totals": totals_block,
         "generated_at": now,
     }

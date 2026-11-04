@@ -1,7 +1,7 @@
 """域路由注册总入口（由 builder 生成）。"""
-from backend.api import classroom, coach, group, reports, sessions, system, vision
+from backend.api import classroom, coach, group, parent, reports, sessions, system, vision
 
-_ORDER = (system, sessions, vision, coach, reports, group, classroom)
+_ORDER = (system, sessions, vision, coach, parent, reports, group, classroom)
 
 
 def register_all(app, ctx):

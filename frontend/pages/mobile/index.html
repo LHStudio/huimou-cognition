@@ -1,280 +1,1092 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#09090b">
-<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
 <title>慧眸认知 · 家长端</title>
 <style>
-.wrap{padding:18px 16px 44px;max-width:560px;margin:0 auto}
-h1{font-size:20px;margin:0 0 2px;font-weight:800}
-.meta{color:var(--dim);font-size:12px;margin-bottom:6px}
+.wrap{padding:16px 14px 46px;max-width:620px;margin:0 auto}
+.hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.2px}
+.meta{color:var(--dim);font-size:12px;margin-top:4px;line-height:1.5}
+.meta .sync{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px;transition:background .3s}
+.meta .sync.bad{background:var(--alert)}
+.hd-act{display:flex;gap:8px;flex:none}
+.icon{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card-2);
+      color:var(--muted);font-size:15px;cursor:pointer;display:grid;place-items:center;padding:0;
+      font-family:inherit;transition:color .15s,border-color .15s,transform .15s}
+.icon:hover{color:var(--text);border-color:var(--hover-line)}
+.icon:active{transform:scale(.94)}
 .card{background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid var(--line);
-      border-radius:16px;padding:16px;margin-top:12px;box-shadow:var(--shadow)}
-.hero{display:flex;align-items:center;gap:16px}
-.ring{width:96px;height:96px;border-radius:50%;flex:none;display:flex;align-items:center;
-      justify-content:center;position:relative;background:conic-gradient(var(--accent) 0deg,var(--line) 0deg)}
-.ring::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--card-2)}
-.ring b{position:relative;z-index:1;font-size:25px;color:var(--accent-2)}
-.hero .t1{font-size:16px;font-weight:700}
-.hero .t2{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.7}
-.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;
+      border-radius:16px;padding:15px;margin-top:12px}
+.card h2{font-size:13.5px;margin:0 0 12px;font-weight:700;display:flex;align-items:center;gap:7px}
+.card h2 .sub{color:var(--dim);font-weight:500;font-size:11.5px;margin-left:auto}
+.hero{position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--ln,var(--accent))}
+.hero .hl{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;line-height:1.45}
+.hero .hl .pd{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ln,var(--accent));
+              box-shadow:0 0 0 3px color-mix(in srgb,var(--ln,var(--accent)) 22%,transparent)}
+.hero .hsub{margin-top:5px;font-size:12px;color:var(--muted);line-height:1.7}
+.hrow{display:flex;align-items:center;gap:16px;margin-top:14px}
+.ring{width:94px;height:94px;border-radius:50%;flex:none;display:grid;place-items:center;position:relative;
+      background:conic-gradient(var(--rc,var(--accent)) calc(var(--p,0) * 1deg),var(--line) 0deg);
+      transition:background .45s ease}
+.ring::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--card)}
+.ring .rv{position:relative;z-index:1;text-align:center}
+.ring .rv b{display:block;font-size:26px;line-height:1.1;font-weight:800;color:var(--accent-2);
+            font-variant-numeric:tabular-nums}
+.ring .rv i{font-style:normal;font-size:10.5px;color:var(--dim)}
+.hcol{min-width:0;flex:1}
+.hline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.hline b{color:var(--text);font-size:13px;font-weight:700}
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;white-space:nowrap;
       background:var(--chip-info-bg);color:var(--chip-info-txt);border:1px solid var(--chip-info-brd)}
-.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.kpi{background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
-.kpi .v{font-size:19px;font-weight:800;color:var(--accent-2);font-variant-numeric:tabular-nums}
-.kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
-h2{font-size:14px;margin:0 0 10px}
-.badges{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.b{background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;opacity:.5;
-   transition:opacity .2s,border-color .2s}
-.b.on{opacity:1;border-color:var(--ver-brd)}
-.b .n{font-size:12.5px;font-weight:600}
-.b.on .n{color:var(--accent-2)}
-.b .p{height:4px;background:var(--line-soft);border-radius:3px;margin-top:7px;overflow:hidden}
-.b .p i{display:block;height:100%;background:var(--accent-grad)}
-.b .s{font-size:11px;color:var(--dim);margin-top:4px}
-.week{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.8}
-.trend{display:flex;gap:6px;align-items:flex-end;height:86px;margin-top:6px}
-.tday{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
-.tday .tb{width:100%;border-radius:5px 5px 2px 2px;min-height:3px;background:var(--line)}
-.tday .tl{color:var(--dim);font-size:10.5px}
-.dots{display:flex;gap:6px;margin-top:8px}
-.dots .dt{flex:1;text-align:center;font-size:10px;color:var(--dim)}
-.dots .dt i{display:block;width:10px;height:10px;border-radius:50%;background:var(--line);margin:0 auto 3px}
-.dots .dt i.on{background:var(--accent);box-shadow:0 0 6px var(--sel-bg)}
-.vskpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
-pre.report{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.9;margin:0;color:var(--text)}
-button{background:var(--accent-grad);color:var(--on-accent);font-weight:700;border:none;
-       border-radius:10px;padding:11px 16px;font-size:13.5px;margin-top:12px;width:100%;cursor:pointer;
-       font-family:inherit;box-shadow:0 4px 16px var(--sel-bg)}
-button:active{filter:brightness(1.1)}
-.note{color:var(--dim);font-size:12px;line-height:1.8;margin-top:10px}
-.err{color:var(--chip-alert-txt);font-size:12px;margin-top:8px}
+.chip.ok{background:var(--chip-ok-bg);color:var(--chip-ok-txt);border-color:var(--chip-ok-brd)}
+.chip.warn{background:var(--chip-warn-bg);color:var(--chip-warn-txt);border-color:var(--chip-warn-brd)}
+.chip.alert{background:var(--chip-alert-bg);color:var(--chip-alert-txt);border-color:var(--chip-alert-brd)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px;margin-top:13px}
+.kpi{background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:10px 11px;min-width:0}
+.kpi .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.kpi .l{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.35}
+.kpi .x{font-size:11px;color:var(--dim);margin-top:2px}
+.desk{display:flex;align-items:center;gap:7px;margin-top:12px;padding-top:11px;border-top:1px dashed var(--line);
+      font-size:12px;color:var(--muted);min-width:0}
+.desk b{color:var(--text);font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;
+        text-overflow:ellipsis;min-width:0}
+.al{display:flex;gap:10px;padding:11px 12px 11px 13px;border-radius:12px;border:1px solid var(--line);
+    background:var(--card-2);margin-top:9px;position:relative;overflow:hidden}
+.al::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--lv,var(--info))}
+.al b{font-size:13px;font-weight:700;display:block;line-height:1.45}
+.al p{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.65}
+.al em{display:block;margin-top:6px;font-size:11.5px;color:var(--accent-2);font-style:normal;line-height:1.6}
+.lv-alert{--lv:var(--alert)}.lv-warn{--lv:var(--warn)}.lv-info{--lv:var(--info)}.lv-good{--lv:var(--ok)}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:2px}
+.bar i{display:block;height:100%;border-radius:6px;background:var(--accent-grad);
+       transition:width .5s cubic-bezier(.4,0,.2,1)}
+.bar.thin{height:5px;margin-top:7px}
+.stack{display:flex;height:7px;border-radius:6px;overflow:hidden;background:var(--line);margin-top:12px}
+.stack i{display:block;height:100%}
+.hours{display:flex;align-items:flex-end;gap:2px;height:38px;margin-top:11px}
+.hours i{flex:1 1 auto;min-width:2px;border-radius:2px 2px 1px 1px;background:var(--line);height:3px;
+         transition:height .4s ease}
+.hours i.on{background:var(--accent);opacity:.55}
+.hours i.pk{background:var(--accent-2);opacity:1;box-shadow:0 0 9px var(--sel-bg)}
+.hours-ax{display:flex;justify-content:space-between;margin-top:4px;font-size:10px;color:var(--dim);
+          font-variant-numeric:tabular-nums}
+.hcap{margin-top:9px;font-size:11.5px;color:var(--dim);line-height:1.6}
+.hsub2{display:flex;flex-wrap:wrap;gap:0 2px}
+.hsub2 .seg{white-space:nowrap}
+.hsub2 .sep{color:var(--dim);margin:0 3px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:9px;font-size:11.5px;color:var(--muted)}
+.legend s{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:5px;
+          text-decoration:none;vertical-align:0}
+.plist{margin:0}
+.pit{display:flex;align-items:flex-start;gap:9px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.pit:first-child{border-top:none;padding-top:0}
+.pit .bx{width:15px;height:15px;border-radius:5px;border:1.5px solid var(--line);flex:none;margin-top:2px;
+          display:grid;place-items:center;font-size:10px;color:var(--on-accent)}
+.pit .bx.on{background:var(--accent);border-color:var(--accent)}
+.pit .tx{min-width:0;flex:1;line-height:1.5}
+.pit.done .tx{color:var(--dim);text-decoration:line-through}
+.tip{padding:9px 0;border-top:1px solid var(--line);font-size:12.5px}
+.tip:first-child{border-top:none;padding-top:0}
+.tip b{font-size:12.5px;display:flex;align-items:center;gap:7px}
+.tip b .pd{width:7px;height:7px;border-radius:50%;flex:none;background:var(--lv,var(--info))}
+.tip p{margin:5px 0 0 14px;color:var(--muted);line-height:1.75}
+.badges{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:2px}
+.bd{background:var(--card-2);border:1px solid var(--line);border-radius:11px;padding:10px 11px;min-width:0}
+.bd .n{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd .v{font-size:15px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums}
+.trend{display:flex;gap:7px;align-items:flex-end;height:120px;margin-top:4px}
+.td{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:100%}
+.td .tb{width:100%;border-radius:5px 5px 2px 2px;min-height:3px;background:var(--line);
+        transition:height .4s ease}
+.td.now .tb{background:var(--accent-grad);box-shadow:0 0 10px var(--sel-bg)}
+.td .tv{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.td .tl{font-size:10px;color:var(--dim)}
+.td.now .tl{color:var(--accent-2);font-weight:700}
+pre.report{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.9;margin:0;color:var(--muted)}
+.empty{color:var(--dim);font-size:12.5px;text-align:left;padding:10px 0;line-height:1.75}
+.empty a{color:var(--accent-2);text-decoration:none;border-bottom:1px dashed var(--accent-2)}
+.foot{margin-top:16px;text-align:center;color:var(--dim);font-size:11.5px;line-height:1.9}
+.btn-p{width:100%;background:var(--accent-grad);color:var(--on-accent);border:none;border-radius:11px;
+       padding:12px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;margin-top:12px;
+       box-shadow:0 4px 16px var(--sel-bg)}
+.btn-p:active{filter:brightness(1.08)}
+.btn-g{width:100%;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:11px;
+       padding:11px 14px;font-size:13px;cursor:pointer;font-family:inherit;margin-top:9px}
+.btn-g:hover{color:var(--text);border-color:var(--hover-line)}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;
+      transition:opacity .22s;z-index:60}
+.mask.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:620px;margin:0 auto;z-index:61;
+       background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;
+       padding:16px 16px 22px;transform:translateY(103%);max-height:88vh;overflow:auto;
+       transition:transform .28s cubic-bezier(.4,0,.2,1)}
+.sheet.on{transform:translateY(0)}
+.sheet h3{margin:0 0 4px;font-size:15px}
+.sheet .sh{color:var(--dim);font-size:11.5px;margin-bottom:14px;line-height:1.6}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.field .hint{display:block;font-size:11px;color:var(--dim);margin-top:4px;line-height:1.6}
+input[type=text],input[type=number]{width:100%;box-sizing:border-box;background:var(--card-2);
+       border:1px solid var(--line);border-radius:9px;padding:10px 11px;color:var(--text);font-size:13px;
+       font-family:inherit}
+input[type=text]:focus,input[type=number]:focus{outline:none;border-color:var(--accent)}
+.row2{display:flex;gap:8px;align-items:center}
+.row2 i{color:var(--dim);font-style:normal}
+.swl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card-2);
+     border:1px solid var(--line);border-radius:9px;padding:10px 11px;font-size:12.5px;color:var(--muted)}
+.switch{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:999px;
+        background:var(--line);position:relative;cursor:pointer;transition:background .2s;border:none;flex:none}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
+               background:#fff;transition:left .2s}
+.switch:checked{background:var(--accent)}
+.switch:checked::after{left:20px}
+.msg{font-size:12px;margin-top:10px;min-height:16px;color:var(--accent-2);line-height:1.6}
+.msg.err{color:var(--chip-alert-txt)}
+/* —— v1.13.0 新增件 —— */
+.pace{margin-top:9px;font-size:13px;font-weight:600;color:var(--text);line-height:1.6}
+.pace .sm{display:block;margin-top:3px;font-size:11.5px;font-weight:400;color:var(--muted)}
+.why{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;padding-top:11px;border-top:1px dashed var(--line)}
+.why span{font-size:11px;padding:3px 8px;border-radius:999px;background:var(--card-2);
+          border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.why span.bad{border-color:var(--danger-brd);color:var(--chip-warn-txt)}
+.why .lbl{border:0;background:transparent;padding-left:0;color:var(--dim)}
+.why span b{color:var(--text);font-weight:700;margin-left:3px}
+.netbar{display:none;align-items:center;gap:8px;margin-top:10px;padding:9px 11px;border-radius:11px;
+        border:1px solid var(--danger-brd);background:var(--danger-bg);font-size:12px;
+        color:var(--chip-alert-txt);line-height:1.6}
+.netbar.on{display:flex}
+.netbar button{margin-left:auto;flex:none;background:transparent;border:1px solid currentColor;color:inherit;
+               border-radius:8px;padding:4px 9px;font-size:11.5px;font-family:inherit;cursor:pointer}
+.stale{opacity:.5}
+.bd .names{margin-top:9px;font-size:11.5px;color:var(--muted);line-height:1.75}
+.sheet .msg{position:sticky;bottom:0;background:var(--card);padding:8px 0 2px}
+body.lock{overflow:hidden}
+@media (max-width:380px){
+  .kpis{grid-template-columns:1fr 1fr;gap:8px}
+  .kpi{padding:9px 10px}
+  .kpi .v{font-size:17px}
+  .kpi .l{font-size:11px}
+}
+@media (min-width:700px){
+  .kpis{grid-template-columns:repeat(4,1fr)}
+  .badges{grid-template-columns:repeat(4,1fr)}
+}
 </style></head><body><!--TOPBAR:mobile-->
 <div class="wrap">
-<h1>家长端</h1>
-<div class="meta">只同步学习数值，不传输任何画面</div>
+<header class="hd">
+  <div>
+    <h1>家长端</h1>
+    <div class="meta"><span class="sync" id="sync"></span><span id="childName">孩子</span> · <span id="asOf">读取中…</span></div>
+  </div>
+  <div class="hd-act">
+    <button class="icon" id="btnRefresh" type="button" title="立即刷新" aria-label="立即刷新">⟳</button>
+    <button class="icon" id="btnSet" type="button" title="家长设置" aria-label="打开家长设置">⚙</button>
+  </div>
+</header>
 
-<section class="card">
-  <div class="hero">
-    <div class="ring" id="ring"><b id="score">--</b></div>
-    <div>
-      <div class="t1"><span id="state">等待中</span> <span class="pill" id="active">未开始</span></div>
-      <div class="t2" id="sub">孩子开始学习后，这里会显示实时状态。</div>
+<div class="netbar" id="netBar"><span id="netTxt">部分数据未同步</span><button id="btnRetry" type="button">重试</button></div>
+
+<section class="card hero" id="hero">
+  <div class="hl"><span class="pd" id="hlDot"></span><span id="hlText">正在读取学习状态…</span></div>
+  <div class="hsub" id="hlSub">连线后，这里会用一句话说明孩子此刻的状态。</div>
+  <div class="hrow">
+    <div class="ring" id="ring" style="--p:0">
+      <div class="rv"><b id="score">--</b><i id="scoreL">专注分</i></div>
+    </div>
+    <div class="hcol">
+      <div class="hline"><b id="stateTxt">等待中</b><span class="chip" id="activeChip">未开始</span></div>
+      <div class="hline" style="margin-top:7px">
+        <span id="pomoTxt">番茄钟未开启</span>
+      </div>
+      <div class="bar thin"><i id="goalBar" style="width:0%"></i></div>
+      <div class="hline" style="margin-top:5px;font-size:11.5px" id="goalTxt">本次目标 --</div>
     </div>
   </div>
+  <div class="why" id="why"></div>
   <div class="kpis">
-    <div class="kpi"><div class="v" id="study">--</div><div class="l">本次专注时长</div></div>
-    <div class="kpi"><div class="v" id="streak">--</div><div class="l">连续专注</div></div>
-    <div class="kpi"><div class="v" id="pred">--</div><div class="l">30 秒分心风险</div></div>
-    <div class="kpi"><div class="v" id="expr">--</div><div class="l">当前表情</div></div>
+    <div class="kpi"><div class="v" id="kStudy">--</div><div class="l" id="kStudyL">本次学习</div></div>
+    <div class="kpi"><div class="v" id="kStreak">--</div><div class="l" id="kStreakL">连续专注</div></div>
+    <div class="kpi"><div class="v" id="kRisk">--</div><div class="l" id="kRiskL">30 秒分心风险</div></div>
+    <div class="kpi"><div class="v" id="kFocus">--</div><div class="l" id="kFocusL">学习占比</div></div>
   </div>
+  <div class="desk" id="deskRow"><span>前台窗口</span><b id="deskTxt">—</b></div>
 </section>
 
 <section class="card">
-  <h2>今日汇总</h2>
+  <h2>此刻要留意 <span class="sub" id="alCount"></span></h2>
+  <div id="alerts" aria-live="polite"><div class="empty">正在读取…</div></div>
+</section>
+
+<section class="card">
+  <h2>今日进度 <span class="sub" id="tdDate"></span></h2>
+  <div class="hline" style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)">
+    <span id="tdNums">-- / -- 分钟</span>
+    <span class="chip" id="tdPct" style="margin-left:auto">--</span>
+  </div>
+  <div class="bar"><i id="tdBar" style="width:0%"></i></div>
+  <div class="pace" id="tdPace"></div>
   <div class="kpis">
-    <div class="kpi"><div class="v" id="tdDur">--</div><div class="l">学习时长</div></div>
     <div class="kpi"><div class="v" id="tdFocus">--</div><div class="l">专注时长</div></div>
+    <div class="kpi"><div class="v" id="tdDist">--</div><div class="l">分心时长</div></div>
+    <div class="kpi"><div class="v" id="tdFat">--</div><div class="l">疲劳时长</div></div>
     <div class="kpi"><div class="v" id="tdAvg">--</div><div class="l">平均专注分</div></div>
-    <div class="kpi"><div class="v" id="tdRisk">--</div><div class="l">分心预警</div></div>
   </div>
-  <div class="week" id="tdSub">今日暂无学习记录</div>
+  <div class="stack" id="stack"></div>
+  <div class="legend" id="legend"></div>
+  <div class="hours" id="hours"></div>
+  <div class="hours-ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+  <div class="hcap" id="hourCap"></div>
 </section>
 
 <section class="card">
-  <h2>成就徽章 <span class="pill" id="ach-count"></span></h2>
+  <h2>本周目标 <span class="sub" id="wkRange"></span></h2>
+  <div class="hline" style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)">
+    <span id="wkNums">-- / -- 分钟</span>
+    <span class="chip" id="wkPct" style="margin-left:auto">--</span>
+  </div>
+  <div class="bar"><i id="wkBar" style="width:0%"></i></div>
+  <div class="hline" style="margin-top:7px;font-size:11.5px;color:var(--muted)" id="wkMeta"></div>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="wkLeft">--</div><div class="l">还差多少</div></div>
+    <div class="kpi"><div class="v" id="wkPerDay">--</div><div class="l">每天需专注</div></div>
+    <div class="kpi"><div class="v" id="wkDays">--</div><div class="l">剩余天数</div></div>
+    <div class="kpi"><div class="v" id="wkActive">--</div><div class="l">学习天数</div></div>
+  </div>
+  <div class="hline" style="margin-top:9px;font-size:11.5px;color:var(--dim)" id="wkHint"></div>
+</section>
+
+<section class="card">
+  <h2>今日计划 <span class="sub" id="planMeta"></span></h2>
+  <div class="plist" id="plan"><div class="empty">尚未生成学习计划</div></div>
+  <div class="hcap" id="planHint"></div>
+</section>
+
+<section class="card">
+  <h2>怎么跟孩子说 <span class="sub">按当前数据生成</span></h2>
+  <div id="tips"><div class="empty">正在读取…</div></div>
+</section>
+
+<section class="card">
+  <h2>成就徽章 <span class="sub" id="badgeCount"></span></h2>
   <div class="badges" id="badges"></div>
-  <div class="week" id="week"></div>
+  <div class="names" id="badgeNames"></div>
+  <div class="hline" style="margin-top:6px;font-size:11.5px;color:var(--muted)" id="badgeNext"></div>
 </section>
 
 <section class="card">
-  <h2>近 7 天注意力与打卡 <span class="pill">查看完整画像 →</span></h2>
-  <div class="trend" id="trend"><div class="week">加载中…</div></div>
-  <div class="dots" id="dots"></div>
-  <div class="week" id="trendTip">单日专注 ≥10 分钟记一次打卡 · 数据加载后显示黄金时段</div>
-</section>
-
-<section class="card" onclick="location.href='/weekly'">
-  <h2>本周 vs 上周 <span class="pill">查看完整周报 →</span></h2>
-  <div class="vskpis">
-    <div class="kpi"><div class="v" id="wFocusMin">--</div><div class="l">本周专注(分)</div></div>
-    <div class="kpi"><div class="v" id="wDelta">--</div><div class="l">较上周</div></div>
-    <div class="kpi"><div class="v" id="wAvgScore">--</div><div class="l">本周平均分</div></div>
+  <h2>近 7 天 <span class="sub" id="bestHour"></span></h2>
+  <div class="trend" id="trend"><div class="empty" style="width:100%">正在读取…</div></div>
+  <div class="legend" style="margin-top:8px">
+    <span><s style="background:var(--muted)"></s>柱高 = 当天学习时长</span>
+    <span>数字 = 专注分钟</span>
+    <span><s style="background:var(--ok)"></s>≥75 分</span>
+    <span><s style="background:var(--info)"></s>60-74</span>
+    <span><s style="background:var(--warn)"></s>45-59</span>
+    <span><s style="background:var(--alert)"></s>&lt;45</span>
   </div>
-  <div class="week" id="vsSub">加载中…</div>
 </section>
 
 <section class="card">
-  <h2>本周小结 <span class="pill" id="wkStreak"></span></h2>
-  <pre class="report" id="wkSummary">加载中…</pre>
+  <h2>今日日报 <span class="sub">可转发给另一位家长</span></h2>
+  <pre class="report" id="report">正在读取…</pre>
+  <button class="btn-p" id="btnSend">把今日日报发送到家长邮箱 / 微信</button>
+  <div class="msg" id="sendMsg"></div>
+  <div class="hline" style="margin-top:8px;font-size:11.5px;color:var(--dim);line-height:1.7">
+    需在服务端配置 SMTP 或 Webhook（见 README「每日学习日报」）。发送内容仅统计数据。
+  </div>
 </section>
 
-<section class="card">
-  <h2>今日日报</h2>
-  <pre class="report" id="report">加载中…</pre>
-  <button onclick="sendReport()">把今日日报发送到家长邮箱 / 微信</button>
-  <div class="note">需在服务端配置 SMTP 或 Webhook（见 README「每日学习日报」）。发送内容仅统计数据。</div>
-  <div class="err" id="err"></div>
-</section>
+<div class="foot">
+  <div id="privNote">家长端只同步学习数值与前台应用名/窗口标题（用于判断是否在学习），不传输任何画面、摄像头帧或桌面截图。</div>
+  <div>数据每 15 秒自动刷新 · 状态每 3 秒同步 · 页面切到后台自动暂停</div>
+</div>
+</div>
+
+<div class="mask" id="mask"></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true" inert>
+  <form id="setForm" novalidate>
+  <h3 id="sheetTitle">家长设置</h3>
+  <div class="sh">这些偏好只影响家长端的目标与提醒口径，不改变孩子的评分算法。</div>
+  <div class="field">
+    <label for="setName">孩子昵称</label>
+    <input type="text" id="setName" maxlength="12" placeholder="留空则统称「孩子」">
+  </div>
+  <div class="field">
+    <label for="setDaily">每日专注目标（分钟）</label>
+    <input type="number" id="setDaily" min="0" max="600" step="5">
+    <span class="hint" id="setDailyHint">填 0 表示按「每周目标 ÷ 7」自动折算。</span>
+  </div>
+  <div class="field">
+    <label for="setScore">期望平均分（低于它会提醒）</label>
+    <input type="number" id="setScore" min="0" max="100" step="1">
+  </div>
+  <div class="field">
+    <label for="setQStart">免打扰时段</label>
+    <div class="row2">
+      <input type="text" id="setQStart" placeholder="22:00" inputmode="numeric" aria-label="免打扰开始时间">
+      <i>—</i>
+      <input type="text" id="setQEnd" placeholder="07:00" inputmode="numeric" aria-label="免打扰结束时间">
+    </div>
+    <span class="hint" id="setQHint">此时段内学习类提醒自动降级，只保留健康提示。格式 24 小时制 HH:MM，两端都留空表示不设免打扰。</span>
+  </div>
+  <div class="field">
+    <div class="swl"><span>接收家长提醒</span><input type="checkbox" class="switch" id="setAlerts" aria-label="接收家长提醒"></div>
+  </div>
+  <div class="hint" id="setState" role="status" aria-live="polite"></div>
+  <button class="btn-p" id="btnSave" type="submit">保存并刷新</button>
+  <button class="btn-g" id="btnClose" type="button">关闭</button>
+  <div class="msg" id="setMsg" role="status" aria-live="polite"></div>
+  </form>
+</aside>
 
 <script>
-function fmtMin(m){ m=Math.max(0,Math.round(m||0)); return m>=60 ? (m/60).toFixed(1)+' 小时' : m+' 分钟'; }
-function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const STATE_COLOR = {focused:'var(--accent)', distracted:'var(--alert)', fatigued:'var(--warn)', away:'var(--muted)', unknown:'var(--dim)'};
+var OV = null;
+var STATE_COLOR = {focused:'var(--accent)', distracted:'var(--alert)', fatigued:'var(--fatigued)',
+                   away:'var(--muted)', unknown:'var(--dim)'};
+var TONE_COLOR = {good:'var(--ok)', info:'var(--info)', warn:'var(--warn)', alert:'var(--alert)'};
 
-async function refresh(){
-  try{
-    const h = await (await fetch('/api/live')).json();
-    const s = h.session || {};
-    const score = Math.round(s.score||0);
-    const state = s.state||'unknown';
-    const color = STATE_COLOR[state] || 'var(--dim)';
-    document.getElementById('score').textContent = score;
-    document.getElementById('ring').style.background =
-      `conic-gradient(${color} ${score*3.6}deg, var(--line) 0deg)`;
-    document.getElementById('state').textContent = s.state_label || '等待中';
-    document.getElementById('active').textContent = s.session_active ? '学习中' : '未开始';
-    const e = s.expression || {};
-    let sub = '表情：' + (e.label_cn || '中性');
-    if (s.forced) sub += ' · 演示触发：' + s.forced;
-    else if ((s.forecast||{}).level === 'high') sub += ' · 近期容易分心，建议休息';
-    document.getElementById('sub').textContent = sub;
-    document.getElementById('study').textContent = fmtMin((s.study_time||0)/60);
-    document.getElementById('streak').textContent = fmtMin((s.focus_streak||0)/60);
-    const f = s.forecast || {};
-    document.getElementById('pred').textContent = f.risk!=null ? Math.round(f.risk*100)+'%' : '--';
-    document.getElementById('expr').textContent = (e.label_cn || '中性');
-  }catch(e){}
+function $(id){ return document.getElementById(id); }
+function num(v, d){ var n = Number(v); return isFinite(n) ? n : (d === undefined ? 0 : d); }
+function esc(s){
+  return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmtMin(m){
+  var v = Math.max(0, Math.round(num(m)));
+  return v >= 60 ? (v / 60).toFixed(1) + ' 小时' : v + ' 分钟';
+}
+function fmtShort(m){
+  var v = Math.max(0, Math.round(num(m)));
+  return v >= 60 ? (v / 60).toFixed(1) + 'h' : v + 'm';
+}
+function fmtScore(v){ return (v === null || v === undefined || v === '') ? '--' : String(Math.round(num(v))); }
+function pct(v){ return Math.round(Math.max(0, Math.min(1, num(v))) * 100); }
+
+/* ---------------------------------------------------------------- 实时块 */
+function normSnap(s){
+  if(!s || typeof s !== 'object') return null;
+  var p = s.pomodoro || {}, g = s.goal || {}, d = s.desktop || {}, e = s.eye || {};
+  var env = s.env || {}, f = s.forecast || {}, ex = s.expression || {}, gz = s.gaze || {};
+  var study = num(s.study_time), fun = num(s.fun_time), tot = study + fun;
+  return {
+    active: !!s.session_active, state: s.state || 'unknown', state_label: s.state_label || '',
+    present: s.present !== false, score: s.score,
+    focus_streak_minutes: num(s.focus_streak) / 60, study_minutes: study / 60, fun_minutes: fun / 60,
+    risk: f.risk, risk_level: f.level || '',
+    focus_ratio: tot > 0 ? study / tot : null,
+    desktop: {title: d.title || '', app: d.app || '', category: d.category || '',
+              idle_minutes: num(d.idle_s) / 60},
+    eye: {perclos: e.perclos, blink_rate: e.blink_rate, closed: !!e.closed},
+    gaze: {zone: gz.zone || '', label: gz.zone_label || ''},
+    env: {brightness: env.brightness, extra_faces: num(env.extra_faces)},
+    expression: {label_cn: ex.label_cn || '', confusion: ex.confusion},
+    pomodoro: {active: !!p.active, phase: p.phase || '', phase_label: p.phase_label || '',
+               remaining_minutes: num(p.remaining) / 60, cycle: num(p.cycle),
+               focus_min: num(p.focus_min), break_min: num(p.break_min),
+               adaptive: !!p.adaptive},
+    goal: {target_minutes: num(g.target_s) / 60, target_score: g.target_score,
+           progress: num(g.progress), reached: !!g.reached}
+  };
 }
 
-async function loadAch(){
+/* 判断依据：把「分心 / 疲劳」的来由摊开，家长才知道该不该信这个结论 */
+function whyChip(label, val, bad){
+  return '<span' + (bad ? ' class="bad"' : '') + '>' + esc(label) +
+    (val ? '<b>' + esc(val) + '</b>' : '') + '</span>';
+}
+function renderWhy(live){
+  var box = $('why');
+  if(!box){ return; }
+  if(!live || !live.active){
+    box.innerHTML = '';
+    box.style.display = 'none';
+    return;
+  }
+  var eye = live.eye || {}, ex = live.expression || {}, env = live.env || {}, gz = live.gaze || {};
+  var out = ['<span class="lbl">依据</span>'];
+  var pc = eye.perclos;
+  if(pc !== null && pc !== undefined){
+    out.push(whyChip('眼睑闭合 ', Math.round(num(pc) * 100) + '%', num(pc) >= 0.3));
+  }
+  var br = eye.blink_rate;
+  if(br !== null && br !== undefined){
+    out.push(whyChip('眨眼 ', Math.round(num(br)) + ' 次/分', num(br) < 8 || num(br) > 32));
+  }
+  if(ex.label_cn){
+    var conf = num(ex.confusion);
+    out.push(whyChip('表情 ', ex.label_cn, conf >= 0.5 || /困惑|厌烦|烦躁/.test(ex.label_cn)));
+  }
+  var bri = env.brightness;
+  if(bri !== null && bri !== undefined && num(bri) > 0){
+    out.push(whyChip('光线 ', Math.round(num(bri)) + '/255', num(bri) < 55));
+  }
+  if(gz.label){ out.push(whyChip('目光 ', gz.label, /离|外|别/.test(gz.label))); }
+  if(num(env.extra_faces) > 0){
+    out.push(whyChip('画面里还有 ', Math.round(num(env.extra_faces)) + ' 人', true));
+  }
+  box.style.display = out.length > 1 ? 'flex' : 'none';
+  box.innerHTML = out.length > 1 ? out.join('') : '';
+}
+
+function paintLive(live){
+  var ring = $('ring'), score = $('score'), stateTxt = $('stateTxt'), chip = $('activeChip');
+  if(!live || !live.active){
+    // 不在会话中：hero 不留白，改说「今天」的成绩（家长此时真正关心的是今天学了多久）
+    paintIdle();
+    return;
+  }
+  var st = live.state || 'unknown';
+  var color = STATE_COLOR[st] || 'var(--dim)';
+  var sc = Math.max(0, Math.min(100, num(live.score)));
+  ring.style.setProperty('--p', String(Math.round(sc * 3.6)));
+  ring.style.setProperty('--rc', color);
+  score.textContent = String(Math.round(sc));
+  stateTxt.textContent = live.state_label || '学习中';
+  chip.textContent = st === 'focused' ? '专注中' : (st === 'fatigued' ? '疲劳' :
+    (st === 'distracted' ? '分心' : (st === 'away' ? '离开' : '学习中')));
+  chip.className = 'chip ' + (st === 'focused' ? 'ok' : (st === 'fatigued' ? 'alert' :
+    (st === 'distracted' ? 'warn' : '')));
+  var p = live.pomodoro || {};
+  if(p.active){
+    var rhythm = (num(p.focus_min, 25) || 25) + '+' + (num(p.break_min, 5) || 5);
+    $('pomoTxt').textContent = (p.phase_label || '番茄钟') + ' · 剩 ' + fmtMin(p.remaining_minutes) +
+      ' · ' + rhythm + (p.adaptive ? ' 自适应' : '') + (p.cycle ? ' · 第 ' + p.cycle + ' 个' : '');
+  }else{
+    $('pomoTxt').textContent = '番茄钟未开启';
+  }
+  var g = live.goal || {};
+  var gp = Math.max(0, Math.min(1, num(g.progress)));
+  $('goalBar').style.width = pct(gp) + '%';
+  $('goalTxt').textContent = (num(g.target_minutes) > 0
+    ? '本次目标 ' + fmtMin(g.target_minutes) + ' / ' + fmtScore(g.target_score) + ' 分'
+    : '本次目标未设定') + (g.reached ? ' · 已达成' : ' · ' + pct(gp) + '%');
+  $('scoreL').textContent = '专注分';
+  $('kStudyL').textContent = '本次学习';
+  $('kStreakL').textContent = '连续专注';
+  $('kRiskL').textContent = '约 ' + Math.round(num(live.lead_s, 30)) + ' 秒分心风险';
+  $('kFocusL').textContent = '学习占比';
+  $('kStudy').textContent = fmtMin(live.study_minutes);
+  $('kStreak').textContent = fmtMin(live.focus_streak_minutes);
+  $('kRisk').textContent = live.risk === null || live.risk === undefined
+    ? '--' : Math.round(num(live.risk) * 100) + '%';
+  $('kFocus').textContent = live.focus_ratio === null || live.focus_ratio === undefined
+    ? '--' : pct(live.focus_ratio) + '%';
+  renderWhy(live);
+  var d = live.desktop || {};
+  var label = (d.title || d.app || '').slice(0, 42);
+  var row = $('deskRow');
+  if(label){
+    row.style.display = 'flex';
+    $('deskTxt').textContent = label + (d.category === 'fun' ? ' · 娱乐' : '') +
+      (num(d.idle_minutes) >= 2 ? ' · 闲置 ' + Math.round(num(d.idle_minutes)) + ' 分钟' : '');
+  }else{
+    row.style.display = 'none';
+  }
+}
+
+/* ---------------------------------------------------------------- 空闲态（不在会话中） */
+var LAST_TODAY = null;
+var TARGET_SCORE = 75;
+function paintIdle(){
+  var t = LAST_TODAY || {};
+  var avg = (t.avg_score === null || t.avg_score === undefined || t.avg_score === '') ? null : num(t.avg_score);
+  var ring = $('ring');
+  ring.style.setProperty('--p', avg === null ? '0' : String(Math.round(Math.max(0, Math.min(100, avg)) * 3.6)));
+  ring.style.setProperty('--rc', avg === null ? 'var(--line)'
+    : (avg >= num(TARGET_SCORE, 75) ? 'var(--ok)' : (avg >= 60 ? 'var(--warn)' : 'var(--alert)')));
+  $('score').textContent = avg === null ? '--' : String(Math.round(avg));
+  $('scoreL').textContent = '今日均分';
+  $('stateTxt').textContent = '不在会话中';
+  var chip = $('activeChip');
+  var done = num(t.focus_minutes);
+  chip.textContent = done > 0 ? '今日已学 ' + fmtMin(done) : '今日还没开始';
+  chip.className = 'chip' + (t.reached ? ' ok' : '');
+  $('pomoTxt').textContent = '番茄钟未开启';
+  var p = Math.max(0, Math.min(1, num(t.progress)));
+  $('goalBar').style.width = pct(p) + '%';
+  var left = Math.max(0, num(t.goal_minutes) - done);
+  $('goalTxt').textContent = '今日目标 ' + Math.round(num(t.goal_minutes)) + ' 分钟 · ' +
+    (t.reached ? '已达成' : '还差 ' + Math.round(left) + ' 分钟');
+  $('kStudy').textContent = fmtMin(done);
+  $('kStudyL').textContent = '今日专注';
+  $('kStreak').textContent = fmtMin(t.distracted_minutes);
+  $('kStreakL').textContent = '今日分心';
+  $('kRisk').textContent = fmtScore(t.avg_score);
+  $('kRiskL').textContent = '今日平均分';
+  $('kFocus').textContent = num(t.minutes) > 0 ? pct(num(t.focus_minutes) / num(t.minutes)) + '%' : '--';
+  $('kFocusL').textContent = '学习占比（今日）';
+  $('deskRow').style.display = 'none';
+  renderWhy(null);
+}
+
+/* ---------------------------------------------------------------- 今日时段分布 */
+function renderHours(t){
+  var box = $('hours'), cap = $('hourCap');
+  if(!box){ return; }
+  var hs = (t && t.hours) || [];
+  var peakMin = 1, i;
+  for(i = 0; i < hs.length; i++){ peakMin = Math.max(peakMin, num(hs[i].focus_minutes)); }
+  var html = '';
+  for(i = 0; i < hs.length; i++){
+    var fm = num(hs[i].focus_minutes);
+    var hgt = fm > 0 ? Math.max(8, Math.round(fm / peakMin * 100)) : 3;
+    var pk = !!(t && t.peak && num(t.peak.hour, -1) === num(hs[i].hour, -2));
+    html += '<i' + (fm > 0 ? (pk ? ' class="on pk"' : ' class="on"') : '') +
+      ' style="height:' + hgt + '%" title="' + String(hs[i].hour) + ':00 时段 · 专注 ' +
+      Math.round(fm) + ' 分钟"></i>';
+  }
+  box.innerHTML = html;
+  cap.textContent = (t && t.peak)
+    ? '最集中的时段：' + t.peak.label + '，专注 ' + Math.round(num(t.peak.focus_minutes)) + ' 分钟。这个点安排难题最划算。'
+    : '今天还没有专注记录；开始一次会话后，这里会显示每个小时的专注强度。';
+}
+
+/* ---------------------------------------------------------------- 头条 */
+function paintHero(ov){
+  var h = ov.headline || {};
+  var color = TONE_COLOR[h.tone] || 'var(--accent)';
+  $('hero').style.setProperty('--ln', color);
+  $('hlDot').style.background = color;
+  $('hlText').textContent = h.text || '等待数据';
+  var t = ov.today || {}, w = ov.week || {};
+  var bits = [];
+  if(num(t.focus_minutes) > 0){ bits.push('今天已专注 ' + fmtMin(t.focus_minutes)); }
+  if(num(w.focus_minutes) > 0){
+    bits.push('本周 ' + fmtMin(w.focus_minutes) + ' / ' + fmtMin(w.goal_minutes));
+  }
+  if(num(ov.streak_days) > 0){ bits.push('连续学习 ' + ov.streak_days + ' 天'); }
+  // 每个短语独立成块（不跨行断开），否则「连续学习 2 天」会被拆成两行
+  $('hlSub').innerHTML = bits.length
+    ? bits.map(function(b){ return '<span class="seg">' + esc(b) + '</span>'; }).join('<span class="sep">·</span>')
+    : '还没有足够数据，开始一次会话后这里会实时更新。';
+  $('hlSub').className = 'hsub hsub2';
+}
+
+/* ---------------------------------------------------------------- 提醒 */
+function renderAlerts(list, total){
+  var box = $('alerts'), items = list || [];
+  var n = num(total, items.length) || items.length;
+  $('alCount').textContent = n ? '共 ' + n + ' 条' : '';
+  if(!items.length){
+    box.innerHTML = '<div class="empty">目前没有需要处理的事。让他按自己的节奏学，别主动打扰。</div>';
+    return;
+  }
+  var tail = n > items.length
+    ? '<div class="hline" style="margin-top:8px;font-size:11.5px;color:var(--muted)">按重要度只显示前 ' +
+      items.length + ' 条，共 ' + n + ' 条。</div>'
+    : '';
+  box.innerHTML = items.map(function(a){
+    var lv = a.level || 'info';
+    return '<div class="al lv-' + esc(lv) + '"><div><b>' + esc(a.title) + '</b>' +
+      (a.detail ? '<p>' + esc(a.detail) + '</p>' : '') +
+      (a.action ? '<em>' + esc(a.action) + '</em>' : '') + '</div></div>';
+  }).join('') + tail;
+}
+
+/* ---------------------------------------------------------------- 今日 */
+function renderToday(t){
+  t = t || {};
+  $('tdDate').textContent = (t.date || '') + ' ' + (t.weekday || '');
+  var goal = num(t.goal_minutes, 1), focus = num(t.focus_minutes);
+  $('tdNums').textContent = Math.round(focus) + ' / ' + Math.round(goal) + ' 分钟';
+  var p = Math.max(0, Math.min(1, num(t.progress)));
+  $('tdBar').style.width = pct(p) + '%';
+  var chip = $('tdPct');
+  chip.textContent = t.reached ? '已达标' : pct(p) + '%';
+  chip.className = 'chip ' + (t.reached ? 'ok' : (pct(p) >= 60 ? '' : 'warn'));
+  var main, sub;
+  if(t.delta_minutes !== null && t.delta_minutes !== undefined){
+    var dl = Math.round(num(t.delta_minutes));
+    main = '较昨日同期' + (dl >= 0 ? '多 ' + dl : '少 ' + Math.abs(dl)) + ' 分钟' +
+      (num(t.sessions) ? ' · 共 ' + num(t.sessions) + ' 次会话' : '');
+  }else{
+    main = num(t.sessions) ? '今天共 ' + num(t.sessions) + ' 次会话' : '今天还没有开始学习';
+  }
+  sub = '已过白天 ' + pct(t.elapsed_ratio) + '%，按进度应到 ' + Math.round(num(t.pace_minutes)) + ' 分钟';
+  if(num(t.minutes) > 0){
+    sub += '；在学习上累计 ' + Math.round(num(t.minutes)) + ' 分钟，其中离开 ' +
+      Math.round(num(t.away_minutes)) + ' 分钟';
+  }
+  $('tdPace').innerHTML = '<span>' + esc(main) + '</span><span class="sm">' + esc(sub) + '</span>';
+  $('tdFocus').textContent = fmtMin(focus);
+  $('tdDist').textContent = fmtMin(t.distracted_minutes);
+  $('tdFat').textContent = fmtMin(t.fatigued_minutes);
+  $('tdAvg').textContent = fmtScore(t.avg_score);
+  LAST_TODAY = t;
+  renderHours(t);
+  if(!(OV && OV.live && OV.live.active)){ paintIdle(); }
+
+  var segs = [['专注', focus, 'var(--accent)'], ['分心', num(t.distracted_minutes), 'var(--alert)'],
+              ['疲劳', num(t.fatigued_minutes), 'var(--fatigued)'], ['离开', num(t.away_minutes), 'var(--muted)']];
+  var total = segs.reduce(function(a, s){ return a + s[1]; }, 0);
+  if(total <= 0){
+    $('stack').innerHTML = '<i style="width:100%;background:var(--line)"></i>';
+    $('legend').innerHTML = '<span>今日还没有可分解的时长</span>';
+  }else{
+    $('stack').innerHTML = segs.filter(function(s){ return s[1] > 0; }).map(function(s){
+      return '<i style="width:' + (s[1] / total * 100).toFixed(1) + '%;background:' + s[2] + '"></i>';
+    }).join('');
+    $('legend').innerHTML = segs.filter(function(s){ return s[1] > 0; }).map(function(s){
+      return '<span><s style="background:' + s[2] + '"></s>' + s[0] + ' ' + Math.round(s[1]) + ' 分</span>';
+    }).join('');
+  }
+}
+
+/* ---------------------------------------------------------------- 本周 */
+function renderWeek(w){
+  w = w || {};
+  var focus = num(w.focus_minutes), goal = num(w.goal_minutes, 1);
+  $('wkRange').textContent = w.label || '';
+  $('wkNums').textContent = Math.round(focus) + ' / ' + Math.round(goal) + ' 分钟';
+  var p = Math.max(0, Math.min(1, num(w.progress)));
+  $('wkBar').style.width = pct(p) + '%';
+  var chip = $('wkPct');
+  chip.textContent = w.reached ? '已达标' : pct(p) + '%';
+  var er = num(w.elapsed_ratio);
+  var behind = !w.reached && er >= 0.5 && p + 0.2 < er;
+  chip.className = 'chip ' + (w.reached ? 'ok' : (behind ? 'warn' : ''));
+  $('wkLeft').textContent = w.reached ? '已达成' : fmtMin(w.remaining_minutes);
+  $('wkPerDay').textContent = num(w.days_left) > 0 ? fmtMin(w.need_per_day) : '—';
+  $('wkDays').textContent = num(w.days_left) + ' 天';
+  $('wkActive').textContent = num(w.active_days) + ' 天';
+  var meta = [];
+  if(num(w.sessions) > 0){ meta.push('本周 ' + num(w.sessions) + ' 次会话'); }
+  if(w.avg_score !== null && w.avg_score !== undefined){ meta.push('平均专注分 ' + fmtScore(w.avg_score)); }
+  meta.push('本周已过 ' + pct(er) + '%');
+  if(num(w.days_left) === 0){ meta.push('今天是最后一天'); }
+  $('wkMeta').textContent = meta.join(' · ');
+  $('wkHint').textContent = w.reached
+    ? '本周目标已经达成（专注 ' + Math.round(focus) + ' 分钟）。剩下的时间安排复盘和休息，别再加码。'
+    : (num(w.days_left) > 0
+        ? '每天 ' + Math.round(num(w.need_per_day)) + ' 分钟即可达成；提示「今天做 2 个番茄」比说「多学点」有用。'
+        : '本周只剩今天，把剩余 ' + Math.round(num(w.remaining_minutes)) + ' 分钟拆成两段更容易完成。');
+}
+
+/* ---------------------------------------------------------------- 计划 */
+function renderPlan(p){
+  p = p || {};
+  var box = $('plan');
+  $('planMeta').textContent = p.exists
+    ? (num(p.done) + '/' + num(p.total) + ' 已完成' + (p.stale ? ' · 已过期' : ''))
+    : '未生成';
+  if(!p.exists || !(p.items || []).length){
+    box.innerHTML = '<div class="empty">今天还没有定计划。' +
+      '<a href="/coach">去「AI 教练」一键生成</a>，' +
+      '孩子勾选后这里会同步打钩。</div>';
+    return;
+  }
+  box.innerHTML = (p.items || []).map(function(it){
+    return '<div class="pit ' + (it.done ? 'done' : '') + '">' +
+      '<span class="bx ' + (it.done ? 'on' : '') + '">' + (it.done ? '✓' : '') + '</span>' +
+      '<span class="tx">' + esc(it.text) + '</span>' +
+      '<span class="chip" style="flex:none">' + esc(it.tag || '任务') + '</span></div>';
+  }).join('') +
+    (p.stale ? '<div class="hline" style="margin-top:8px;font-size:11.5px;color:var(--warn)">计划不是今天的，' +
+      '建议去「AI 教练」重新生成。</div>' : '') +
+    (p.note ? '<div class="hline" style="margin-top:8px;font-size:11.5px;color:var(--muted)">' + esc(p.note) + '</div>' : '') +
+    (p.created_text ? '<div class="hline" style="margin-top:6px;font-size:11.5px;color:var(--muted)">' +
+      esc(p.created_text) + '</div>' : '');
+}
+
+/* ---------------------------------------------------------------- 建议 */
+function renderTips(list){
+  var box = $('tips');
+  if(!(list || []).length){
+    box.innerHTML = '<div class="empty">积累一些数据后，这里会给出针对性的沟通建议。</div>';
+    return;
+  }
+  box.innerHTML = list.map(function(t){
+    return '<div class="tip lv-' + esc(t.tone || 'info') + '"><b><span class="pd"></span>' +
+      esc(t.title) + '</b><p>' + esc(t.detail) + '</p></div>';
+  }).join('');
+}
+
+/* ---------------------------------------------------------------- 徽章与趋势 */
+function renderBadges(b, streak){
+  b = b || {};
+  var next = b.next || null;
+  $('badgeCount').textContent = num(b.earned) + ' / ' + num(b.total) + ' 已获得';
+  var cells = [
+    ['已获得', num(b.earned) + ' / ' + num(b.total)],
+    ['连续学习', num(streak) + ' 天'],
+    ['下一枚', next ? next.name : '全部解锁'],
+    ['距离解锁', next ? pct(next.progress) + '%' : '—']
+  ];
+  $('badges').innerHTML = cells.map(function(c){
+    return '<div class="bd"><div class="n">' + esc(c[0]) + '</div><div class="v">' + esc(c[1]) + '</div></div>';
+  }).join('');
+  var names = (b.names || []).map(function(x){ return typeof x === 'string' ? x : (x && x.name) || ''; })
+    .filter(function(x){ return x; });
+  $('badgeNames').textContent = names.length
+    ? '已获得：' + names.join(' · ')
+    : '还没有解锁徽章，先从「首次专注 25 分钟」开始。';
+  $('badgeNext').textContent = next
+    ? '「' + next.name + '」' + (num(next.target) > 0
+        ? Math.round(num(next.value)) + ' / ' + Math.round(num(next.target)) + ' ' + (next.unit || '')
+        : '') + (next.desc ? ' · ' + next.desc : '')
+    : '全部徽章已解锁，可以一起回顾一下都是怎么拿到的。';
+}
+
+function renderTrend(days, best){
+  var box = $('trend'), list = days || [];
+  if(!list.length){
+    box.innerHTML = '<div class="empty" style="width:100%">暂无历史数据</div>';
+    $('bestHour').textContent = '';
+    return;
+  }
+  box.innerHTML = list.map(function(d){
+    var h = Math.max(3, Math.round(num(d.ratio) * 64));
+    var sc = d.avg_score;
+    var color = sc === null || sc === undefined ? '' :
+      (num(sc) >= 75 ? 'background:var(--ok)' : (num(sc) >= 60 ? 'background:var(--info)' :
+        (num(sc) >= 45 ? 'background:var(--warn)' : 'background:var(--alert)')));
+    return '<div class="td ' + (d.is_today ? 'now' : '') + '" title="' +
+      esc((d.date || '') + ' · 学习 ' + Math.round(num(d.minutes)) + ' 分钟 · 专注 ' +
+          Math.round(num(d.focus_minutes)) + ' 分钟 · 均分 ' + fmtScore(d.avg_score)) + '">' +
+      '<span class="tv">' + Math.round(num(d.focus_minutes)) + '</span>' +
+      '<div class="tb" style="height:' + h + 'px;' + color + '"></div>' +
+      '<span class="tl">' + esc(String(d.label || '').slice(-1) || '·') + '</span></div>';
+  }).join('');
+  $('bestHour').textContent = best
+    ? '黄金时段 ' + best.hour + ':00-' + (num(best.hour) + 1) + ':00' +
+      (best.avg_score === null || best.avg_score === undefined ? '' : ' · 均分 ' + fmtScore(best.avg_score))
+    : '积累更多数据后显示黄金时段';
+}
+
+/* ---------------------------------------------------------------- 数据加载 */
+function setSync(ok){
+  var el = $('sync');
+  el.className = 'sync' + (ok ? '' : ' bad');
+  el.title = ok ? '数据已同步' : '有数据没取到，正在重试';
+}
+
+var SRC_FAIL = {overview: false, live: false, report: false};
+var SRC_NAME = {overview: '总览', live: '实时状态', report: '日报'};
+var CHIP_BASE = {focused: '专注中', distracted: '分心', fatigued: '疲劳', away: '离开', unknown: '学习中'};
+function syncPaint(){
+  var bad = [];
+  Object.keys(SRC_FAIL).forEach(function(k){ if(SRC_FAIL[k]){ bad.push(SRC_NAME[k]); } });
+  setSync(!bad.length);
+  var bar = $('netBar');
+  if(!bar){ return; }
+  bar.className = 'netbar' + (bad.length ? ' on' : '');
+  if(bad.length){
+    $('netTxt').textContent = bad.join('、') + ' 没取到，当前显示的是上一次的数据';
+  }
+}
+function srcFail(k){ SRC_FAIL[k] = true; syncPaint(); }
+function srcOk(k){ if(SRC_FAIL[k]){ SRC_FAIL[k] = false; } syncPaint(); }
+
+function renderAll(ov){
+  OV = ov;
+  $('asOf').textContent = ov.as_of || '';
+  var prof = ov.profile || {};
+  $('childName').textContent = prof.name || '孩子';
+  TARGET_SCORE = num(prof.target_score, 75);
+  paintHero(ov);
+  paintLive(ov.live);
+  renderAlerts(ov.alerts, ov.alert_total);
+  renderToday(ov.today);
+  renderWeek(ov.week);
+  renderPlan(ov.plan);
+  renderTips(ov.tips);
+  renderBadges(ov.badges, ov.streak_days);
+  renderTrend(ov.days, ov.best_hour);
+}
+
+async function loadOverview(){
   try{
-    const a = await (await fetch('/api/achievements')).json();
-    document.getElementById('ach-count').textContent = a.earned + ' / ' + a.total;
-    document.getElementById('badges').innerHTML = (a.badges||[]).map(b => `
-      <div class="b ${b.earned?'on':''}">
-        <div class="n">${b.earned?'★ ':''}${esc(b.name)}</div>
-        <div class="p"><i style="width:${Math.round(b.progress*100)}%"></i></div>
-        <div class="s">${b.value} / ${b.target} ${b.unit}</div>
-      </div>`).join('');
-    const w = a.week||{};
-    document.getElementById('week').textContent =
-      `连续学习 ${a.streak_days} 天 · 本周专注 ${fmtMin(w.focus_minutes)} / ${fmtMin(w.goal_minutes)}（${Math.round((w.progress||0)*100)}%）· 今日 ${fmtMin(a.today_focus_minutes)}`;
-  }catch(e){}
+    var r = await fetch('/api/parent/overview', {cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    var d = await r.json();
+    if(!d || d.ok === false) throw new Error((d && d.error) || 'bad payload');
+    renderAll(d);
+    srcOk('overview');
+  }catch(e){
+    srcFail('overview');
+    if(!OV){ $('hlText').textContent = '总览读取失败'; 
+      $('hlSub').textContent = '后端可能还没启动，或 /api/parent/overview 返回异常。点上方「重试」。'; }
+  }
+}
+
+async function loadLive(){
+  try{
+    var r = await fetch('/api/live', {cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    var d = await r.json();
+    var snap = d.session || d;
+    if(!snap || typeof snap !== 'object') throw new Error('返回为空');
+    srcOk('live');
+    paintLive(normSnap(snap));
+  }catch(e){
+    srcFail('live');
+    // 不再假绿：明确告诉家长「此刻的状态拿不到」，而不是让旧数字继续冒充实时
+    var chip = $('activeChip');
+    chip.textContent = '实时同步中断';
+    chip.className = 'chip warn';
+    chip.title = e.message || '实时接口不可用';
+  }
 }
 
 async function loadReport(){
+  var el = $('report');
+  el.style.cursor = '';
+  el.onclick = null;
   try{
-    const r = await (await fetch('/api/report/daily')).json();
-    document.getElementById('report').textContent = r.text || '今日暂无数据';
-    // 今日汇总：同一份数据填充（省一次请求）
-    document.getElementById('tdDur').textContent = fmtMin(r.duration_minutes);
-    document.getElementById('tdFocus').textContent = fmtMin(r.focus_minutes);
-    document.getElementById('tdAvg').textContent =
-      r.avg_score != null ? Number(r.avg_score).toFixed(1) : '--';
-    document.getElementById('tdRisk').textContent = (r.risk_events || 0) + ' 次';
-    document.getElementById('tdSub').textContent = r.sessions > 0
-      ? '共 ' + r.sessions + ' 个会话 · 分心 ' + fmtMin(r.distracted_minutes)
-        + ' · 娱乐 ' + fmtMin(r.fun_minutes || 0) + ' · 困惑提醒 ' + (r.confusion_events || 0) + ' 次'
-      : '今日暂无学习记录';
-  }catch(e){ document.getElementById('report').textContent = '日报加载失败'; }
-}
-
-async function loadTrend(){
-  try{
-    const data = await (await fetch('/api/analytics/overview?days=14')).json();
-    const daily = data.daily || [];
-    const box = document.getElementById('trend');
-    if(!daily.length){ box.innerHTML = '<div class="week">暂无历史数据</div>'; return; }
-    const cur = daily.slice(-7), prev = daily.slice(0, 7);
-    box.innerHTML = cur.map(d => {
-      const v = d.avg_score;
-      const hpx = v == null ? 3 : Math.max(4, v / 100 * 74);
-      const color = v == null ? 'var(--line)' : (v >= 75 ? 'var(--ok)' : v >= 60 ? 'var(--accent)' :
-                    v >= 45 ? 'var(--warn)' : 'var(--alert)');
-      const tip = d.label + (v == null ? ' 无数据' : ' · ' + v + ' 分 · 专注 '
-        + Math.round(d.focus_minutes || 0) + ' 分钟');
-      return '<div class="tday" title="' + tip + '"><div class="tb" style="height:' +
-        hpx + 'px;background:' + color + '"></div><div class="tl">' +
-        (d.label || '').slice(3) + '</div></div>';
-    }).join('');
-    // 打卡点：单日专注 ≥10 分钟记一次（与小组打卡同口径）
-    document.getElementById('dots').innerHTML = cur.map(d =>
-      '<div class="dt"><i class="' + ((d.focus_minutes || 0) >= 10 ? 'on' : '') + '"></i>' +
-      Math.round(d.focus_minutes || 0) + '分</div>').join('');
-    // 黄金时段提示
-    const bh = (data.totals || {}).best_hour;
-    const tipEl = document.getElementById('trendTip');
-    if (bh != null) {
-      tipEl.textContent = '黄金时段 ' + String(bh).padStart(2, '0') + ':00-' +
-        String(bh + 1).padStart(2, '0') + ':00，重要任务可安排在此时段 · 单日专注 ≥10 分钟记一次打卡';
-    } else {
-      tipEl.textContent = '单日专注 ≥10 分钟记一次打卡 · 继续积累后显示黄金时段';
-    }
-    // 本周 vs 上周
-    const sum = arr => arr.reduce((a, d) => a + (d.focus_minutes || 0), 0);
-    const cf = sum(cur), pf = sum(prev);
-    document.getElementById('wFocusMin').textContent = Math.round(cf);
-    const delta = pf > 0 ? Math.round((cf - pf) / pf * 100) : null;
-    const dEl = document.getElementById('wDelta');
-    if (delta == null) {
-      dEl.textContent = pf > 0 ? '--' : '新一周';
-      dEl.style.color = 'var(--accent-2)';
-    } else {
-      dEl.textContent = (delta >= 0 ? '+' : '') + delta + '%';
-      dEl.style.color = delta >= 0 ? 'var(--ok)' : 'var(--warn)';
-    }
-    const scored = cur.filter(d => d.avg_score != null && (d.minutes || 0) >= 1);
-    const avg = scored.length
-      ? (scored.reduce((a, d) => a + d.avg_score * d.minutes, 0) /
-         scored.reduce((a, d) => a + d.minutes, 0)).toFixed(1) : '--';
-    document.getElementById('wAvgScore').textContent = avg;
-    document.getElementById('vsSub').textContent = pf > 0
-      ? '上周专注 ' + Math.round(pf) + ' 分钟 · ' + (delta == null ? '' :
-        (delta >= 0 ? '本周继续保持，目标再 +10%' : '本周有所回落，试试恢复固定学习时段'))
-      : '上周暂无数据，本周记录将作为对比基线';
-  }catch(e){ /* 趋势加载失败保持占位 */ }
+    var r = await fetch('/api/report/daily', {cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    var d = await r.json();
+    if(!d || d.ok === false) throw new Error((d && d.detail) || 'bad payload');
+    el.textContent = d.text || '今天还没有生成日报，等孩子有学习记录后自动生成。';
+    srcOk('report');
+  }catch(e){
+    srcFail('report');
+    el.textContent = '日报读取失败（' + (e.message || '网络异常') + '）。点这里重试。';
+    el.style.cursor = 'pointer';
+    el.onclick = function(){ loadReport(); };
+  }
 }
 
 async function sendReport(){
-  const err = document.getElementById('err');
-  err.textContent = '';
+  var msg = $('sendMsg'), btn = $('btnSend');
+  if(btn.disabled){ return; }
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  msg.className = 'msg';
+  msg.textContent = '正在发送…';
   try{
-    const r = await fetch('/api/report/daily/send', {method:'POST',
+    var r = await fetch('/api/report/daily/send', {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({channel:'auto'})});
-    const d = await r.json();
-    if(!r.ok) throw new Error(d.detail || ('HTTP '+r.status));
-    err.style.color = 'var(--accent-2)';
-    err.textContent = '已发送（' + (d.channels||[]).join(' + ') + '）';
-  }catch(e){ err.style.color = 'var(--chip-alert-txt)'; err.textContent = e.message; }
-}
-
-refresh(); loadAch(); loadReport(); loadTrend(); loadWeekly();
-setInterval(refresh, 2000);
-setInterval(loadAch, 30000);
-setInterval(loadReport, 60000);
-setInterval(loadTrend, 60000);
-setInterval(loadWeekly, 300000);
-
-async function loadWeekly(){
-  try{
-    const w = await (await fetch('/api/weekly')).json();
-    const strip = s => String(s || '').replace(/<[^>]+>/g, '');
-    const lines = (w.sentences || []).slice(0, 4).map(s => '· ' + strip(s));
-    const tip = (w.tips || [])[0];
-    if (tip) lines.push('建议：' + strip(tip[1] || tip));
-    document.getElementById('wkSummary').textContent =
-      lines.length ? lines.join('
-') : '本周暂无学习记录';
-    document.getElementById('wkStreak').textContent =
-      w.streak_days ? '连续学习 ' + w.streak_days + ' 天' : '';
+    var d = await r.json();
+    if(!r.ok) throw new Error(d.detail || ('HTTP ' + r.status));
+    msg.textContent = '已发送（' + ((d.channels || []).join(' + ') || '默认渠道') + '）';
   }catch(e){
-    document.getElementById('wkSummary').textContent = '周报加载失败';
+    msg.className = 'msg err';
+    msg.textContent = '发送失败：' + (e.message || '网络异常');
+  }finally{
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
   }
 }
+
+/* ---------------------------------------------------------------- 设置抽屉 */
+var SETTINGS = null;
+
+var SHEET_OPEN = false;
+var LAST_FOCUS = null;
+
+function sheetFocusables(){
+  return [].slice.call($('sheet').querySelectorAll('input,button,select,textarea,a[href]'))
+    .filter(function(el){ return !el.disabled && el.offsetParent !== null; });
+}
+
+function openSheet(){
+  LAST_FOCUS = document.activeElement;
+  SHEET_OPEN = true;
+  $('mask').classList.add('on');
+  $('sheet').classList.add('on');
+  $('sheet').removeAttribute('inert');
+  $('sheet').setAttribute('aria-hidden', 'false');
+  document.body.classList.add('lock');
+  loadSettings();
+  setTimeout(function(){ var f = $('setName'); if(f && f.offsetParent !== null){ f.focus(); } }, 80);
+}
+
+function closeSheet(){
+  if(!SHEET_OPEN){ return; }
+  SHEET_OPEN = false;
+  var back = LAST_FOCUS;
+  if(!back || back === document.body || back === document.documentElement){ back = $('btnSet'); }
+  if(back && typeof back.focus === 'function'){ back.focus(); }
+  $('mask').classList.remove('on');
+  $('sheet').classList.remove('on');
+  $('sheet').setAttribute('aria-hidden', 'true');
+  $('sheet').setAttribute('inert', '');
+  document.body.classList.remove('lock');
+}
+
+async function loadSettings(){
+  var btn = $('btnSave'), msg = $('setMsg');
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  try{
+    var r = await fetch('/api/parent/settings', {cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    var d = await r.json();
+    if(!d || d.ok === false) throw new Error((d && d.detail) || 'bad payload');
+    SETTINGS = d.settings || {};
+    fillForm();
+    btn.disabled = false;
+  }catch(e){
+    SETTINGS = null;
+    fillForm();
+    msg.className = 'msg err';
+    msg.textContent = '读取设置失败（' + (e.message || '网络异常') + '）。为避免用默认值覆盖你原来的偏好，保存已暂时禁用；关掉抽屉后重开可重试。';
+  }finally{
+    btn.removeAttribute('aria-busy');
+  }
+}
+
+function fillForm(){
+  var s = SETTINGS || {};
+  var p = (OV && OV.profile) || {};
+  $('setName').value = s.parent_child_name || '';
+  $('setDaily').value = (s.parent_daily_goal_minutes === undefined || s.parent_daily_goal_minutes === null)
+    ? '' : String(s.parent_daily_goal_minutes);
+  $('setScore').value = String(num(s.parent_target_score, num(p.target_score, 75)));
+  var qs = String(s.parent_quiet_hours || '');
+  var q = (p.quiet_hours || {});
+  var q1 = '', q2 = '';
+  if(/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(qs)){ q1 = qs.split('-')[0]; q2 = qs.split('-')[1]; }
+  $('setQStart').value = q1 || q.start || '';
+  $('setQEnd').value = q2 || q.end || '';
+  $('setAlerts').checked = s.parent_alerts_enabled === undefined ? true : !!s.parent_alerts_enabled;
+  var st = [];
+  if(p.in_quiet){ st.push('现在处于免打扰时段（' + (q1 || q.start || '') + '—' + (q2 || q.end || '') + '），学习类提醒已降级。'); }
+  if(!$('setAlerts').checked){ st.push('提醒总开关已关闭：家长端仍会显示数据，但不会再推提醒。'); }
+  $('setState').textContent = st.join(' ');
+  $('setMsg').className = 'msg';
+  $('setMsg').textContent = '';
+  // 填 0 时折算出"当前真正生效"的每日目标，家长才知道 0 意味着多少分钟
+  var eff = num(p.daily_goal_minutes);
+  $('setDailyHint').textContent = num(s.parent_daily_goal_minutes) > 0
+    ? '当前生效：每天 ' + Math.round(eff) + ' 分钟（本周目标 ' + Math.round(num(p.weekly_goal_minutes)) + ' 分钟）。'
+    : '当前按「每周目标 ÷ 7」折算：每天 ' + Math.round(eff) + ' 分钟（本周目标 ' +
+      Math.round(num(p.weekly_goal_minutes)) + ' 分钟）。';
+}
+
+function hmOk(v){ return /^([01]?\d|2[0-3]):[0-5]\d$/.test(v); }
+
+async function saveSettings(ev){
+  if(ev && ev.preventDefault){ ev.preventDefault(); }
+  var msg = $('setMsg'), btn = $('btnSave');
+  if(btn.disabled){ return; }
+  function bad(t){ msg.className = 'msg err'; msg.textContent = t; return false; }
+
+  var name = $('setName').value.trim();
+  var dailyRaw = $('setDaily').value.trim();
+  var scoreRaw = $('setScore').value.trim();
+  var q1 = $('setQStart').value.trim(), q2 = $('setQEnd').value.trim();
+
+  if(dailyRaw !== '' && !/^\d+$/.test(dailyRaw)){ return bad('每日目标请填整数分钟；留空表示按「每周目标 ÷ 7」折算。'); }
+  if(dailyRaw !== '' && num(dailyRaw) > 600){ return bad('每日目标不要超过 600 分钟。'); }
+  if(scoreRaw !== '' && !/^\d+$/.test(scoreRaw)){ return bad('期望平均分请填 0-100 的整数。'); }
+  if(scoreRaw !== '' && num(scoreRaw) > 100){ return bad('期望平均分不要超过 100。'); }
+  if((q1 === '') !== (q2 === '')){ return bad('免打扰时段要么两端都填，要么都留空；只填一端会被当成没设置。'); }
+  if(q1 && !hmOk(q1)){ return bad('开始时间请按 24 小时制填，例如 22:00。'); }
+  if(q2 && !hmOk(q2)){ return bad('结束时间请按 24 小时制填，例如 07:00。'); }
+  if(q1 && q1 === q2){ return bad('开始与结束时间相同，等于没有免打扰时段。'); }
+
+  var body = {
+    parent_child_name: name,
+    parent_quiet_hours: (q1 && q2) ? q1 + '-' + q2 : '',
+    parent_alerts_enabled: !!$('setAlerts').checked
+  };
+  if(dailyRaw !== ''){ body.parent_daily_goal_minutes = Math.round(num(dailyRaw)); }
+  if(scoreRaw !== ''){ body.parent_target_score = Math.round(num(scoreRaw)); }
+
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  msg.className = 'msg';
+  msg.textContent = '正在保存…';
+  try{
+    var r = await fetch('/api/parent/settings', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    var d = await r.json();
+    if(!r.ok || d.ok === false) throw new Error((d && d.detail) || ('HTTP ' + r.status));
+    SETTINGS = d.settings || body;
+    fillForm();                        // 用服务端归一后的值回填，家长看到的就是真正生效的口径
+    msg.className = 'msg';
+    msg.textContent = '已保存：目标与提醒口径已更新（本页可直接看到结果）。';
+    await loadOverview();
+  }catch(e){
+    bad('保存失败：' + (e.message || '网络异常'));
+  }finally{
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+  }
+}
+
+/* ---------------------------------------------------------------- 事件绑定 */
+/* 同一接口不会并发重复拉取：慢网络下不会堆积请求 */
+var GUARD = {};
+function guard(key, fn){
+  return async function(){
+    if(GUARD[key]){ return; }
+    GUARD[key] = true;
+    try{ await fn(); }catch(e){ /* 各 loader 自己渲染失败态 */ }
+    finally{ GUARD[key] = false; }
+  };
+}
+var refreshOverview = guard('overview', loadOverview);
+var refreshLive = guard('live', loadLive);
+var refreshReport = guard('report', loadReport);
+
+var BUSY = false;
+async function refreshAll(){
+  if(BUSY){ return; }
+  BUSY = true;
+  var b = $('btnRefresh');
+  b.disabled = true;
+  b.setAttribute('aria-busy', 'true');
+  try{
+    await refreshOverview();
+    await refreshLive();
+    await refreshReport();
+  }finally{
+    BUSY = false;
+    b.disabled = false;
+    b.removeAttribute('aria-busy');
+    var t = Date.now();
+    if(t - (refreshAll.last || 0) < 900){ /* 连点保护 */ }
+    refreshAll.last = t;
+  }
+}
+
+$('btnRefresh').addEventListener('click', refreshAll);
+$('btnRetry').addEventListener('click', refreshAll);
+$('btnSet').addEventListener('click', openSheet);
+$('btnClose').addEventListener('click', closeSheet);
+$('mask').addEventListener('click', closeSheet);
+$('setForm').addEventListener('submit', saveSettings);
+$('btnSend').addEventListener('click', sendReport);
+
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && SHEET_OPEN){ closeSheet(); return; }
+  if(e.key !== 'Tab' || !SHEET_OPEN){ return; }
+  var f = sheetFocusables();
+  if(!f.length){ return; }
+  var first = f[0], last = f[f.length - 1];
+  if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+  else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+});
+
+var timers = [];
+function startTimers(){
+  stopTimers();
+  timers.push(setInterval(refreshOverview, 15000));
+  timers.push(setInterval(refreshLive, 3000));
+  timers.push(setInterval(refreshReport, 120000));
+}
+function stopTimers(){
+  timers.forEach(function(t){ clearInterval(t); });
+  timers = [];
+}
+document.addEventListener('visibilitychange', function(){
+  if(document.hidden){ stopTimers(); }
+  else{ refreshOverview(); refreshLive(); startTimers(); }
+});
+window.addEventListener('online', refreshAll);
+window.addEventListener('offline', function(){ srcFail('live'); });
+
+refreshAll();
+startTimers();
 </script>
-</div>
 <div id="app" style="display:contents"></div>
 <script type="module" src="./main.js"></script>
 </body></html>

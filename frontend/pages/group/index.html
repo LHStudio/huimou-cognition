@@ -86,7 +86,13 @@ label.nl { display:inline-block; margin:6px 0; color:var(--text); font-size:13.5
 <p class="meta">同一 WiFi 多人学习排名 · 只同步数值（分数/状态/时长），不同步画面</p>
 <div id="panel"></div>
 <script>
-const INIT_CODE = decodeURIComponent((location.pathname.split("/").pop() || "").trim()) || "";
+// 分享链接可能被截断（/group/%E0%A4%A），decodeURIComponent 抛 URIError 会中断整页脚本→白屏，这里兜底空串
+let INIT_CODE = "";
+try {
+  INIT_CODE = decodeURIComponent((location.pathname.split("/").pop() || "").trim()) || "";
+} catch (e) { INIT_CODE = ""; }
+// 只接受 ASCII 字母数字小组码（/group 页面本身的段名不是小组码）
+if (!/^[A-Za-z0-9]{4,12}$/.test(INIT_CODE) || INIT_CODE.toLowerCase() === "group") INIT_CODE = "";
 const panel = document.getElementById('panel');
 let scanning = false;
 let idleMode = false;

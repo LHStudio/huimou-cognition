@@ -77,7 +77,7 @@ function scoreTrend(rows, w = 640, h = 120) {
     '" r="3" fill="var(--card)" stroke="var(--accent)" stroke-width="2"/>').join('')
   const first = seq[0], last = seq[seq.length - 1], best = Math.max(...seq)
   return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto">' +
-    '<polygon points="' + area + '" fill="var(--ver-bg)"/>' +
+    '<path d="' + area + '" fill="var(--ver-bg)" stroke="none"/>' +
     '<polyline points="' + line + '" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linejoin="round"/>' +
     dots +
     '<text x="' + pts[0][0].toFixed(1) + '" y="' + (h - 10) + '" text-anchor="start" font-size="11" fill="var(--dim)">首次 ' + first.toFixed(1) + '</text>' +
@@ -326,19 +326,37 @@ function askCoach(sid) {
   }).finally(() => { btn.disabled = false })
 }
 
-onMounted(async () => {
+// 严格取数：非 2xx 或 ok:false 一律视为失败，不能退化成「暂无评价」
+const getJson = async (url) => {
+  const r = await fetch(url, { cache: 'no-store' })
+  if (!r.ok) throw new Error('HTTP ' + r.status)
+  const d = await r.json()
+  if (d && d.ok === false) throw new Error(d.error || '返回异常')
+  return d
+}
+
+async function loadEval() {
   const host = document.getElementById('evalBody')
   if (!host) return
   host.innerHTML = '<div class="empty-box"><p>加载中…</p></div>'
   let rows = [], latest = null
   try {
-    const [r1, r2] = await Promise.all([
-      fetch('/api/evaluation').then(r => r.json()),
-      fetch('/api/evaluation/current').then(r => r.json()),
+    const [d1, d2] = await Promise.all([
+      getJson('/api/evaluation'),
+      getJson('/api/evaluation/current'),
     ])
-    if (r1 && r1.ok) rows = r1.evaluations || []
-    if (r2 && r2.ok) latest = r2.evaluation || null
-  } catch (e) { host.innerHTML = '<div class="empty-box"><p>加载失败：' + esc(e.message) + '</p></div>'; return }
+    rows = (d1 && d1.evaluations) || []
+    latest = (d2 && d2.evaluation) || null
+  } catch (e) {
+    // 请求失败与「确实没有评价」必须区分：失败给出可点击重试
+    host.innerHTML = '<div class="empty-box" id="evalErrBox" style="cursor:pointer">' +
+      '<p>读取评价失败，点此重试</p>' +
+      '<p class="hint">' + esc((e && e.message) || '网络异常') + '</p>' +
+      '<p><button type="button" class="btn" id="evalRetry">重试</button></p></div>'
+    const box = document.getElementById('evalErrBox')
+    if (box) box.onclick = () => loadEval()
+    return
+  }
   host.innerHTML = buildBody(rows, latest)
   fillCmpSel()
   const btn = document.getElementById('coachBtn')
@@ -346,5 +364,7 @@ onMounted(async () => {
   const sid = (latest && latest.session_id) || ''
   if (btn) btn.onclick = () => askCoach(sid)
   if (input) input.addEventListener('keydown', e => { if (e.key === 'Enter') askCoach(sid) })
-})
+}
+
+onMounted(() => loadEval())
 </script>

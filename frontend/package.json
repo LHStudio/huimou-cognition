@@ -2,7 +2,7 @@
   "name": "huimou-frontend",
   "private": true,
   "type": "module",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "慧眸认知 · 统一前端工程（Vue 3 + Vite MPA + Pinia 构建到 static/app/）",
   "description_en": "Unified frontend MPA for huimou-cognition",
   "scripts": {

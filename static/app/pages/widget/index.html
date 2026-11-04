@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <title>慧眸认知 · 状态卡片</title>
-<link rel="stylesheet" href="/static/css/pages.css?v=1.12.0">
+<link rel="stylesheet" href="/static/css/pages.css?v=1.13.0">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
@@ -26,7 +26,7 @@ a{color:var(--accent);text-decoration:none;font-size:11px}
   <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-C4RnEp32.js">
 <script>(function(){var t=null,q=null;try{t=localStorage.getItem("hm-theme")}catch(e){}try{q=new URLSearchParams(location.search).get("theme");if(q!=="light"&&q!=="dark")q=null}catch(_){}if(q){t=q}else if(t!=="light"&&t!=="dark"){try{t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(_){t="dark"}}document.documentElement.setAttribute("data-theme",t);function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}setMeta(t);})();</script>
 </head><body>
-<div class="card">
+<div class="card" id="wcard" title="点击重新读取">
   <div class="ring" id="ring"><b id="score">--</b></div>
   <div style="flex:1;min-width:0">
     <div class="t1"><span class="dot" id="dot"></span><span id="state">等待学习</span>
@@ -39,7 +39,9 @@ a{color:var(--accent);text-decoration:none;font-size:11px}
 const C = {focused:'var(--accent)', distracted:'var(--alert)', fatigued:'var(--warn)', away:'var(--muted)', unknown:'var(--dim)'};
 async function refresh(){
   try{
-    const h = await (await fetch('/api/live')).json();
+    const resp = await fetch('/api/live', {cache:'no-store'});
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const h = await resp.json();
     const s = h.session||{};
     const sc = Math.round(s.score||0), st = s.state||'unknown', col = C[st]||'var(--dim)';
     score.textContent = sc;
@@ -59,14 +61,21 @@ async function refresh(){
     try{ parent.postMessage({type:'huimou:state', score:sc, state:st,
       state_label:s.state_label||'', risk:(f.risk==null?null:f.risk),
       expression:(e.label_cn||''), active:!!s.session_active}, '*'); }catch(e2){}
-  }catch(e){}
+  }catch(e){
+    score.textContent = '--';
+    state.textContent = '读取失败';
+    dot.className = 'dot';
+    ring.style.background = 'conic-gradient(var(--line) 0deg, var(--line) 0deg)';
+    sub2.innerHTML = '<span class="danger">读取失败，点此重试</span>';
+  }
 }
 // 兼容不同浏览器：用 id 直接引用
 const ring = document.getElementById('ring'), score = document.getElementById('score');
 const state = document.getElementById('state'), dot = document.getElementById('dot');
 const sub2 = document.getElementById('sub'), pomo = document.getElementById('pomo');
 refresh(); setInterval(refresh, 2000);
+document.getElementById('wcard').addEventListener('click', () => refresh());
 </script>
 <div id="app" style="display:contents"></div>
-<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});})();</script>
+<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});function hmNavCenter(){var nv=document.querySelector(".topnav");if(!nv)return;var ac=nv.querySelector("a.active");if(ac&&nv.scrollWidth>nv.clientWidth){nv.scrollLeft=Math.max(0,ac.offsetLeft-nv.clientWidth/2+ac.offsetWidth/2)}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",hmNavCenter)}else{hmNavCenter()}})();</script>
 </body></html>
