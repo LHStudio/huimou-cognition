@@ -35,6 +35,8 @@ dependencies = [
     "mediapipe>=1.1,<2",
     # 桌面应用原生窗口（run_app.py 默认使用；缺失时自动回退 Edge/Chrome App 模式）
     "pywebview>=6.2,<7",
+    # 桌面悬浮窗抗锯齿渲染（Pillow 预渲染位图 + ImageTk 单次上屏）
+    "pillow>=11,<13",
 ]
 
 [project.optional-dependencies]

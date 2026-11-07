@@ -16,6 +16,10 @@ DEFAULTS = {
     "demo_panel": False,
     # 桌面悬浮窗：run_app.py 启动时读取，置顶小球实时显示分数（重启应用后生效）
     "floating": False,
+    # 悬浮窗上次拖动位置 "x,y"（物理像素，多屏虚拟桌面坐标）；空表示用默认右上角
+    "floating_pos": "",
+    # 悬浮窗不透明度（百分比 55~100）：右键菜单可调，弱化置顶窗口对内容的遮挡
+    "floating_alpha": 100,
     # AI 大模型（DeepSeek 等 OpenAI 兼容端点）：设置页可改，覆盖 .env 同名变量；
     # API key 为敏感信息，API 层脱敏（读取只返回是否已设置），文件不进版本库
     "llm_base_url": "",

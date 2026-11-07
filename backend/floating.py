@@ -1,51 +1,74 @@
-"""桌面悬浮窗：置顶小圆球实时显示注意力分数（零依赖，tkinter 标准库实现）。
+"""桌面悬浮窗：置顶显示注意力分数（圆形球 + 可展开详情面板）。
 
-形态与交互（用户口径）：
-  · 圆形小窗悬浮在所有应用顶部（网课/写作业时一直可见当前分数）
-  · 单击圆球 → 展开竖排详情小面板（分数/状态/时长/番茄钟/目标/表情/键鼠/风险）
-  · 详情面板双击 → 重新打开完整仪表盘主窗口；面板右上「—」单击收起
-  · 圆球可按住拖动换位置；右键菜单：回主界面 / 收起 / 退出悬浮窗
+形态与交互：
+  · 圆形球置顶悬浮，实时显示分数与状态（颜色随状态变化），可拖动换位置
+  · 单击圆球 → 展开面板：分数 / 状态 / 时长 / 番茄钟 / 目标 / 表情 / 键鼠 / 桌面 / 风险，
+    并提供「开始学习 / 结束学习」「开始番茄 / 停止番茄」「打开主界面」等操作
+  · 面板右上「—」收起；双击面板空白处回主界面；右键菜单（回主界面 / 展开收起 / 重置位置 / 退出）
+
+抗闪烁设计（v1.14.0 重写）：
+  · 弃用 tkinter 的 -transparentcolor 抠色方案——它每次重绘都要先刷满键色再画内容，
+    中间帧必然露出键色，是可感知闪烁的根因。改用 Windows SetWindowRgn 在系统层裁剪
+    成圆形 / 圆角形状（backend/floating_win.py），tk 正常绘制即无中间帧。
+  · 全部视觉用 Pillow 预渲染成单张位图，一次 itemconfigure 上屏，替代 N 次
+    itemconfigure（旧实现的每行数值各自重绘）。
+  · 渲染做值门限：圆球分数取整、面板文本变化才重绘；番茄钟运行中每秒最多一次。
+  · 窗口尺寸固定（球/面板同窗），展开收起只改区域与位置，不重建控件层级。
 
 实现约束：
-  · tkinter 不允许跨线程操作 UI：数据由后台线程每 1 秒轮询 /api/live
-    （只取数值快照，无画面），经 queue 交给 tkinter 主循环 after() 渲染
-  · 圆形外观用 transparentcolor 抠掉四角；圆球与面板所有 UI 操作都在
-    自身的 tkinter 线程内完成，由 run_app.py 以独立线程启动
+  · tkinter 不允许跨线程操作 UI：数据由后台线程每秒轮询 /api/live（只取数值快照），
+    经 queue 交给 tkinter 主循环 after() 渲染
+  · 轮询失败不清空已显示数据（旧实现会瞬间跳成「离线」），连续失败才标注连接中断
+  · 所有 UI 操作都在自身 tkinter 线程内完成，由 run_app.py 以独立线程启动
 """
+import bisect
 import contextlib
+import os
 import queue
 import threading
 import time
 import tkinter as tk
 
 import httpx
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageTk
 
-# 与前端设计令牌一致（Linear/Geist 中性暗色）
-BG_KEY = "#010101"        # 抠透明用的关键色（几乎全黑但非纯黑）
-PANEL_BG = "#111114"
-PANEL_BG2 = "#17171b"
-LINE = "#202024"
-TEXT = "#f4f4f5"
-MUTED = "#a1a1aa"
-DIM = "#71717a"
-ACCENT = "#2dd4bf"
+from backend import floating_win
+
+# ---- 设计令牌（与前端暗色主题一致） ----
+PANEL_BG = (17, 17, 20)
+PANEL_BG2 = (24, 24, 29)
+LINE = (38, 38, 44)
+TEXT = (244, 244, 245)
+MUTED = (161, 161, 170)
+DIM = (113, 113, 122)
+ACCENT = (45, 212, 191)
+WARN = (245, 158, 11)
+DANGER = (239, 68, 68)
 
 STATE_COLORS = {
-    "focused": "#22c55e",
-    "normal": "#38bdf8",
-    "distracted": "#f59e0b",
-    "fatigued": "#ef4444",
-    "away": "#71717a",
-    "unknown": "#52525b",
+    "focused": (34, 197, 94),
+    "normal": (56, 189, 248),
+    "distracted": (245, 158, 11),
+    "fatigued": (239, 68, 68),
+    "away": (113, 113, 122),
+    "unknown": (82, 82, 91),
 }
 STATE_LABELS = {
     "focused": "专注", "normal": "一般", "distracted": "分心",
     "fatigued": "疲劳", "away": "离开", "unknown": "等待",
 }
 
-BALL = 96          # 圆球直径
-PANEL_W, PANEL_H = 300, 600   # 展开面板（v1.7.3 整体放大：字体/间距同步加大）
-_STOP_SENTINEL = "__stop__"    # 关闭悬浮窗的队列哨兵（request_stop → UI 线程销毁窗口）
+# 逻辑像素（实际绘制按屏幕 DPI 缩放，高分屏不发虚、不缩水）
+BALL = 104
+PANEL_W, PANEL_H = 328, 568
+PAD = 18
+
+_STOP_SENTINEL = ("stop",)
+_FONT_CACHE: dict = {}
+_FONT_FILES = (
+    ("msyhbd.ttc", True), ("msyh.ttc", False),
+    ("segoeuib.ttf", True), ("segoeui.ttf", False),
+)
 
 
 def _fmt_clock(sec):
@@ -59,171 +82,387 @@ def _fmt_dur(sec):
     return "%.1f 小时" % (m / 60.0) if m >= 60 else "%d 分钟" % m
 
 
+def _mix(a, b, t):
+    """线性混色：t=0 取 a，t=1 取 b（悬停高亮用，避免直接乘系数导致溢出）。"""
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+
+def _hex(rgb):
+    return "#%02x%02x%02x" % rgb
+
+
+def _font(size, bold=False):
+    """按逻辑字号取字体（含 DPI 缩放后的像素字号），带缓存与回退。"""
+    key = (int(size), bool(bold))
+    cached = _FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    font = None
+    root = os.environ.get("WINDIR") or "C:/Windows"
+    order = [f for f, b in _FONT_FILES if b == bold] + [f for f, b in _FONT_FILES if b != bold]
+    for name in order:
+        path = os.path.join(root, "Fonts", name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            font = ImageFont.truetype(path, int(size))
+            break
+        except Exception:
+            continue
+    if font is None:
+        with contextlib.suppress(Exception):
+            font = ImageFont.load_default(int(size))
+    if font is None:
+        font = ImageFont.load_default()
+    _FONT_CACHE[key] = font
+    return font
+
+
+def _brightness_pct(value):
+    """环境亮度归一化成百分比：后端可能给 0-1 比值也可能给 0-255 灰度。
+
+    旧实现直接把原始值印成"光线 1"，0.6 的亮度会显示成 1 而不是 60%，
+    面板上等于一条无效信息。
+    """
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    val = float(value)
+    if val <= 1.5:                     # 0-1 比值
+        pct = val * 100.0
+    elif val <= 255.0:                 # 0-255 灰度
+        pct = val / 255.0 * 100.0
+    else:
+        return None
+    return max(0.0, min(100.0, pct))
+
+
+_EMPTY_VALUES = {"", "—", "--", "未设定", "未启动", "00:00", "0 次/分"}
+
+
+def _row_is_empty(row):
+    """该行是否只是占位（未开始学习时的 0 分钟 / 未启动 / 未设定 / —）。
+
+    把这些行全部摆在面板上，「还没开始」看起来就像「功能坏了」：八行里五行是
+    破折号与零值。渲染时直接跳过，空态另有引导卡。
+    """
+    if row[0] == "text":
+        return str(row[2]).strip() in _EMPTY_VALUES
+    return str(row[3]).strip() in _EMPTY_VALUES and not row[2]
+
+
+def _vertical_gradient(size, top, bottom):
+    strip = Image.new("RGB", (1, max(1, size[1])))
+    px = strip.load()
+    for y in range(size[1]):
+        t = y / max(1, size[1] - 1)
+        px[0, y] = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+    return strip.resize(size, Image.BILINEAR)
+
+
 class FloatingWidget:
     """悬浮窗实例：run_app.py 在服务就绪后以独立线程调用 run()。"""
 
     def __init__(self, base_url, opener=None):
         self.base_url = base_url.rstrip("/")
-        self.opener = opener            # 双击详情时打开主界面的回调
+        self.opener = opener
         self._q = queue.Queue()
         self._data = {}
+        self._fails = 0
+        self._sig = None
         self._expanded = False
-        self._drag = None               # 拖动起点 {"x":..,"y":..,"wx":..,"wy":..,"moved":False}
-        self._stop_flag = False         # 数据轮询线程退出标志
-        self._root = None               # run() 内创建；request_stop 可能早于 run 调用
-        self._last_ball = None          # 圆球上次渲染值（去抖：值不变不重绘）
-        self._pre_expand = None         # 展开前的球位置（收起时还原，避免抽动）
+        self._drag = None
+        self._stop_flag = False
+        self._root = None
+        self._notice = None          # 操作反馈（临时提示）
+        self._notice_until = 0.0
+        self._hover = None           # 当前悬停的热区动作
+        self._hotspots = []          # [(x0, y0, x1, y1, action)] 物理像素
+        self._photo = None
+        self._retired = []           # 刚退役的 PhotoImage（延迟释放，避免换图闪白）
+        self._base_cache = None
+        self._anchor = None          # 球左上角屏幕坐标（收起态窗口原点，持久化）
+        self._panel_pos = None       # 展开态窗口原点（由球位置推导，拖动面板时直接平移）
+        self._hist = []              # 近期分数样本 [(ts, score)]，给面板画走势
+        self._confirm_until = 0.0    # 「结束学习」二次确认窗口（防误触直接结束会话）
+        self._confirm_action = None
+        self._click_job = None        # 单击延迟任务（用来和双击区分）
+        self._opacity = 1.0           # 窗口不透明度（右键菜单可调，0.7~1.0）
 
+    # ---------------- 对外 ----------------
     def request_stop(self):
-        """请求关闭悬浮窗（可在任意线程调用）：数据线程停止轮询，
-        UI 线程经队列收到哨兵后销毁窗口（tkinter 只能在自身线程操作 UI）。"""
+        """请求关闭悬浮窗（可在任意线程调用）。"""
         self._stop_flag = True
         self._q.put(_STOP_SENTINEL)
 
     # ---------------- 数据线程 ----------------
     def _poll_loop(self):
-        while not self._stop_flag:
-            snap = None
-            try:
-                r = httpx.get(self.base_url + "/api/live", timeout=2)
-                snap = {}
-                if r.status_code == 200:
-                    snap = (r.json() or {}).get("session") or {}
-            except Exception:
+        client = httpx.Client(timeout=2.0)
+        try:
+            while not self._stop_flag:
                 snap = None
-            self._q.put(snap)
-            time.sleep(1.0)
+                try:
+                    resp = client.get(self.base_url + "/api/live")
+                    if resp.status_code == 200:
+                        snap = (resp.json() or {}).get("session") or {}
+                except Exception:
+                    snap = None
+                if snap is None:
+                    self._fails += 1
+                else:
+                    self._fails = 0
+                self._q.put(("data", snap, self._fails))
+                time.sleep(1.0)
+        finally:
+            client.close()
 
-    # ---------------- UI ----------------
+    def _post(self, path, payload=None):
+        """动作请求放工作线程：UI 线程绝不因 HTTP 卡住。"""
+        def _work(p=path, body=payload or {}):
+            ok, msg = False, ""
+            try:
+                with httpx.Client(timeout=4.0) as client:
+                    resp = client.post(self.base_url + p, json=body)
+                    ok = resp.status_code < 400
+                    if not ok:
+                        msg = "HTTP %d" % resp.status_code
+            except Exception as exc:
+                msg = str(exc)[:60]
+            self._q.put(("act", p, ok, msg))
+
+        threading.Thread(target=_work, daemon=True, name="huimou-floating-act").start()
+
+    # ---------------- UI 主循环 ----------------
     def run(self):
-        self.root = tk.Tk()
-        self.root.overrideredirect(True)          # 无标题栏/边框
-        self.root.attributes("-topmost", True)    # 悬浮在所有应用之上
-        self.root.configure(bg=BG_KEY)            # 根窗口底色=键色：未铺控件处透明（否则展开后露白块）
-        self.root.attributes("-transparentcolor", BG_KEY)
-        self.root.resizable(False, False)
-        sw = self.root.winfo_screenwidth()
-        # 默认靠右但预留展开余量：展开面板以球为中心需两侧各 PANEL_W/2
-        self.root.geometry("+%d+%d" % (sw - BALL - 200, 130))
-
-        # ---- 圆球层（place 锚定：展开/收起时球的屏幕位置保持不动）----
-        self.ball = tk.Canvas(self.root, width=BALL, height=BALL,
-                              bg=BG_KEY, highlightthickness=0)
-        self.ball.place(x=0, y=0)
-        self._ring = self.ball.create_oval(6, 6, BALL - 6, BALL - 6,
-                                           fill=STATE_COLORS["unknown"], outline="")
-        self._ball_score = self.ball.create_text(
-            BALL // 2, BALL // 2 - 8, text="--", fill=TEXT,
-            font=("Segoe UI", 21, "bold"))
-        self._ball_state = self.ball.create_text(
-            BALL // 2, BALL // 2 + 16, text="等待", fill="#04121a",
-            font=("Microsoft YaHei", 10, "bold"))
-
-        # 事件：拖动 / 单击展开 / 右键菜单（拖拽用屏幕坐标，见 _on_motion）
-        self.ball.configure(cursor="hand2")
-        self.ball.bind("<ButtonPress-1>", self._on_press)
-        self.ball.bind("<B1-Motion>", self._on_motion)
-        self.ball.bind("<ButtonRelease-1>", self._on_release)
-        self.ball.bind("<Button-3>", self._on_menu)
-
-        # ---- 详情面板（初始隐藏；展开时 place 到球下方）----
-        self.panel = tk.Frame(self.root, bg=PANEL_BG, bd=0,
-                              highlightbackground=LINE, highlightthickness=1)
-        head = tk.Frame(self.panel, bg=PANEL_BG2)
-        tk.Label(head, text="慧眸认知", bg=PANEL_BG2, fg=TEXT,
-                 font=("Microsoft YaHei", 12, "bold")).pack(side="left", padx=(14, 0), pady=8)
-        collapse = tk.Label(head, text="—", bg=PANEL_BG2, fg=MUTED,
-                            font=("Segoe UI", 13, "bold"), cursor="hand2")
-        collapse.pack(side="right", padx=10)
-        collapse.bind("<Button-1>", lambda e: self._set_expand(False))
-        head.pack(fill="x")
-
-        big = tk.Frame(self.panel, bg=PANEL_BG)
-        self._p_score = tk.Label(big, text="--", bg=PANEL_BG, fg=ACCENT,
-                                 font=("Segoe UI", 40, "bold"))
-        self._p_score.pack(pady=(12, 0))
-        self._p_state = tk.Label(big, text="等待数据", bg=PANEL_BG, fg=MUTED,
-                                 font=("Microsoft YaHei", 12))
-        self._p_state.pack(pady=(0, 8))
-        big.pack(fill="x")
-
-        tk.Frame(self.panel, height=1, bg=LINE).pack(fill="x", padx=10)
-        body = tk.Frame(self.panel, bg=PANEL_BG)
-        self._rows = {}
-        for key, label in (("study", "专注时长"), ("streak", "连续专注"),
-                           ("pomo", "番茄钟"), ("goal", "目标进度"),
-                           ("expr", "表情"), ("input", "键鼠"), ("risk", "分心风险")):
-            row = tk.Frame(body, bg=PANEL_BG)
-            tk.Label(row, text=label, bg=PANEL_BG, fg=MUTED,
-                     font=("Microsoft YaHei", 11)).pack(side="left", padx=(14, 0), pady=7)
-            val = tk.Label(row, text="--", bg=PANEL_BG, fg=TEXT,
-                           font=("Microsoft YaHei", 11, "bold"))
-            val.pack(side="right", padx=14)
-            row.pack(fill="x")
-            tk.Frame(body, height=1, bg=LINE).pack(fill="x", padx=10)
-            self._rows[key] = (label, val)
-        body.pack(fill="both", expand=True)
-        tip = tk.Label(self.panel, text="双击空白处打开主界面", bg=PANEL_BG, fg=DIM,
-                       font=("Microsoft YaHei", 9))
-        tip.pack(pady=(0, 10))
-        # 面板内任意位置双击 → 回主界面（递归绑定所有子控件）
-        def _bind_dbl(widget):
-            widget.bind("<Double-Button-1>", self._open_main)
-            for child in widget.winfo_children():
-                _bind_dbl(child)
-        _bind_dbl(self.panel)
-
-        # 右键菜单
-        self.menu = tk.Menu(self.root, tearoff=0, bg=PANEL_BG2, fg=TEXT,
-                            activebackground=PANEL_BG, activeforeground=ACCENT)
-        self.menu.add_command(label="回主界面", command=self._open_main)
-        self.menu.add_command(label="展开 / 收起", command=lambda: self._set_expand(not self._expanded))
-        self.menu.add_separator()
-        self.menu.add_command(label="退出悬浮窗", command=self.root.destroy)
-
-        threading.Thread(target=self._poll_loop, daemon=True,
-                         name="huimou-floating-poll").start()
-        self.root.after(300, self._drain_queue)
+        self.build_ui()
+        threading.Thread(target=self._poll_loop, daemon=True, name="huimou-floating-poll").start()
+        self.root.after(250, self._drain_queue)
         self.root.mainloop()
 
-    # ---- 展开 / 收起 ----
-    def _set_expand(self, expand):
-        """展开/收起面板。展开时面板以球为中心（窗口居中于球，球保持在
-        窗口顶部中央），若超出屏幕边缘则整体钳位（球随之微移，收起时还原）；
-        收起时恢复展开前记录的球位置——双击打开主界面时球不会抽动。"""
-        self._expanded = expand
-        sw = self.root.winfo_screenwidth()
-        sh = self.root.winfo_screenheight()
-        bx = self.root.winfo_x() + self.ball.winfo_x()   # 球当前屏幕坐标
-        by = self.root.winfo_y() + self.ball.winfo_y()
-        if expand:
-            if self._pre_expand is None:
-                self._pre_expand = (bx, by)
-            wx = max(0, min(bx + BALL // 2 - PANEL_W // 2, sw - PANEL_W - 2))
-            wy = max(0, min(by, sh - PANEL_H - 2))
-            self.ball.place(x=(PANEL_W - BALL) // 2, y=0)   # 球在窗口顶部居中
-            self.panel.place(x=0, y=BALL, width=PANEL_W, height=PANEL_H - BALL)
-            self.root.geometry("%dx%d+%d+%d" % (PANEL_W, PANEL_H, wx, wy))
-        else:
-            self.panel.place_forget()
-            self.ball.place(x=0, y=0)
-            bx, by = self._pre_expand or (bx, by)
-            self._pre_expand = None
-            wx = max(0, min(bx, sw - BALL - 2))
-            wy = max(0, min(by, sh - BALL - 2))
-            self.root.geometry("%dx%d+%d+%d" % (BALL, BALL, wx, wy))
+    def build_ui(self):
+        """建立窗口与画布（mainloop 之前的一切）；预览/测试可单独调用。"""
+        floating_win.enable_dpi_awareness()
+        self.root = tk.Tk()
+        self.root.overrideredirect(True)
+        self.root.attributes("-topmost", True)
+        self.root.resizable(False, False)
+        self.root.configure(bg=_hex(PANEL_BG))
 
-    def _open_main(self, event=None):
-        if self.opener:
+        scale = self.root.winfo_fpixels("1i") / 96.0
+        self._scale = max(0.8, min(3.0, scale))
+        self._ball_px = self._s(BALL)
+        self._pw = self._s(PANEL_W)
+        self._ph = self._s(PANEL_H)
+
+        self.canvas = tk.Canvas(self.root, width=self._pw, height=self._ph,
+                                highlightthickness=0, bd=0, bg=_hex(PANEL_BG))
+        self.canvas.place(x=0, y=0)
+        self._img_id = self.canvas.create_image(0, 0, anchor="nw")
+
+        self._anchor = self._initial_anchor()
+        self._apply_window(expanded=False)
+
+        self.canvas.bind("<ButtonPress-1>", self._on_press)
+        self.canvas.bind("<B1-Motion>", self._on_motion)
+        self.canvas.bind("<ButtonRelease-1>", self._on_release)
+        self.canvas.bind("<Double-Button-1>", self._on_double)
+        self.canvas.bind("<Motion>", self._on_hover)
+        self.canvas.bind("<Button-3>", self._on_menu)
+        self.root.bind("<Button-3>", self._on_menu)
+        self.root.bind("<Map>", self._on_map)
+
+        self.menu = tk.Menu(self.root, tearoff=0, bg=_hex(PANEL_BG2), fg=_hex(TEXT),
+                            activebackground=_hex(PANEL_BG), activeforeground=_hex(ACCENT),
+                            bd=0, relief="flat")
+        self.menu.add_command(label="打开主界面", command=self._open_main)
+        self.menu.add_command(label="展开 / 收起", command=self._toggle_expand)
+        self.menu.add_separator()
+        opacity = tk.Menu(self.menu, tearoff=0, bg=_hex(PANEL_BG2), fg=_hex(TEXT),
+                          activebackground=_hex(PANEL_BG), activeforeground=_hex(ACCENT),
+                          bd=0, relief="flat")
+        for pct in (100, 85, 70):
+            opacity.add_command(label="%d%%" % pct,
+                                command=lambda p=pct: self._set_opacity(p / 100.0))
+        self.menu.add_cascade(label="不透明度", menu=opacity)
+        self.menu.add_command(label="重置位置", command=self._reset_pos)
+        self.menu.add_command(label="退出悬浮窗", command=self._quit)
+
+        self._restore_opacity()
+        self._render(force=True)
+
+    def _s(self, value):
+        """逻辑像素 → 物理像素。"""
+        return max(1, int(round(value * self._scale)))
+
+    # ---------------- 位置与区域 ----------------
+    def _screen_bounds(self):
+        """可视区域 (x, y, w, h)：多屏取虚拟桌面并集。
+
+        窗口未建立（离屏单测/纯逻辑测试）时回退到常见 1920×1080，
+        保证 _clamp_anchor / _panel_origin 这类纯几何计算可无头验证。
+        """
+        box = floating_win.virtual_screen()
+        if box:
+            return box
+        if self.root is None:
+            return (0, 0, 1920, 1080)
+        return (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+
+    def _initial_anchor(self):
+        """球位置：读上次保存值，否则默认停在屏幕右上角内侧。"""
+        sx, sy, sw, sh = self._screen_bounds()
+        default = (sx + sw - self._ball_px - self._s(36), sy + self._s(120))
+        saved = None
+        with contextlib.suppress(Exception):
+            from backend import app_settings
+            saved = app_settings.get_settings().get("floating_pos") or ""
+        if isinstance(saved, str) and "," in saved:
             with contextlib.suppress(Exception):
-                self.opener()
-        self._set_expand(False)
+                px, py = saved.split(",", 1)
+                x, y = int(float(px)), int(float(py))
+                tol = self._ball_px
+                if sx - tol <= x <= sx + sw - tol // 2 and sy - tol <= y <= sy + sh - tol // 2:
+                    return (x, y)
+        return default
 
-    # ---- 拖动与点击 ----
+    def _clamp_anchor(self, x, y):
+        """球位置钳进屏幕：保证整颗球可见（面板其余部分在收起态已被裁掉）。"""
+        sx, sy, sw, sh = self._screen_bounds()
+        ball = self._ball_px
+        return (int(max(sx, min(x, sx + sw - ball))),
+                int(max(sy, min(y, sy + sh - ball))))
+
+    def _panel_origin(self, anchor=None):
+        """展开态窗口左上角：优先向右/向下生长，边上放不下就翻转，保证面板整体可见。"""
+        sx, sy, sw, sh = self._screen_bounds()
+        ax, ay = anchor or self._anchor
+        ball, pw, ph = self._ball_px, self._pw, self._ph
+        x = ax if ax + pw <= sx + sw else ax + ball - pw
+        y = ay if ay + ph <= sy + sh else ay + ball - ph
+        return (int(max(sx, min(x, sx + sw - pw))), int(max(sy, min(y, sy + sh - ph))))
+
+    def _save_pos(self):
+        if not self._anchor:
+            return
+        with contextlib.suppress(Exception):
+            from backend import app_settings
+            app_settings.update_settings(
+                {"floating_pos": "%d,%d" % (int(self._anchor[0]), int(self._anchor[1]))})
+
+    def _apply_window(self, expanded):
+        """切换显示形态：窗口尺寸恒定（= 面板大小），只换形状裁剪。
+
+        旧实现每次展开都先改窗口尺寸再挪位置，两次几何变更之间必然露出中间帧
+        （闪烁 + 跳动），geometry() 移动还会带出矩形底色。现在窗口始终是面板大小：
+        收起用圆形区域裁出左上角那颗球，展开裁成圆角矩形——一次 SetWindowRgn 完成，
+        既不改尺寸也不刷底色，球的位置（_anchor）始终是同一处。
+        """
+        pw, ph = self._pw, self._ph
+        self._expanded = bool(expanded)
+        if expanded:
+            if self._panel_pos is None:
+                self._panel_pos = self._panel_origin()
+            wx, wy = self._panel_pos
+            self._panel_pos = (wx, wy)
+        else:
+            wx, wy = self._clamp_anchor(*self._anchor)
+            self._anchor = (wx, wy)
+            self._panel_pos = None      # 下次展开重新从球位置推导
+            self._hotspots = []
+        # 顺序要紧：SetWindowRgn 会让窗口回到"上次 geometry 记录的位置"，
+        # 所以必须先提交裁剪、再提交几何——反过来，区域一提交窗口就弹回原处，
+        # 表现为"展开/拖动后位置自己跳走"。两次调用之间不插入 update_idletasks，
+        # 中间态不会被绘制。
+        self._reapply_region()
+        self.root.geometry("%dx%d+%d+%d" % (pw, ph, wx, wy))
+
+    def _reapply_region(self):
+        """按当前形态提交窗口裁剪区域。
+
+        窗口首次映射前 SetWindowRgn 不生效（窗口还没创建原生句柄），因此除了
+        展开/收起时调用，还要在 <Map> 事件里补一次——否则首次显示会露出整个
+        矩形窗口而不是一颗球。
+        """
+        return floating_win.apply_region(self.root, self.regions_for(self._expanded))
+
+    def regions_for(self, expanded):
+        """窗口裁剪形状（纯函数，便于无 UI 单测断言形态切换）。
+
+        展开 = 整块圆角矩形；收起 = 左上角圆形——窗口物理尺寸始终是面板大小，
+        所以形态切换不产生任何几何变化，这正是不闪烁的关键。
+        """
+        if expanded:
+            return [(floating_win.SHAPE_ROUNDRECT, 0, 0, self._pw - 1, self._ph - 1, self._s(16))]
+        return [(floating_win.SHAPE_ELLIPSE, 0, 0, self._ball_px, self._ball_px)]
+
+    def _on_map(self, _ev):
+        self._reapply_region()
+
+    def _toggle_expand(self):
+        """展开/收起：内容与裁剪同帧提交。
+
+        这两步之间只要被系统插进一次重绘，屏幕上就会出现半成品帧——旧内容被新
+        区域切开，或者新区域里还是旧画面（实测放大区域后新露出的部分保持空白）。
+        所以先把整棵窗口树的绘制锁住（WM_SETREDRAW），改完内容与区域再一次性放出。
+        """
+        self._switch_form(not self._expanded)
+
+    def _switch_form(self, expanded):
+        """切换形态的唯一步骤：锁绘制 → 换内容 → 换区域/几何 → 解锁并整窗重画。"""
+        frozen = floating_win.freeze(self.root)
+        try:
+            self._expanded = bool(expanded)
+            if not expanded:
+                self._hotspots = []
+            self._render(force=True)
+            self._apply_window(expanded=expanded)
+        finally:
+            floating_win.thaw(frozen)
+
+    def _reset_pos(self):
+        sx, sy, sw, sh = self._screen_bounds()
+        frozen = floating_win.freeze(self.root)
+        try:
+            self._anchor = self._clamp_anchor(sx + sw - self._ball_px - self._s(36),
+                                              sy + self._s(120))
+            self._apply_window(expanded=self._expanded)
+            self._render(force=True)
+        finally:
+            floating_win.thaw(frozen)
+        self._save_pos()
+
+    def _restore_opacity(self):
+        saved = None
+        with contextlib.suppress(Exception):
+            from backend import app_settings
+            saved = app_settings.get_settings().get("floating_alpha")
+        if isinstance(saved, (int, float)) and 55 <= int(saved) <= 100:
+            self._set_opacity(int(saved) / 100.0)
+
+    def _set_opacity(self, value):
+        """窗口不透明度：压到 0.7 也不影响可读性，但不再硬挡下面的内容。"""
+        self._opacity = max(0.55, min(1.0, float(value)))
+        with contextlib.suppress(Exception):
+            self.root.attributes("-alpha", self._opacity)
+        with contextlib.suppress(Exception):
+            from backend import app_settings
+            app_settings.update_settings({"floating_alpha": int(round(self._opacity * 100))})
+
+    def _quit(self):
+        self._save_pos()
+        with contextlib.suppress(Exception):
+            self.root.destroy()
+
+    # ---------------- 事件 ----------------
+    def _hit(self, x, y):
+        for x0, y0, x1, y1, action in self._hotspots:
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                return action
+        return None
+
     def _on_press(self, ev):
-        # 记录屏幕坐标（ev.x_root）：拖动窗口时组件相对坐标不变、屏幕坐标才真实反映移动量
+        # 记录按下瞬间的真实窗口原点：拖动按屏幕增量平移，不重新推导布局
         self._drag = {"sx": ev.x_root, "sy": ev.y_root,
-                      "wx": self.root.winfo_x(), "wy": self.root.winfo_y(),
+                      "wx": self.root.winfo_rootx(), "wy": self.root.winfo_rooty(),
                       "moved": False}
 
     def _on_motion(self, ev):
@@ -231,86 +470,561 @@ class FloatingWidget:
             return
         dx = ev.x_root - self._drag["sx"]
         dy = ev.y_root - self._drag["sy"]
-        if abs(dx) > 5 or abs(dy) > 5:
+        if not self._drag["moved"] and (abs(dx) > 5 or abs(dy) > 5):
             self._drag["moved"] = True
-        if self._drag["moved"]:
-            self.root.geometry("+%d+%d" % (self._drag["wx"] + dx, self._drag["wy"] + dy))
+        if not self._drag["moved"]:
+            return
+        sx, sy, sw, sh = self._screen_bounds()
+        ball, pw, ph = self._ball_px, self._pw, self._ph
+        nx = self._drag["wx"] + dx
+        ny = self._drag["wy"] + dy
+        if self._expanded:
+            nx = int(max(sx, min(nx, sx + sw - pw)))
+            ny = int(max(sy, min(ny, sy + sh - ph)))
+            self._panel_pos = (nx, ny)
+            # 球跟着面板平移：收起时回到相对位置，而不是飞回旧坐标
+            ax = max(sx, min(nx - (self._drag["wx"] - self._anchor[0]), sx + sw - ball))
+            ay = max(sy, min(ny - (self._drag["wy"] - self._anchor[1]), sy + sh - ball))
+            self._anchor = (int(ax), int(ay))
+        else:
+            # 收起态窗口虽为面板大小，但只有左上角的球可见 → 按球钳位
+            nx = max(sx, min(nx, sx + sw - ball))
+            ny = max(sy, min(ny, sy + sh - ball))
+            self._anchor = (int(nx), int(ny))
+        self.root.geometry("+%d+%d" % (int(nx), int(ny)))
 
     def _on_release(self, ev):
-        moved = bool(self._drag and self._drag["moved"])
-        self._drag = None
-        if not moved:
-            self._set_expand(not self._expanded)   # 单击圆球 = 展开/收起
+        drag, self._drag = self._drag, None
+        if drag is None:
+            return
+        if drag["moved"]:
+            self._save_pos()
+            return
+        action = self._hit(ev.x, ev.y)
+        if action:
+            self._run_action(action)
+            return
+        if not (self._expanded or self._in_ball(ev.x, ev.y)):
+            return
+        # 单击延后 240ms 执行：双击到来时取消单击，避免"展开→又收起"的鬼畜动作
+        self._cancel_click_job()
+        self._click_job = self.root.after(240, self._toggle_expand)
+
+    def _in_ball(self, x, y):
+        """收起态：点击是否落在圆内（圆外像素已被系统裁掉，理论上不会到达）。"""
+        if self._expanded:
+            return False
+        ball = self._ball_px
+        cx = cy = ball / 2.0
+        return (x - cx) ** 2 + (y - cy) ** 2 <= (ball / 2.0) ** 2
+
+    def _on_hover(self, ev):
+        if self._drag is not None:
+            return
+        action = self._hit(ev.x, ev.y)
+        if action != self._hover:
+            self._hover = action
+            with contextlib.suppress(Exception):
+                self.canvas.configure(cursor="hand2" if action else "")
+            self._render(force=True)
+
+    def _on_double(self, ev):
+        if self._hit(ev.x, ev.y):
+            return
+        self._cancel_click_job()
+        self._open_main()
+
+    def _cancel_click_job(self):
+        if self._click_job is not None:
+            with contextlib.suppress(Exception):
+                self.root.after_cancel(self._click_job)
+            self._click_job = None
 
     def _on_menu(self, ev):
         try:
             self.menu.tk_popup(ev.x_root, ev.y_root)
         finally:
-            self.menu.grab_release()
+            with contextlib.suppress(Exception):
+                self.menu.grab_release()
 
-    # ---- 数据渲染（tkinter 线程内） ----
+    def _open_main(self):
+        if self.opener:
+            with contextlib.suppress(Exception):
+                self.opener()
+        if self._expanded:
+            self._toggle_expand()
+
+    def _run_action(self, action):
+        if action == "collapse":
+            self._toggle_expand()
+        elif action == "main":
+            self._open_main()
+        elif action == "session":
+            active = bool(self._data.get("session_active"))
+            if active:
+                # 结束会话会落盘评价且不可撤销：先要一次确认，避免误触
+                now = time.time()
+                if self._confirm_action != "session" or now > self._confirm_until:
+                    self._confirm_action = "session"
+                    self._confirm_until = now + 4.0
+                    self._render(force=True)
+                    self.root.after(400, self._render)
+                    return
+                self._confirm_action = None
+                self._confirm_until = 0.0
+            self._post("/api/session/stop" if active else "/api/session/start")
+        elif action == "pomodoro":
+            pomo = self._data.get("pomodoro") or {}
+            self._post("/api/pomodoro/stop" if pomo.get("active") else "/api/pomodoro/start")
+
+    def _confirm_left(self):
+        """返回确认态剩余时间（秒）；无确认态返回 0。"""
+        if self._confirm_action and time.time() < self._confirm_until:
+            return max(0.0, self._confirm_until - time.time())
+        return 0.0
+
+    # ---------------- 队列 ----------------
     def _drain_queue(self):
+        repaint = False
         try:
             while True:
                 item = self._q.get_nowait()
                 if item == _STOP_SENTINEL:
-                    self.root.destroy()
+                    self._save_pos()
+                    with contextlib.suppress(Exception):
+                        self.root.destroy()
                     return
-                self._data = item or {}
-                self._render()
+                if item[0] == "data":
+                    _, snap, fails = item
+                    self._fails = fails
+                    # 轮询失败保留上一份数据（旧实现清空 → 界面瞬间跳「离线」）
+                    if snap is not None:
+                        self._data = snap
+                        self._push_history(snap)
+                        repaint = True
+                elif item[0] == "act":
+                    _, _path, ok, msg = item
+                    self._notice = "已执行" if ok else ("失败：" + (msg or "未知错误"))
+                    self._notice_until = time.time() + 2.5
+                    repaint = True
         except queue.Empty:
             pass
         except Exception:
-            self._data = {}
+            repaint = False
+        if self._notice and time.time() > getattr(self, "_notice_until", 0):
+            self._notice = None
+            repaint = True
+        if repaint or self._confirm_left() > 0:
+            self._render()
         if not self._stop_flag:
             self.root.after(400, self._drain_queue)
 
-    def _set_ball(self, score, label, color):
-        """仅当显示值变化时才重配画布：transparentcolor 窗口重绘会引起闪烁，
-        空闲时分数几乎不动，跳过无效重绘可消除"鼠标一移就抽搐"的观感。"""
-        key = (score, label, color)
-        if key == self._last_ball:
+    def _push_history(self, snap):
+        """记录近期分数（最多 90 个样本 ≈ 90 秒）：面板走势图的数据源。"""
+        try:
+            score = float(snap.get("score") or 0.0)
+        except Exception:
             return
-        self._last_ball = key
-        self.ball.itemconfigure(self._ring, fill=color)
-        self.ball.itemconfigure(self._ball_score, text=score)
-        self.ball.itemconfigure(self._ball_state, text=label)
+        if not snap.get("session_active"):
+            # 会话结束就清空：否则上一轮的折线会留在面板上，看着像"实时"却不再更新
+            if self._hist:
+                self._hist.clear()
+            return
+        now = time.time()
+        if self._hist and now < self._hist[-1][0]:
+            # 系统校时导致时钟回拨：按时间排序的走势/趋势会算出负间隔，
+            # 丢弃这个乱序样本，等时钟稳定
+            return
+        self._hist.append((now, score))
+        cutoff = time.time() - 90.0
+        while self._hist and self._hist[0][0] < cutoff:
+            self._hist.pop(0)
+        del self._hist[:-90]
 
-    def _render(self):
-        d = self._data
-        if not d:
-            self._set_ball("--", "离线", STATE_COLORS["unknown"])
-            return
+    def _score_delta(self, score):
+        """近 20 秒的分数变化，给面板一个方向徽标；样本不足返回 None。
+
+        与约 20 秒前的样本比较，而不是窗口内第一个样本——那经常就是当前帧，
+        差值恒为 0，徽标永远不出现。
+        """
+        if len(self._hist) < 2:
+            return None
+        now = time.time()
+        # 二分找「约 20 秒前的最近样本」作基准；实时节奏 1 样本/秒 → hist[-21]
+        ts = [t for t, _v in self._hist]
+        i = bisect.bisect_left(ts, now - 20.0)
+        if i == 0:
+            # 最早的样本也在 20 秒内：用最早那个，总比没有方向强
+            base = self._hist[0][1]
+        else:
+            base = self._hist[i - 1][1]
+        return score - base
+
+    # ---------------- 视图模型 ----------------
+    def _build_view(self):
+        d = self._data or {}
         state = d.get("state") or "unknown"
         color = STATE_COLORS.get(state, STATE_COLORS["unknown"])
-        # 始终显示实时分数（评分链路在未开会话时也在运行），会话中是主要场景
-        score = "%.1f" % (d.get("score") or 0.0)
-        label = STATE_LABELS.get(state, state)
-        self._set_ball(score, label, color)
-
-        self._p_score.configure(text=score, fg=color)
-        self._p_state.configure(text=label + (" · 学习中" if d.get("session_active") else " · 未开始会话"),
-                                fg=color if d.get("session_active") else MUTED)
-
+        score = float(d.get("score") or 0.0)
         pomo = d.get("pomodoro") or {}
-        if pomo.get("active"):
-            pomo_txt = ("休息 " if pomo.get("phase") == "break" else "专注 ") + \
-                _fmt_clock(pomo.get("remaining"))
-        elif pomo.get("cycle"):
-            pomo_txt = "完成 %d 个" % pomo.get("cycle")
-        else:
-            pomo_txt = "未启动"
         goal = d.get("goal") or {}
         expr = d.get("expression") or {}
         fc = d.get("forecast") or {}
-        values = {
-            "study": _fmt_dur(d.get("study_time")),
-            "streak": _fmt_clock(d.get("focus_streak")),
-            "pomo": pomo_txt,
-            "goal": ("%.0f%%" % ((goal.get("progress") or 0) * 100)) if goal else "未设定",
-            "expr": expr.get("label_cn") or "中性",
-            "input": "%d 次/分" % round((d.get("input") or {}).get("rate") or 0),
-            "risk": ("%.0f%%" % (fc.get("risk") * 100)) if isinstance(fc.get("risk"), (int, float)) else "--",
+        desktop = d.get("desktop") or {}
+        eye = d.get("eye") or {}
+        env = d.get("env") or {}
+        pomo_ratio = None
+        pomo_left = None
+        if pomo.get("active"):
+            pomo_left = max(0.0, float(pomo.get("remaining") or 0.0))
+            brk = pomo.get("phase") == "break"
+            total = float(pomo.get("break_min" if brk else "focus_min") or 0) * 60.0
+            left = float(pomo.get("remaining") or 0)
+            pomo_ratio = max(0.0, min(1.0, left / total)) if total > 0 else None
+            pomo_txt = ("休息 " if brk else "专注 ") + _fmt_clock(left)
+            if pomo.get("cycle"):
+                pomo_txt += " ·第 %d 个" % (int(pomo.get("cycle")) + 1)
+        elif pomo.get("cycle"):
+            pomo_txt = "已完成 %d 个" % pomo.get("cycle")
+        else:
+            pomo_txt = "未启动"
+        risk = fc.get("risk") if isinstance(fc.get("risk"), (int, float)) else None
+        goal_prog = float(goal.get("progress") or 0.0) if goal else None
+        active = bool(d.get("session_active"))
+        rows = [
+            ("text", "专注时长", _fmt_dur(d.get("study_time")) if active else "—"),
+            ("text", "连续专注", _fmt_clock(d.get("focus_streak"))),
+            ("bar", "番茄钟", pomo_ratio, pomo_txt),
+            ("bar", "目标进度", goal_prog,
+             ("%.0f%%" % (goal_prog * 100)) if goal_prog is not None else "未设定"),
+            ("bar", "分心风险", risk, ("%.0f%%" % (risk * 100)) if risk is not None else "—"),
+            ("text", "表情", expr.get("label_cn") or "中性"),
+            ("text", "键鼠", "%d 次/分" % round((d.get("input") or {}).get("rate") or 0)),
+            ("text", "桌面", (desktop.get("app") or desktop.get("category") or "—")[:12]),
+        ]
+        return {
+            "state": state,
+            "color": color,
+            "score": score,
+            "label": STATE_LABELS.get(state, state),
+            "active": active,
+            "pomo_active": bool(pomo.get("active")),
+            "pomo_left": pomo_left,
+            "pomo_ratio": pomo_ratio,
+            "pomo_phase": pomo.get("phase") or "focus",
+            "rows": rows,
+            # 未开始学习时这些行只会显示「— / 未设定 / 未启动 / 0 分钟」，
+            # 摆在那里既没有信息量又像是坏了，渲染时直接跳过（空态另有引导卡）
+            "empty_rows": [r[1] for r in rows if _row_is_empty(r)],
+            "delta": self._score_delta(score) if active else None,
+            "spark": [v for _t, v in self._hist],
+            "confirm": round(self._confirm_left(), 0) if self._confirm_action else 0.0,
+            "online": bool(d) and self._fails < 3,
+            "offline": (not d) and self._fails > 0,
+            "blink": eye.get("blink_rate"),
+            "brightness": _brightness_pct(env.get("brightness")),
+            "extra_faces": env.get("extra_faces") or 0,
         }
-        for key, (_label, widget) in self._rows.items():
-            widget.configure(text=values.get(key, "--"))
+
+    # ---------------- 绘制 ----------------
+    def _panel_base_image(self):
+        key = (self._pw, self._ph)
+        if self._base_cache and self._base_cache[0] == key:
+            return self._base_cache[1].copy()
+        w, h = self._pw, self._ph
+        radius = self._s(16)
+        bg = _vertical_gradient((w, h), (30, 31, 40), (13, 13, 17)).convert("RGBA")
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), radius=radius, fill=255)
+        base = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        base.paste(bg, (0, 0), mask)
+        draw = ImageDraw.Draw(base)
+        draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=radius,
+                               outline=(52, 52, 62, 255), width=max(1, self._s(1)))
+        head = self._s(52)
+        draw.rounded_rectangle((0, 0, w - 1, head + radius), radius=radius, fill=(27, 28, 35, 255))
+        draw.rectangle((0, head - 6, w - 1, head), fill=(27, 28, 35, 255))
+        draw.line((0, head, w - 1, head), fill=LINE + (255,), width=max(1, self._s(1)))
+        self._base_cache = (key, base.copy())
+        return base
+
+    def _ball_image(self, text, label, color, ratio, active):
+        size = self._ball_px
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        gd.ellipse((self._s(2), self._s(2), size - self._s(2), size - self._s(2)),
+                   fill=color + (70,))
+        img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(self._s(5))))
+        draw = ImageDraw.Draw(img)
+        pad = self._s(6)
+        draw.ellipse((pad, pad, size - pad - 1, size - pad - 1), fill=(16, 16, 21, 255))
+        ring = self._s(3)
+        draw.arc((pad, pad, size - pad - 1, size - pad - 1), 0, 360,
+                 fill=(58, 58, 68, 255), width=ring)
+        if ratio is not None and ratio > 0:
+            draw.arc((pad, pad, size - pad - 1, size - pad - 1), -90,
+                     -90 + max(6, 360 * min(1.0, ratio)), fill=color + (255,), width=ring)
+        if active:
+            dot = self._s(4)
+            cx, cy = size - pad - self._s(8), pad + self._s(8)
+            draw.ellipse((cx - dot, cy - dot, cx + dot, cy + dot), fill=ACCENT + (255,))
+        big = self._s(30) if len(text) <= 4 else self._s(21)
+        draw.text((size // 2, size // 2 - self._s(7)), text, font=_font(big, True),
+                  fill=TEXT + (255,), anchor="mm")
+        draw.text((size // 2, size // 2 + self._s(19)), label, font=_font(self._s(12), True),
+                  fill=color + (255,), anchor="mm")
+        return img
+
+    def _render(self, force=False):
+        if self.root is None:
+            return
+        view = self._build_view()
+        ball_text = "%d" % round(view["score"]) if (self._data or self._fails) else "--"
+        ball_label = view["label"]
+        ball_color = view["color"]
+        # 番茄钟运行时球面上最重要的事是"还剩多久"：倒计时 + 阶段 + 剩余进度环
+        ball_ratio = max(0.0, min(1.0, view["score"] / 100.0)) if self._data else 0.0
+        if view["pomo_active"] and view["pomo_left"] is not None:
+            ball_text = _fmt_clock(view["pomo_left"])
+            ball_label = "休息中" if view["pomo_phase"] == "break" else "专注中"
+            ball_color = (56, 189, 248) if view["pomo_phase"] == "break" else ACCENT
+            ball_ratio = view["pomo_ratio"] or 0.0
+            # 倒计时每秒都在变：不设门限就是每秒一次整图重绘。按 5 秒分档，
+            # 分钟交界必然命中（60 是 5 的倍数），最多延迟 4 秒显示。
+            ball_text = _fmt_clock(round(view["pomo_left"] / 5.0) * 5.0)
+        if view["offline"]:
+            ball_text = "--"
+            ball_label = "离线"
+        if self._expanded:
+            sig = ("panel", ball_text, view["label"], view["color"], view["active"],
+                   self._hover, tuple(view["rows"]), view["offline"], view["online"],
+                   self._notice, view["confirm"], len(view["spark"]), view["spark"][-1:],
+                   view["delta"])
+        else:
+            # 收起态只依赖球上真正可见的内容：每秒轮询不再触发无意义重绘。
+            # 进度环按 5% 分档入签名——分数微动不会重绘，但环不会长期停在旧刻度。
+            ring = round(ball_ratio * 20)
+            sig = ("ball", ball_text, ball_label, ball_color, view["active"],
+                   view["offline"], ring)
+        if not force and sig == getattr(self, "_sig", None):
+            return
+        self._sig = sig
+        ball = self._ball_image(ball_text, ball_label, ball_color, ball_ratio,
+                                view["active"])
+        img = self._compose_panel(view) if self._expanded else ball
+        self._paint(img)
+
+    def _paint(self, img):
+        """把合成结果一次上屏（单独方法便于离屏预览/测试替换）。
+
+        新旧两张 PhotoImage 同时持有：itemconfigure 换成新图后，如果旧图立刻被
+        垃圾回收，tk 会先清掉那块像素再贴新图——1 秒一次的轮询下就是肉眼可见的
+        闪一下。延迟释放旧图，换图就变成原子的。
+        """
+        # master 必须显式给：默认 root 在"关闭再打开悬浮窗"后会换成新的 Tk 实例，
+        # 沿用默认 root 的 PhotoImage 属于旧解释器，itemconfigure 时直接抛
+        # TclError: image "pyimageN" doesn't exist。
+        photo = ImageTk.PhotoImage(img, master=self.root)
+        prev, self._photo = getattr(self, "_photo", None), photo
+        self.canvas.itemconfigure(self._img_id, image=photo)
+        if prev is not None:
+            self._retired.append(prev)
+            # 只留最近 3 张：足够覆盖一次合成上屏，又不会一直吃内存
+            del self._retired[:-3]
+
+    def _compose_panel(self, view):
+        w, h = self._pw, self._ph
+        img = self._panel_base_image()
+        draw = ImageDraw.Draw(img)
+        self._hotspots = []
+        s = self._s
+
+        draw.text((s(PAD), s(26)), "慧眸认知", font=_font(s(13), True), fill=TEXT + (255,), anchor="lm")
+        dot_c = view["color"]
+        draw.ellipse((s(PAD) + s(66), s(22), s(PAD) + s(74), s(30)), fill=dot_c + (255,))
+        tip = "学习中" if view["active"] else "未开始"
+        chip_w = int(draw.textlength(tip, font=_font(s(11), True))) + s(16)
+        chip_x1 = w - s(48)
+        chip_x0 = chip_x1 - chip_w
+        if view["active"]:
+            # 半透明底色在预渲染位图里要预先与底色混合（alpha 通道不会被 tk 合成）；
+            # 文字用底色调暗，环色直接当字色会与底融为一体（绿底绿字看不清）
+            chip_bg = _mix((27, 28, 35), view["color"], 0.26) + (255,)
+            chip_fg = _mix(view["color"], (255, 255, 255), 0.55) + (255,)
+        else:
+            chip_bg = (48, 48, 56, 200)
+            chip_fg = MUTED + (255,)
+        draw.rounded_rectangle((chip_x0, s(16), chip_x1, s(36)), radius=s(10), fill=chip_bg)
+        draw.text(((chip_x0 + chip_x1) // 2, s(26)), tip, font=_font(s(11), True),
+                  fill=chip_fg, anchor="mm")
+        close = (w - s(42), s(8), w - s(10), s(44))
+        if self._hover == "collapse":
+            draw.rounded_rectangle(close, radius=s(8), fill=(48, 48, 58, 255))
+        draw.text(((close[0] + close[2]) // 2, (close[1] + close[3]) // 2), "—",
+                  font=_font(s(15), True), fill=MUTED + (255,), anchor="mm")
+        self._hotspots.append(close + ("collapse",))
+
+        # 分数块
+        score_txt = "%.1f" % view["score"] if self._data else "--"
+        draw.text((s(PAD), s(92)), score_txt, font=_font(s(46), True),
+                  fill=view["color"] + (255,), anchor="lm")
+        score_w = draw.textlength(score_txt, font=_font(s(46), True))
+        draw.text((s(PAD) + score_w + s(8), s(104)), "分", font=_font(s(12)),
+                  fill=DIM + (255,), anchor="lm")
+        sub = "连接中断" if not view["online"] and self._data else ("状态 · " + view["label"])
+        draw.text((w - s(PAD), s(92)), sub, font=_font(s(12), True),
+                  fill=(WARN + (255,)) if sub == "连接中断" else view["color"] + (255,), anchor="rm")
+        meta_bits = []
+        if view["blink"] is not None:
+            meta_bits.append("眨眼 %.0f/分" % float(view["blink"]))
+        if view["brightness"] is not None:
+            meta_bits.append("光线 %.0f%%" % float(view["brightness"]))
+        if view["extra_faces"]:
+            meta_bits.append("同框 %d 人" % int(view["extra_faces"]))
+        if meta_bits:
+            draw.text((w - s(PAD), s(112)), " · ".join(meta_bits), font=_font(s(11)),
+                      fill=DIM + (255,), anchor="rm")
+        # 近 90 秒走势：比一条 0-100 的分数条信息量大得多（能看出在往上还是往下）
+        self._draw_spark(draw, (s(PAD), s(128), w - s(PAD), s(182)), view)
+        # 分数旁的趋势徽标：近 20 秒在涨还是在掉，一眼可比
+        delta = view.get("delta")
+        if delta is not None and abs(delta) >= 0.5:
+            if delta > 0:
+                mark, mcol = ("↑ %+.1f" % delta), view["color"]
+            else:
+                mark, mcol = ("↓ %+.1f" % delta), WARN
+            draw.text((s(PAD) + score_w + s(46), s(92)), mark, font=_font(s(11), True),
+                      fill=mcol + (255,), anchor="lm")
+
+        # 操作按钮
+        btn_y0, btn_y1 = s(196), s(240)
+        half = (w - s(PAD) * 2 - s(10)) // 2
+        b1 = (s(PAD), btn_y0, s(PAD) + half, btn_y1)
+        b2 = (s(PAD) + half + s(10), btn_y0, w - s(PAD), btn_y1)
+        if view["confirm"]:
+            btn_txt = "确认结束 %.0fs" % view["confirm"]
+        else:
+            btn_txt = "结束学习" if view["active"] else "开始学习"
+        self._button(draw, b1, btn_txt, primary=True, hot=self._hover == "session",
+                     danger=view["active"])
+        self._button(draw, b2, "停止番茄" if view["pomo_active"] else "开始番茄",
+                     primary=False, hot=self._hover == "pomodoro")
+        self._hotspots.append(b1 + ("session",))
+        self._hotspots.append(b2 + ("pomodoro",))
+
+        # 数据行：只显示有信息量的行——未开始学习时「0 分钟 / 未启动 / 未设定 / —」
+        # 占掉八行里的五行，看起来像功能坏了；全部为空时改给一张引导卡。
+        empty = set(view["empty_rows"])
+        live_rows = [r for r in view["rows"] if r[1] not in empty]
+        if not live_rows:
+            tip_y = s(300)
+            draw.rounded_rectangle((s(PAD), tip_y, w - s(PAD), tip_y + s(96)), radius=s(12),
+                                   fill=(27, 28, 35, 255))
+            draw.text((w // 2, tip_y + s(30)), "还没有开始学习", font=_font(s(13), True),
+                      fill=TEXT + (255,), anchor="mm")
+            draw.text((w // 2, tip_y + s(58)), "点上方「开始学习」，或开始一个番茄钟",
+                      font=_font(s(11)), fill=MUTED + (255,), anchor="mm")
+        rows_top = s(258)
+        rows_bottom = h - s(88)
+        row_h = min(s(30), (rows_bottom - rows_top) / max(1, len(live_rows)))
+        y = rows_top
+        for row in live_rows:
+            if row[0] == "text":
+                _, label, value = row
+                draw.text((s(PAD), y), label, font=_font(s(11)), fill=MUTED + (255,), anchor="lm")
+                draw.text((w - s(PAD), y), value, font=_font(s(12), True),
+                          fill=TEXT + (255,), anchor="rm")
+            else:
+                _, label, ratio, value = row
+                draw.text((s(PAD), y), label, font=_font(s(11)), fill=MUTED + (255,), anchor="lm")
+                value_font = _font(s(12), True)
+                value_w = int(draw.textlength(value, font=value_font))
+                draw.text((w - s(PAD), y), value, font=value_font, fill=TEXT + (255,), anchor="rm")
+                # 进度条夹在标签与数值之间，数值再长也不会压条
+                bar_x0 = s(PAD) + s(74)
+                bar_x1 = max(bar_x0 + s(36), w - s(PAD) - value_w - s(10))
+                by0, by1 = y - s(2), y + s(2)
+                draw.rounded_rectangle((bar_x0, by0, bar_x1, by1), radius=s(2), fill=(46, 46, 54, 255))
+                if ratio:
+                    bar_color = WARN if label == "分心风险" else ACCENT
+                    draw.rounded_rectangle((bar_x0, by0, bar_x0 + (bar_x1 - bar_x0) * min(1.0, ratio), by1),
+                                           radius=s(2), fill=bar_color + (255,))
+            y += row_h
+            draw.line((s(PAD), y - row_h / 2, w - s(PAD), y - row_h / 2), fill=(30, 30, 36, 160),
+                      width=max(1, s(1)))
+
+        # 底部
+        foot_y0, foot_y1 = h - s(78), h - s(34)
+        footer = (s(PAD), foot_y0, w - s(PAD), foot_y1)
+        self._button(draw, footer, "打开主界面", primary=False, hot=self._hover == "main")
+        self._hotspots.append(footer + ("main",))
+        note = self._notice or "双击面板空白处打开主界面 · 右键更多"
+        draw.text((w // 2, h - s(20)), note, font=_font(s(10)),
+                  fill=(ACCENT + (255,)) if self._notice else DIM + (255,), anchor="mm")
+
+        return img
+
+    def _draw_spark(self, draw, box, view):
+        """面板走势图：折线 + 面积填充 + 末端亮点；样本不足时给一句引导语。
+
+        底色不透明，面积填充用预混色（不用 alpha 合成），省一次整图 composite。
+        """
+        s = self._s
+        x0, y0, x1, y1 = box
+        bg = (24, 25, 31)
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=s(8), fill=bg + (255,))
+        spark = view.get("spark") or []
+        if len(spark) < 2:
+            hint = "开始学习后显示近 90 秒走势" if not view["active"] else "正在采样，请稍候…"
+            draw.text(((x0 + x1) // 2, (y0 + y1) // 2), hint,
+                      font=_font(s(10)), fill=DIM + (255,), anchor="mm")
+            return
+        color = view["color"]
+        pad_x, pad_y = s(8), s(10)
+        # 右侧给"近 90 秒"字样留位：折线末端不许画到标注底下，否则末端点会被字压住
+        tag_w = int(draw.textlength("近 90 秒", font=_font(s(9))))
+        left, right = x0 + pad_x, x1 - pad_x - tag_w - s(4)
+        top, bottom = y0 + pad_y, y1 - pad_y
+        lo, hi = float(min(spark)), float(max(spark))
+        span = max(4.0, hi - lo)          # 至少 4 分跨度，避免噪声被放大成剧烈波动
+        n = len(spark)
+        pts = []
+        for i, v in enumerate(spark):
+            px = left + (right - left) * i / (n - 1)
+            py = bottom - (bottom - top) * (float(v) - lo) / span
+            pts.append((px, min(bottom, max(top, py))))
+        draw.polygon(pts + [(right, bottom), (left, bottom)],
+                     fill=_mix(bg, color, 0.20) + (255,))
+        draw.line(pts, fill=color + (255,), width=max(1, s(2)), joint="curve")
+        ex, ey = pts[-1]
+        dot = max(2, s(3))
+        draw.ellipse((ex - dot, ey - dot, ex + dot, ey + dot), fill=color + (255,))
+        draw.text((x1 - s(8), y0 + s(10)), "近 90 秒", font=_font(s(9)),
+                  fill=DIM + (255,), anchor="rm")
+        if len(spark) < 12:
+            # 样本太少时补一句，避免一条孤零零的折线看起来像出错
+            draw.text((x0 + pad_x, y1 - s(9)), "刚起步", font=_font(s(9)),
+                      fill=DIM + (255,), anchor="lm")
+
+    def _button(self, draw, rect, text, primary, hot, danger=False):
+        s = self._s
+        if primary:
+            base_rgb = DANGER if danger else ACCENT
+            bg = _mix(base_rgb, (255, 255, 255), 0.14) if hot else base_rgb
+            bg = bg + (255,)
+            fg = (16, 16, 20, 255)
+        else:
+            bg = (58, 58, 70, 255) if hot else (40, 40, 48, 255)
+            fg = TEXT + (255,)
+        draw.rounded_rectangle(rect, radius=s(10), fill=bg)
+        if hot:
+            outline = (255, 255, 255, 60) if primary else (ACCENT + (110,))
+            draw.rounded_rectangle(rect, radius=s(10), outline=outline, width=max(1, s(1)))
+        draw.text(((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2), text,
+                  font=_font(s(12), True), fill=fg, anchor="mm")
+
+
+def run_widget(base_url, opener=None):
+    """便捷入口：构造并运行（run_app.py 亦可用直接方式调用）。"""
+    FloatingWidget(base_url, opener=opener).run()
