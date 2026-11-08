@@ -1,18 +1,24 @@
 """分心预测预警：双模型架构（逻辑回归 + 时序卷积），无 GPU、零额外依赖。
 
-思路（"分心前 30s 预警"）：
+思路（"分心前 15s 预警"，v1.9 起提前量 30s→15s）：
   1. 特征：最近 30 秒（6 维信号）的窗口统计 —— 分数均值/方差/斜率、
      PERCLOS、眨眼率、小动作、视线偏离、离开占比、哈欠、阶段。
-  2. 标签：该窗口之后 30 秒内是否出现"分心"（state=distracted 或分数 < 45）。
+  2. 标签：该窗口之后 15 秒内是否出现"分心"（默认仅 state=distracted；
+     不再混入 score<45 —— 分数本身就是特征第 1 维，混入标签构成标签泄漏，
+     模型只需学"分数低→分数还低"就能拿到虚假的 100% 召回，v1.9 修正）。
   3. 训练：每次会话结束后用 SQLite 里的历史记录增量重训（梯度下降 + L2），
      样本不足时退化为人工标定的启发式权重，保证开箱即用。
   4. 推理由 SessionManager 每 2 秒调用一次，风险超阈值即产生 `distraction_risk` 事件。
 
-双模型选型（v1.4 新增）：
+双模型选型（v1.4 新增，v1.9 加固评估）：
   * 逻辑回归（基线）：对窗口做 10 维聚合统计后线性判别；
   * 时序卷积 1D-CNN（backend/attention/temporal.py）：保留逐帧 8 维信号的时序形态；
-  * 两者在同一份历史数据上按时间 70/30 切分做回测对比（accuracy/precision/
-    recall/F1/虚警率），F1 占优者作为在线推理模型，对比结果写入模型卡片页。
+  * 两者在同一份历史数据上按时间 70/30 切分做回测对比
+    （accuracy/precision/recall/F1/虚警率/MCC/PR-AUC + 多数类基线对照），
+    F1 与 MCC 综合占优者作为在线推理模型，对比结果写入模型卡片页。
+  * 评估遵循成熟实践（scikit-learn 不平衡分类范式）：类别不平衡时
+    accuracy/recall 会虚高，MCC 为主选型指标；任何 100% 指标都会触发
+    perfect_score_warning（通常意味着切分失真或泄漏，不可直接采信）。
 """
 import contextlib
 import json
@@ -99,10 +105,15 @@ def _records_features(records):
 
 
 def _is_distracted(r):
-    # score==0.0（长时间离开后 EMA 衰减到 0）是有效低分，不能被 or 误当缺省 100
-    sc = r.get("score")
-    sc = 100.0 if sc is None else float(sc)
-    return r.get("state") == "distracted" or sc < 45.0
+    """样本标签：未来窗口内是否进入"分心状态"。
+
+    v1.9 起标签只用外生状态 state=="distracted"，不再混入 score<45：
+    分数均值是特征第 1 维，标签里再含分数即构成标签泄漏（label leakage），
+    模型只需学"分数低→分数还低"就能拿到虚假的 100% 召回——
+    这正是回测中出现多个 100% 召回的根因。修正后模型被迫学习真正的
+    前兆模式（PERCLOS 升高 / 视线偏离 / 小动作增加 / 哈欠），指标才可信。
+    """
+    return r.get("state") == "distracted"
 
 
 class DistractionPredictor:
@@ -289,7 +300,17 @@ class DistractionPredictor:
         return out
 
     def _fit_temporal(self, samples):
-        """训练时序卷积模型，并在同一份数据上与逻辑回归做时间切分回测对比。"""
+        """训练时序卷积模型，并在同一份数据上与逻辑回归做时间切分回测对比。
+
+        v1.9 评估加固（参考 scikit-learn TimeSeriesSplit / 不平衡分类评估范式）：
+          * 时间切分后检查测试集类别——若测试集落在单一类别段（真实场景常见：
+            最近数据恰好全是专注或全是分心），指标会失真（100% 召回假象），
+            此时退回分层随机切分并在 split 字段如实记录；
+          * 测试集正/负样本各不足 8 条时，在 comparison 里标 evaluation_reliable=False，
+            模型卡片页据此前置提示"指标仅供参考"；
+          * 选型主指标从 F1 改为 F1+MCC 联合（MCC 对类别不平衡稳健，
+            防止"全猜正类拿高召回"的模型被选上）。
+        """
         min_need = int(getattr(self.cfg, "predict_temporal_min_samples", 120) or 120)
         if len(samples) < min_need:
             return
@@ -298,15 +319,28 @@ class DistractionPredictor:
                                                  s[3][1] if s[3] else 0))
         cut = max(1, int(len(ordered) * 0.7))
         tr, te = ordered[:cut], ordered[cut:]
+        split_kind = "time_70_30"
         if len(te) < 5 or len({s[1] for s in tr}) < 2 or len({s[1] for s in te}) < 2:
-            # 类别单一时退回随机切分
+            # 时间切分后类别单一（测试集落在纯专注段或纯分心段）——
+            # 继续评估会得到失真的 100% 指标；退回分层随机切分并如实记录
             import random as _rnd
-            shuffled = list(ordered)
-            _rnd.Random(20261018).shuffle(shuffled)
-            cut = max(1, int(len(shuffled) * 0.7))
-            tr, te = shuffled[:cut], shuffled[cut:]
-            if len(te) < 2:
-                return
+            pos_pool = [s for s in ordered if s[1] > 0.5]
+            neg_pool = [s for s in ordered if s[1] <= 0.5]
+            rng = _rnd.Random(20261018)
+            rng.shuffle(pos_pool)
+            rng.shuffle(neg_pool)
+            if len(pos_pool) < 4 or len(neg_pool) < 4:
+                return  # 全局类别极度不平衡，任何切分都不可靠
+            def _take(pool, frac):
+                k = max(2, int(len(pool) * frac))
+                return pool[:k], pool[k:]
+            pos_tr, pos_te = _take(pos_pool, 0.7)
+            neg_tr, neg_te = _take(neg_pool, 0.7)
+            tr = pos_tr + neg_tr
+            te = pos_te + neg_te
+            rng.shuffle(tr)
+            rng.shuffle(te)
+            split_kind = "stratified_70_30"
         Xtr = np.asarray([s[2] for s in tr], dtype=np.float64)
         ytr = np.asarray([s[1] for s in tr], dtype=np.float64)
         Xte = np.asarray([s[2] for s in te], dtype=np.float64)
@@ -331,33 +365,49 @@ class DistractionPredictor:
         # 集成候选：两个模型校准后概率的平均（降低方差、统一尺度）
         probs_ens = [(a + b) / 2.0 for a, b in zip(probs_lr, probs_te)]
         m_e = temporal.evaluate(yte, probs_ens, thr)
+
+        # 测试集可靠性：正/负类各 ≥8 条才让指标有统计意义
+        te_pos = int((yte > 0.5).sum())
+        te_neg = int(len(yte) - te_pos)
+        reliable = te_pos >= 8 and te_neg >= 8
+
         f1_t = m_t.get("f1") or 0.0
         f1_l = m_l.get("f1") or 0.0
         f1_e = m_e.get("f1") or 0.0
         far_t = m_t.get("false_alarm_rate")
         far_l = m_l.get("false_alarm_rate")
-        m_e.get("false_alarm_rate")
-        # 选型规则：F1 不低于基线 0.02，且虚警率不超过基线的 1.5 倍（预警系统宁可漏报也不误报）
+        # MCC 为类别不平衡下的主选型指标（None 时退回 0）
+        mcc_t = m_t.get("mcc") or 0.0
+        mcc_l = m_l.get("mcc") or 0.0
+        mcc_e = m_e.get("mcc") or 0.0
+        # 综合分 = 0.5*F1 + 0.5*MCC：F1 保证查全/查准平衡，MCC 惩罚多数类投机
+        score_t = 0.5 * f1_t + 0.5 * mcc_t
+        score_l = 0.5 * f1_l + 0.5 * mcc_l
+        score_e = 0.5 * f1_e + 0.5 * mcc_e
+        # 选型规则：综合分不低于基线 0.02，且虚警率不超过基线的 1.5 倍
+        # （预警系统宁可漏报也不误报）；集成在得分接近时优先（方差更低、更稳）
         far_ok = True
         if far_t is not None and far_l is not None and far_l > 0:
             far_ok = far_t <= far_l * 1.5
-        if f1_e >= max(f1_l, f1_t) - 0.02:
+        if score_e >= max(score_l, score_t) - 0.02:
             active = "ensemble"
-        elif f1_t >= f1_l - 0.02 and far_ok:
+        elif score_t >= score_l - 0.02 and far_ok:
             active = "temporal"
         else:
             active = "logistic"
         comparison = {
-            "split": "time_70_30",
+            "split": split_kind,
             "train_samples": int(len(tr)),
             "test_samples": int(len(te)),
+            "test_positives": te_pos,
+            "evaluation_reliable": reliable,
             "threshold": thr,
             "temporal_threshold": thr_t,
             "logistic": m_l,
             "temporal": m_t,
             "ensemble": m_e,
             "active": active,
-            "rule": "F1 ≥ 基线-0.02 且虚警率 ≤ 基线×1.5；三者同切分对比，取满足条件者",
+            "rule": "综合分(0.5·F1+0.5·MCC) ≥ 基线-0.02 且虚警率 ≤ 基线×1.5；MCC 对类别不平衡稳健，防止多数类投机",
             "compared_at": int(time.time()),
         }
         self.model["comparison"] = comparison

@@ -23,6 +23,7 @@
 同时保留可解释的模型选型叙事（同一份数据上与逻辑回归做时间切分回测对比）。
 """
 import json
+import math
 import time
 
 import numpy as np
@@ -392,12 +393,24 @@ def calibrate_threshold(y_true, probs, target_far=0.15):
 
 
 def evaluate(y_true, probs, threshold=0.65):
-    """分类评估：accuracy / precision / recall / f1 / false_alarm_rate。"""
+    """分类评估：accuracy / precision / recall / f1 / false_alarm_rate / mcc / pr_auc /
+    majority_baseline / perfect_score_warning。
+
+    成熟实践（参考 scikit-learn / imbalanced-learn 的评估范式）：
+      * 类别不平衡时 accuracy/recall 会严重高估真实性能，必须同时给出
+        MCC（Matthews 相关系数，对不平衡稳健）与 PR-AUC；
+      * 必须给出多数类基线（什么都不学、全猜多数类的 accuracy/recall），
+        模型指标只有显著超过基线才可采信；
+      * 当某项指标达到 1.0（100%）时打 perfect_score_warning——
+        真实噪声数据几乎不可能 100%，通常意味着类别单一、标签泄漏或切分失真。
+    """
     y_true = np.asarray(y_true, dtype=np.float64).reshape(-1)
     probs = np.asarray(probs, dtype=np.float64).reshape(-1)
     if len(y_true) == 0:
         return {"n": 0, "accuracy": None, "precision": None, "recall": None,
-                "f1": None, "false_alarm_rate": None, "positives": 0}
+                "f1": None, "false_alarm_rate": None, "mcc": None, "pr_auc": None,
+                "positives": 0, "majority_baseline": None,
+                "perfect_score_warning": None}
     pred = (probs >= float(threshold)).astype(np.float64)
     pos = y_true > 0.5
     tp = float(((pred == 1) & pos).sum())
@@ -408,16 +421,70 @@ def evaluate(y_true, probs, threshold=0.65):
     rec = tp / (tp + fn) if (tp + fn) > 0 else None
     f1 = (2 * prec * rec / (prec + rec)) if (prec and rec and (prec + rec) > 0) else None
     far = fp / (fp + tn) if (fp + tn) > 0 else None
+    acc = float(((pred == 1) == pos).mean())
+
+    # MCC：类别不平衡下比 F1/accuracy 更稳健的单一标量（[-1,1]，0=随机水平）
+    mcc_den = math.sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
+    mcc = ((tp * tn - fp * fn) / mcc_den) if mcc_den > 0 else None
+
+    # PR-AUC（梯形法，按概率降序扫 precision-recall 曲线下的面积）
+    pr_auc = _pr_auc(y_true, probs)
+
+    # 多数类基线：全猜多数类时的 accuracy/recall，是任何模型的下界参照
+    n_pos = float(pos.sum())
+    n = float(len(y_true))
+    maj_acc = max(n_pos, n - n_pos) / n
+    majority_baseline = {
+        "accuracy": round(maj_acc, 4),
+        "recall": 1.0 if n_pos >= n - n_pos else 0.0,
+        "positives": int(n_pos),
+    }
+
+    # 100% 指标置信警告：真实噪声数据几乎不可能 100%，命中即提示不可直接采信
+    warnings = []
+    min_class = min(n_pos, n - n_pos)
+    if min_class < 10:
+        warnings.append(f"测试集少数类仅 {int(min_class)} 条，指标方差极大")
+    if rec is not None and rec >= 0.999:
+        warnings.append("召回率 100%：通常意味着类别单一/标签与特征同源/切分失真，请结合 MCC 与基线判断")
+    if acc is not None and acc >= 0.999:
+        warnings.append("准确率 100%：同上，不可直接采信")
+    if acc is not None and acc <= maj_acc + 0.01:
+        warnings.append(f"准确率未显著超过多数类基线({maj_acc:.2f})，模型可能没学到有效模式")
+
     return {
         "n": int(len(y_true)),
-        "accuracy": round(float(((pred == 1) == pos).mean()), 4),
+        "accuracy": round(acc, 4),
         "precision": round(prec, 4) if prec is not None else None,
         "recall": round(rec, 4) if rec is not None else None,
         "f1": round(f1, 4) if f1 is not None else None,
         "false_alarm_rate": round(far, 4) if far is not None else None,
+        "mcc": round(mcc, 4) if mcc is not None else None,
+        "pr_auc": round(pr_auc, 4) if pr_auc is not None else None,
         "tp": int(tp), "fp": int(fp), "fn": int(fn), "tn": int(tn),
         "positives": int(pos.sum()),
+        "majority_baseline": majority_baseline,
+        "perfect_score_warning": warnings or None,
     }
+
+
+def _pr_auc(y_true, probs):
+    """PR 曲线下面积（按概率降序的梯形法）；类别不平衡下比 ROC-AUC 更有区分度。"""
+    y = np.asarray(y_true, dtype=np.float64).reshape(-1)
+    p = np.asarray(probs, dtype=np.float64).reshape(-1)
+    n_pos = float((y > 0.5).sum())
+    if n_pos <= 0 or n_pos >= len(y):
+        return None
+    order = np.argsort(-p, kind="stable")
+    ys = (y[order] > 0.5).astype(np.float64)
+    tp = np.cumsum(ys)
+    fp = np.cumsum(1.0 - ys)
+    rec = tp / n_pos
+    prec = tp / np.maximum(tp + fp, 1e-12)
+    # 起点 (recall=0, precision=1)
+    rec = np.concatenate([[0.0], rec])
+    prec = np.concatenate([[1.0], prec])
+    return float(np.trapezoid(prec, rec))
 
 
 def load_model(path):
