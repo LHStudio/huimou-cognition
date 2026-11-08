@@ -26,6 +26,28 @@ BADGE_DEFS = (
      "target": 600, "unit": "分钟"},
     {"id": "early_bird", "name": "清晨学习者", "desc": "7:30 前开始一次专注 ≥15 分钟的会话",
      "target": 1, "unit": "次"},
+    {"id": "focus_60", "name": "专注一小时", "desc": "累计专注满 1 小时",
+     "target": 60, "unit": "分钟"},
+    {"id": "focus_120", "name": "专注两小时", "desc": "累计专注满 2 小时",
+     "target": 120, "unit": "分钟"},
+    {"id": "focus_600", "name": "专注十小时", "desc": "累计专注满 10 小时",
+     "target": 600, "unit": "分钟"},
+    {"id": "focus_3600", "name": "专注百小时", "desc": "累计专注满 100 小时",
+     "target": 6000, "unit": "分钟"},
+    {"id": "deep_15", "name": "稳步深入", "desc": "单次专注片段达到 15 分钟",
+     "target": 15, "unit": "分钟"},
+    {"id": "deep_45", "name": "沉浸时刻", "desc": "单次专注片段达到 45 分钟",
+     "target": 45, "unit": "分钟"},
+    {"id": "streak_14", "name": "半月坚持", "desc": "连续 14 天进行专注学习",
+     "target": 14, "unit": "天"},
+    {"id": "streak_30", "name": "月度习惯", "desc": "连续 30 天进行专注学习",
+     "target": 30, "unit": "天"},
+    {"id": "sessions_10", "name": "十次启程", "desc": "完成 10 次有效专注会话",
+     "target": 10, "unit": "次"},
+    {"id": "sessions_50", "name": "专注常客", "desc": "完成 50 次有效专注会话",
+     "target": 50, "unit": "次"},
+    {"id": "week_goal_3", "name": "三周达标", "desc": "累计达成每周专注目标 3 次",
+     "target": 3, "unit": "周"},
 )
 
 
@@ -93,16 +115,33 @@ def overview(store, cfg, now=None):
         week_focus += day_focus.get(_date_str(now - i * 86400.0), 0.0)
     week_progress = min(1.0, week_focus / max(1e-6, week_goal_min))
 
+    goal_weeks = 0
+    for i in range(0, 365, 7):
+        weekly_focus = sum(day_focus.get(_date_str(now - j * 86400.0), 0.0)
+                           for j in range(i, min(i + 7, 365)))
+        if weekly_focus >= week_goal_min:
+            goal_weeks += 1
     values = {
         "first_focus": valid_sessions,
+        "sessions_10": valid_sessions,
+        "sessions_50": valid_sessions,
         "focus_30": total_focus,
+        "focus_60": total_focus,
+        "focus_120": total_focus,
         "focus_300": total_focus,
+        "focus_600": total_focus,
         "focus_1800": total_focus,
+        "focus_3600": total_focus,
+        "deep_15": long_segment_max / 60.0,
         "deep_25": long_segment_max / 60.0,
+        "deep_45": long_segment_max / 60.0,
         "sharp": best_avg,
         "streak_3": streak,
         "streak_7": streak,
+        "streak_14": streak,
+        "streak_30": streak,
         "week_goal": week_focus,
+        "week_goal_3": goal_weeks,
         "early_bird": 1 if early_bird else 0,
     }
     targets = {b["id"]: float(b["target"]) for b in BADGE_DEFS}
