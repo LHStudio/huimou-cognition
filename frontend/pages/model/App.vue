@@ -21,7 +21,9 @@ const pct1 = (v) => `${(Number(v) * 100).toFixed(1)}%`
 const pct0 = (v) => `${Math.round(Number(v) * 100)}%`
 const _m = (d, k) => {
   const v = d ? d[k] : null
-  return isNum(v) ? pct1(v) : '--'
+  if (!isNum(v)) return '--'
+  const n = Number(v)
+  return ['mcc', 'pr_auc'].includes(k) ? n.toFixed(3) : pct1(n)
 }
 // Python `float(x or dflt)` 语义：None/0/'' 均回退默认
 const numOr = (v, dflt) => {
@@ -68,11 +70,23 @@ const cmpHtml = (data, tName, tArch) => {
     mkRow('命中率 Precision', 'precision'),
     mkRow('召回率 Recall', 'recall'),
     mkRow('F1', 'f1'),
+    mkRow('MCC', 'mcc'),
+    mkRow('PR-AUC', 'pr_auc'),
     mkRow('虚警率 False-Alarm', 'false_alarm_rate'),
+    `<tr><td>多数类基线 Accuracy</td><td>${_m(lrow.majority_baseline, 'accuracy')}</td><td>${_m(trow.majority_baseline, 'accuracy')}</td><td>${_m(erow.majority_baseline, 'accuracy')}</td></tr>`,
+
     `<tr><td>判定阈值</td><td>${thr}</td><td>${tThr}（验证集按虚警率标定）</td><td>${thr}（同基线口径）</td></tr>`,
   ]
   const tp = data.temporal || {}
-  return `<table class="cmp"><thead><tr><th>指标（时间 ${comp.split ?? 'time_70_30'} 切分，测试 ${comp.test_samples ?? 0} 条）</th>`
+  const reliabilityNote = comp.evaluation_reliable
+    ? ''
+    : '<p class="hint" style="color:var(--warn)">⚠ 当前回测少数类样本不足（需测试集正、负类各至少 8 条），以下指标波动较大，仅供参考；建议积累并使用人工标注数据验证。</p>'
+  const metricWarnings = ['logistic', 'temporal', 'ensemble']
+    .flatMap((name) => (comp[name]?.perfect_score_warning || []).map((w) => `${name}: ${w}`))
+  const warningNote = metricWarnings.length
+    ? `<p class="hint" style="color:var(--warn)">⚠ ${metricWarnings.join('；')}</p>`
+    : ''
+  return reliabilityNote + warningNote + `<table class="cmp"><thead><tr><th>指标（时间 ${comp.split ?? 'time_70_30'} 切分，测试 ${comp.test_samples ?? 0} 条）</th>`
     + `<th>逻辑回归（基线）</th><th>${tName}</th><th>集成（校准后平均）</th></tr></thead>`
     + `<tbody>${rows.join('')}</tbody></table>`
     + `<p class="legend">选型规则：${comp.rule ?? '--'} —— 预警系统宁可漏报也不误报，`
@@ -264,7 +278,7 @@ const render = (data) => {
     }
   }
   q('sbThr').style.left = `${(warnThr * 100).toFixed(0)}%`
-  q('sbLegend').innerHTML = `黑色竖线为在线预警阈值（${Math.round(warnThr * 100)}%）——超过它系统就会提前 30 秒提醒你。`
+  q('sbLegend').innerHTML = `黑色竖线为在线预警阈值（${Math.round(warnThr * 100)}%）——超过它系统就会提前 15 秒提醒你。`
     + '试着把「分数斜率」拉高或「闭眼占比」拉大，看风险怎么飙升；再把它们归零看模型如何回到安全区。'
   grid.addEventListener('input', sbox)
   sbox()
