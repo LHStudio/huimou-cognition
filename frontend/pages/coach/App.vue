@@ -16,9 +16,6 @@ onMounted(() => store.init())
 // THEME_SCRIPT 统一处理（翻 html[data-theme] / localStorage 'hm-theme' /
 // setMeta 同步 theme-color / 不广播 document 'hm-theme' 事件）；页面只挂按钮本体。
 
-// 品牌资源用运行时绑定：绝对路径指向主站 static/img，不参与 vite 资产解析
-const LOGO_URL = '/static/img/logo.svg'
-
 // 引擎徽章文案
 const engineBadge = computed(() => {
   const s = store.status
@@ -40,27 +37,19 @@ watch(() => store.toastAt, () => {
 </script>
 
 <template>
-  <header class="topbar">
-    <div class="brand">
-      <a class="logo" href="/" aria-label="回到仪表盘">
-        <img :src="LOGO_URL" alt="慧眸认知" width="44" height="44">
-      </a>
-      <div class="brand-text">
-        <h1>AI 学习教练工作台</h1>
-        <p>慧眸认知 · 多模态学习状态感知系统</p>
-      </div>
-      <span class="badge engine-badge" :class="engineBadge.cls">
-        <i class="dot"></i>{{ engineBadge.text }}
-      </span>
-    </div>
-    <div class="top-right">
-      <button class="theme-btn" type="button" data-theme-toggle title="切换浅色 / 深色模式" aria-label="切换浅色 / 深色模式"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.1 5.1l1.4 1.4M17.5 17.5l1.4 1.4M18.9 5.1l-1.4 1.4M6.5 17.5l-1.4 1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.7 13.4A8.5 8.5 0 0 1 10.6 3.3 8.5 8.5 0 1 0 20.7 13.4Z"/></svg></button>
-      <a class="btn ghost sm" href="/">返回仪表盘</a>
-      <button class="btn ghost sm" :disabled="store.sending" @click="store.resetThread()">
-        清空对话
-      </button>
-    </div>
-  </header>
+  <!-- 顶栏由 index.html 的 TOPBAR 占位注入（全站导航/主题切换/版本号，
+       与其余 13 页一致）；这里只保留 coach 专属的第二行工具条 -->
+  <div class="coach-toolbar">
+    <span class="badge engine-badge" :class="engineBadge.cls">
+      <i class="dot"></i>{{ engineBadge.text }}
+    </span>
+    <span class="coach-toolbar-title">AI 学习教练工作台</span>
+    <span class="coach-toolbar-spacer"></span>
+    <a class="btn ghost sm" href="/">返回仪表盘</a>
+    <button class="btn ghost sm" :disabled="store.sending" @click="store.resetThread()">
+      清空对话
+    </button>
+  </div>
 
   <main class="layout">
     <section class="col-chat">
@@ -93,6 +82,12 @@ watch(() => store.toastAt, () => {
 /* 顶栏骨架（.topbar/.brand/.logo/.brand-text/.top-right）由全站 pages.css 统一提供，
    页面只保留 coach 独有部件的附加样式 */
 .engine-badge { flex: 0 0 auto; }
+.coach-toolbar {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  max-width: 1480px; margin: 0 auto; padding: 10px 22px 0;
+}
+.coach-toolbar-title { color: var(--text); font-size: 13px; font-weight: 650; }
+.coach-toolbar-spacer { flex: 1 1 auto; }
 
 .layout {
   display: grid;
@@ -141,5 +136,7 @@ watch(() => store.toastAt, () => {
 }
 @media (max-width: 760px) {
   .layout { padding: 12px 12px 24px; }
+  .coach-toolbar { padding: 8px 12px 0; gap: 6px; }
+  .coach-toolbar-title { display: none; }
 }
 </style>

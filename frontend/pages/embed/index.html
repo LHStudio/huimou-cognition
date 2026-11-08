@@ -62,7 +62,9 @@ input:focus{border-color:var(--accent)}
 .kv b{color:var(--text)}
 .note{background:var(--card-2);border-left:3px solid var(--accent);border-radius:var(--radius-sm);padding:10px 14px;
       font-size:var(--fs-sm);color:var(--text);line-height:1.9;margin-top:14px}
-</style></head><body><!--TOPBAR:embed--><div class="page">
+</style></head><body><!--TOPBAR:embed-->
+<div id="badgeToast" role="status" aria-live="polite" style="position:fixed;right:20px;top:76px;z-index:100;max-width:340px;padding:12px 16px;border:1px solid var(--ver-brd);border-radius:var(--r-md);background:var(--plate);color:var(--text);box-shadow:var(--shadow-2);opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s;pointer-events:none"></div>
+<div class="page">
 <h1>iframe 嵌入示例 · 第三方网课平台</h1>
 <p class="meta">慧眸认知提供 <code>/widget</code> 状态卡片，任何网课站点一行 iframe 即可接入；
 再通过 <code>/api/live</code> 实现「分心自动暂停、疲劳自动降速」的主动干预闭环。</p>
@@ -111,7 +113,7 @@ input:focus{border-color:var(--accent)}
       <div class="kv"><span>会话状态</span><b id="kActive">--</b></div>
       <div class="kv"><span>注意力分数</span><b id="kScore">--</b></div>
       <div class="kv"><span>当前状态</span><b id="kState">--</b></div>
-      <div class="kv"><span>30s 分心风险</span><b id="kRisk">--</b></div>
+      <div class="kv"><span>未来 15s 分心风险</span><b id="kRisk">--</b></div>
       <div class="kv"><span>表情</span><b id="kExpr">--</b></div>
       <div class="kv"><span>widget postMessage 桥</span><b id="kBridge">未收到</b></div>
     </div>
@@ -267,6 +269,29 @@ async function poll(){
   }catch(e){}
 }
 poll(); setInterval(poll, 1500);
+
+// 新获得成就时展示轻提示；首次加载只记下当前已解锁项，避免历史成就重复弹出。
+let seenBadgeIds = new Set();
+let badgeToastTimer = null;
+async function pollAchievementBadges(){
+  try{
+    const r = await fetch('/api/achievements');
+    if(!r.ok) return;
+    const data = await r.json();
+    const earned = (data.badges || []).filter(b => b.earned);
+    const ids = new Set(earned.map(b => b.id));
+    for(const b of earned){
+      if(!seenBadgeIds.size || seenBadgeIds.has(b.id)) continue;
+      const el = document.getElementById('badgeToast');
+      el.textContent = '🏅 成就解锁：' + b.name + ' · ' + b.desc;
+      el.style.opacity = '1'; el.style.transform = 'translateY(0)';
+      clearTimeout(badgeToastTimer);
+      badgeToastTimer = setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(-8px)'; }, 6000);
+    }
+    seenBadgeIds = ids;
+  }catch(e){}
+}
+pollAchievementBadges(); setInterval(pollAchievementBadges, 30000);
 
 // 数字键快捷演示：输入框/可编辑区内打字或带修饰键时一律不拦截
 function inEditable(el){

@@ -484,7 +484,7 @@ def build_report(session, prev=None, chapters=None, evaluation=None):
                   "warn" if s.get("extra_face_events", 0) > 0 else "normal"),
         _kpi_card("困惑提醒", f'{s.get("confused_events", 0)}', "次 · 表情识别（blendshapes）",
                   "warn" if s.get("confused_events", 0) >= 3 else "normal"),
-        _kpi_card("分心预警", f'{s.get("risk_events", 0)}', "次 · 提前 30 秒预测",
+        _kpi_card("分心预警", f'{s.get("risk_events", 0)}', "次 · 提前 15 秒预测",
                   "warn" if s.get("risk_events", 0) >= 3 else "normal"),
         _kpi_card("键鼠活跃度", f'{s.get("input_rate_avg", 0):.0f}', "次/分 · 行为融合",
                   "normal"),
@@ -791,7 +791,7 @@ def _wrap_html(sid, started, mode, body, generated):
     数据隐私：所有视频帧分析均在本地完成，仅保存数值化指标，不保存原始画面。<br>
     指标说明：注意力分数 = [视线聚焦(38%) + 头部朝向(20%) + 姿态稳定(15%) + 清醒程度(12%) + 键鼠投入(9%) + 表情状态(6%)] × 视线门控 × 干扰折扣，1.2 秒指数平滑；PERCLOS 为 60 秒窗口内闭眼时间占比；<br>
     阅读姿态识别：向下注视 12° 内免罚（看资料/记笔记）；他人干扰：检测到第二张人脸时注意力按 0.72 折扣并提示；环境光线：画面平均亮度低于 55/255 持续 5 秒触发护眼提醒。<br>
-    表情识别：基于 MediaPipe Blendshapes 的皱眉/抿嘴/嘴角/眯眼等系数计算困惑、无聊与微笑强度；分心预测：基于最近 30 秒多模态特征的无依赖逻辑回归模型，提前 30 秒预警注意力下滑。<br>
+    表情识别：基于 MediaPipe Blendshapes 的皱眉/抿嘴/嘴角/眯眼等系数计算困惑、无聊与微笑强度；分心预测：基于最近 30 秒多模态特征的无依赖逻辑回归模型，提前 15 秒预警注意力下滑。<br>
     桌面活动监控：仅读取前台窗口标题与应用名并做分类统计（本机完成，不截屏、不上传）；娱乐应用持续 15 秒触发提醒；键鼠活跃度仅统计操作频次，不记录任何按键内容。<br>
     隐私保护：支持一键打码模式（人脸模糊/骨架化），画面打码不影响指标计算；所有数据本机处理，不留存原始画面。<br>
     慧眸认知 v1.5.5 · 基于视觉注意力估计与多模态行为分析的智能学习状态感知系统 ·

@@ -104,7 +104,7 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans
     <div class="kpirow">
       <div class="kpi"><div class="v" id="kStudy">--</div><div class="l">专注时长</div></div>
       <div class="kpi"><div class="v" id="kStreak">--</div><div class="l">连续专注</div></div>
-      <div class="kpi"><div class="v" id="kRisk">--</div><div class="l">30s 分心风险</div></div>
+      <div class="kpi"><div class="v" id="kRisk">--</div><div class="l">未来 15s 分心风险</div></div>
       <div class="kpi"><div class="v" id="kExpr">--</div><div class="l">表情状态</div></div>
       <div class="kpi"><div class="v" id="kPom">--</div><div class="l">番茄钟</div></div>
       <div class="kpi"><div class="v" id="kGoal">--</div><div class="l">目标进度</div></div>
@@ -283,11 +283,11 @@ async function loadBadges(){
   try{
     const a = await (await fetch('/api/achievements')).json();
     document.getElementById('achTitle').textContent =
-      '已解锁 ' + (a.earned || 0) + ' / ' + (a.total || 0);
+      '已解锁 ' + (a.earned || 0) + ' / ' + (a.total || 0) + ' · 共收录 ' + (a.total || 0) + ' 项';
     const badges = (a.badges || []);
     // 已解锁在前，其余展示进度前 6 个
     badges.sort((x, y) => (y.earned - x.earned) || (y.progress - x.progress));
-    document.getElementById('achRow').innerHTML = badges.slice(0, 10).map(b => {
+    document.getElementById('achRow').innerHTML = badges.slice(0, 22).map(b => {
       const pct = Math.round((b.progress || 0) * 100);
       const col = b.earned ? 'var(--accent)' : 'var(--dim)';
       return '<div style="min-width:150px;background:var(--card-2);border:1px solid ' +

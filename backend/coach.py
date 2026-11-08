@@ -310,7 +310,7 @@ def _why_distracted(bundle):
         causes.append("注意力随时间整体下滑（约 %.1f 分/分钟）" % _f(s.get("trend_slope")))
     risk_n = int(_f(s.get("risk_events")))
     if risk_n >= 1:
-        causes.append("提前 30 秒的分心预警触发过 %d 次" % risk_n)
+        causes.append("提前 15 秒的分心预警触发过 %d 次" % risk_n)
 
     if causes:
         lines.append("主要原因线索：")
@@ -464,7 +464,7 @@ _AGENT_TOOLS = [
     {"type": "function", "function": {
         "name": "get_current_status",
         "description": "获取当前实时状态：是否在学习、当前注意力分数与状态（专注/一般/分心/疲劳/离开）、"
-                       "未来 30 秒分心风险、番茄钟进度、本次已学习时长",
+                       "未来 15 秒分心风险、番茄钟进度、本次已学习时长",
         "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "get_today_overview",

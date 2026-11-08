@@ -438,7 +438,7 @@ def build_alerts(now=None, live=None, today=None, week=None, plan=None, cfg=None
         risk_thr = _f(getattr(cfg, "predict_risk_high", 0.90), 0.90)
         if risk >= risk_thr:
             add("risk_high", "warn", "分心风险偏高",
-                "预测模型给出未来 30 秒分心风险 %.0f%%（阈值 %.0f%%）" % (risk * 100, risk_thr * 100),
+                "预测模型给出未来 15 秒分心风险 %.0f%%（阈值 %.0f%%）" % (risk * 100, risk_thr * 100),
                 "先别出声，观察 1 分钟；持续偏高再轻轻提醒")
         cat = str(live.get("desktop", {}).get("category") or "")
         if cat == "fun":

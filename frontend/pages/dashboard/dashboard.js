@@ -71,6 +71,8 @@ import './charts.js';
   let bannerTimer = null;
   let soundOn = localStorage.getItem("hm_sound") === "1";
   let lastSpeak = 0;
+  let lastEarnedBadgeIds = new Set();
+  let badgePollBusy = false;
   const EXPR_CN = { neutral: "中性", thinking: "思考", confused: "困惑",
                     bored: "无聊", happy: "愉悦" };
 
@@ -219,6 +221,26 @@ import './charts.js';
     while (els.toasts.children.length > 4) els.toasts.removeChild(els.toasts.firstChild);
     setTimeout(() => { if (box.parentNode) box.parentNode.removeChild(box); }, 6500);
   }
+
+  async function pollAchievementBadges() {
+    if (badgePollBusy) return;
+    badgePollBusy = true;
+    try {
+      const r = await fetch("/api/achievements");
+      if (!r.ok) return;
+      const data = await r.json();
+      const earned = (data.badges || []).filter((b) => b.earned);
+      const ids = new Set(earned.map((b) => b.id));
+      for (const badge of earned) {
+        if (lastEarnedBadgeIds.has(badge.id)) continue;
+        if (lastEarnedBadgeIds.size) toast("🏅 成就解锁：「" + badge.name + "」 · " + badge.desc, "ok");
+      }
+      lastEarnedBadgeIds = ids;
+    } catch (_) { /* 徽章接口不可用时不影响仪表盘 */ }
+    finally { badgePollBusy = false; }
+  }
+  pollAchievementBadges();
+  setInterval(pollAchievementBadges, 30000);
 
   /* ---------------- 声音提醒（WebAudio，无外部资源） ---------------- */
   let audioCtx = null;
@@ -471,7 +493,7 @@ import './charts.js';
         Math.round((ex.smile || 0) * 100) + "% · 无聊 " + Math.round((ex.boredom || 0) * 100) + "%";
     }
 
-    // 分心预测（30 秒风险）
+    // 分心预测（未来 15 秒风险）
     const fc = m.forecast;
     if (fc && typeof fc.risk === "number") {
       const rp = Math.round(fc.risk * 100);
