@@ -9,7 +9,12 @@ onMounted(async () => {
   const s = r.settings || r
   const sync = (id, key) => {
     const el = document.getElementById(id)
-    if (el) el.checked = !!s[key]
+    if (!el) return
+    el.checked = !!s[key]
+    // 内联脚本 renderFloating 是全局函数；同步勾选态时一并刷新状态文案
+    if (id === 'floatingWidget' && typeof window.renderFloating === 'function') {
+      window.renderFloating(!!s[key])
+    }
   }
   sync('demoPanel', 'demo_panel')
   sync('floatingWidget', 'floating')

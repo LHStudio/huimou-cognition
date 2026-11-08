@@ -998,13 +998,15 @@ import './charts.js';
     if (demoCard) demoCard.classList.toggle("hidden", !demoPanelOn);
   }
 
+  let floatingPending = false;   // 用户点击开关的在途请求，期间不让轮询回弹按钮
+
   async function loadSettings() {
     try {
       const res = await fetch("/api/settings");
       const data = await res.json();
       if (data && data.settings) {
         applyDemoPanel(!!data.settings.demo_panel);
-        applyFloatingBtn(!!data.settings.floating);
+        if (!floatingPending) applyFloatingBtn(!!data.settings.floating);
       }
     } catch (e) { /* 读取失败保持默认（隐藏） */ }
   }
@@ -1021,6 +1023,7 @@ import './charts.js';
   els.btnFloating.addEventListener("click", async () => {
     const target = !floatingOn;
     els.btnFloating.disabled = true;
+    floatingPending = true;
     try {
       const res = await fetch("/api/settings", {
         method: "POST",
@@ -1036,8 +1039,12 @@ import './charts.js';
       showBanner("悬浮窗开关失败：" + e.message, false, 4000);
     }
     els.btnFloating.disabled = false;
+    floatingPending = false;
   });
-  // 设置页可能在另一标签页修改开关：回到本页时重新同步
+  // 设置页可能在另一标签页修改开关，或悬浮窗自身（右键退出/最小化/意外关闭）
+  // 把 floating:false 落盘：定时对账让顶栏按钮秒级同步，不再出现「窗口已关、
+  // 按钮还显示开」。文件为唯一真值，所有页面与启动器共享。
+  setInterval(loadSettings, 2000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) loadSettings();
   });

@@ -205,10 +205,20 @@ def _set_window_icon(timeout_s=15.0):
 
 
 def _floating_watcher(url, state):
-    """监听设置页的悬浮窗开关（每 3 秒）：开 → 启动悬浮窗线程；关 → 通知其退出。
+    """按「文件真值」每 ~1 秒幂等对账悬浮窗的显示/隐藏。
 
-    仪表盘顶栏「悬浮窗」按钮或设置页修改后秒级生效，无需重启应用。
-    state: {"widget": FloatingWidget|None, "ever_started": bool}
+    v1.15.1 成熟方案：整个进程只创建**一个常驻 Tk root**（唯一 Tk 线程跑
+    mainloop），开关只做 withdraw()/deiconify()，命令经线程安全队列在 Tk 线程
+    内执行，**绝不 destroy 后跨线程重建 tk.Tk()** —— 这正是历史「关闭→再打开
+    直接闪退 / image pyimageN doesn't exist」的根因。
+
+    对账模型：desired = settings.json 里的 floating；commanded = watcher 上一次
+    已下发的显隐命令。二者不一致才 post_visible（幂等），_set_visible 另有第二层
+    幂等保护。窗口右键退出/意外消失会自己把 floating:false 落盘（app_settings 已
+    改文件权威），下一轮即被读到，主页面按钮与设置页开关 2s 内同步。
+
+    state: {"widget": FloatingWidget|None, "ever_started": bool,
+            "shown": bool, "restarts": int, "opener": callable}
     """
     try:
         sys.path.insert(0, ROOT)
@@ -217,37 +227,75 @@ def _floating_watcher(url, state):
     except Exception as exc:
         _log("悬浮窗模块不可用: %s" % exc)
         return
-    last = None
+
+    MAX_RESTARTS = 2   # 崩溃兜底的重建上限；正常开关永远走不到重建分支
+
+    def _write_off():
+        with contextlib.suppress(Exception):
+            app_settings.update_settings({"floating": False})
+
+    def _spawn():
+        w = FloatingWidget(url, opener=state.get("opener"))
+
+        def _run_widget(w=w):
+            try:
+                w.run()
+            except Exception as exc:
+                _log("悬浮窗线程异常: %s" % exc)
+            finally:
+                # Tk 线程彻底退出（进程结束/崩溃）：清理登记并写回关闭真值。
+                # 正常的「关闭开关」只 withdraw，不会走到这里。
+                with contextlib.suppress(Exception):
+                    w.root.destroy()
+                state["widget"] = None
+                state["shown"] = False
+                _write_off()
+
+        state["widget"] = w
+        state["shown"] = False
+        state["ever_started"] = True
+        threading.Thread(target=_run_widget, name="huimou-floating",
+                         daemon=True).start()
+        _log("悬浮窗常驻线程已启动")
+
     while True:
         try:
-            on = bool(app_settings.get_settings().get("floating"))
+            desired = bool(app_settings.get_settings().get("floating"))
         except Exception:
-            on = False
-        if on != last:
-            last = on
-            widget = state.get("widget")
-            if on and widget is None:
+            desired = False
+        w = state.get("widget")
+
+        # 卡死兜底：Tk 线程若停止泵 _drain_queue（mainloop 未退出但已僵住），
+        # 心跳超过 15s 不更新就写回关闭真值，让前端按钮如实同步为「关」。
+        # 隐藏时 mainloop 仍在处理 after()，心跳照常更新，不会误判。
+        if desired and w is not None and time.time() - w.last_beat() > 15.0:
+            _log("悬浮窗线程无响应：写回关闭状态")
+            _write_off()
+
+        # w 变 None 只可能是 Tk mainloop 真正退出（_run_widget 的 finally 已
+        # 写回 floating:false）。正常开关只是 withdraw，线程恒活、永不重建 root。
+        if desired and w is None:
+            if state.get("restarts", 0) < MAX_RESTARTS:
+                state["restarts"] = state.get("restarts", 0) + 1
                 try:
-                    w = FloatingWidget(url, opener=state.get("opener"))
-
-                    def _run_widget(w=w):
-                        try:
-                            w.run()
-                        finally:
-                            state["widget"] = None
-
-                    state["widget"] = w
-                    state["ever_started"] = True
-                    threading.Thread(target=_run_widget, name="huimou-floating",
-                                     daemon=True).start()
-                    _log("悬浮窗已启动")
+                    _spawn()
+                    w = state.get("widget")
                 except Exception as exc:
                     _log("悬浮窗启动失败: %s" % exc)
-            elif not on and widget is not None:
-                widget.request_stop()
-                state["widget"] = None
-                _log("悬浮窗已关闭")
-        time.sleep(3.0)
+                    _write_off()
+            else:
+                _write_off()
+
+        # 幂等对账：desired 与「最近一次已下发的显隐命令」不一致才入队。
+        # 用 watcher 自己的 commanded 态而非 widget.is_shown()（后者由 Tk 线程
+        # 异步更新，会有一轮延迟导致重复下发）；_set_visible 另有一层幂等保护。
+        commanded = bool(state.get("shown"))
+        if w is not None and desired != commanded:
+            w.post_visible(desired)
+            state["shown"] = desired
+            _log("悬浮窗%s" % ("已显示" if desired else "已隐藏"))
+
+        time.sleep(1.0)
 
 
 def _focus_native_window():

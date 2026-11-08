@@ -2,19 +2,25 @@
 
 与 config.py 的区别：config 是算法阈值/启动参数（改代码或命令行），本模块
 是运行时可改、立即生效并跨页面共享的用户设置。文件损坏/字段缺失一律回退默认值。
+
+v1.15.1：文件为唯一真值。服务进程与桌面启动器是两个进程，共享同一份
+settings.json；旧的「内存覆盖层优先」会让各进程读到自己那一份陈旧值（悬浮窗
+自己关了、主页面却还显示「开」的根因）。现在写盘成功即清空覆盖层，且写盘用
+原子 replace，避免半写入；只有写盘真正失败时才保留内存覆盖层兜底。
 """
 import json
+import os
 import threading
 
 import config as app_config
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 
 # 全部设置项与默认值。新增设置只需在这里登记，GET/POST 自动生效。
 DEFAULTS = {
     # 仪表盘是否显示「答辩演示快捷键」面板（1/2/3/4/0 快捷键同步生效/失效）
     "demo_panel": False,
-    # 桌面悬浮窗：run_app.py 启动时读取，置顶小球实时显示分数（重启应用后生效）
+    # 桌面悬浮窗：run_app.py 启动时读取，置顶小球实时显示分数（即时开关）
     "floating": False,
     # 悬浮窗上次拖动位置 "x,y"（物理像素，多屏虚拟桌面坐标）；空表示用默认右上角
     "floating_pos": "",
@@ -42,20 +48,22 @@ DEFAULTS = {
 
 _PATH = app_config.DATA_DIR / "settings.json"
 
-# 内存覆盖层：磁盘写失败（只读目录/磁盘满）时本次运行内的修改依然生效
-_MEMORY: dict[str, object] = {}
+# 内存覆盖层：仅在「磁盘写失败」时暂存本次修改，保证本进程内仍生效。
+# 写盘成功即清空——绝不让它盖住另一个进程刚写进文件的真值。
+_MEMORY: dict = {}
 
 
 def _load_raw():
-    raw = dict(_MEMORY)
+    """磁盘文件为权威；_MEMORY 只在写盘失败时作为兜底叠加（此时通常为空）。"""
+    raw = {}
     try:
         with open(_PATH, encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
-            for k, v in data.items():
-                raw.setdefault(k, v)
+            raw.update(data)
     except Exception:
         pass
+    raw.update(_MEMORY)
     return raw
 
 
@@ -74,22 +82,30 @@ def get_settings():
 
 
 def update_settings(patch):
-    """合并写入设置，返回更新后的完整设置。仅接受已登记的字段。"""
+    """合并写入设置，返回更新后的完整设置。仅接受已登记的字段。
+
+    从文件真值出发合并 patch，再原子落盘；写盘成功清空内存覆盖层，
+    保证跨进程读到的都是最新文件值。
+    """
     if not isinstance(patch, dict):
         patch = {}
     with _LOCK:
+        raw = _load_raw()
         for k in DEFAULTS:
             if k in patch:
                 v = bool(patch[k]) if isinstance(DEFAULTS[k], bool) else patch[k]
-                _MEMORY[k] = v
-        raw = _load_raw()
-        for k in DEFAULTS:
-            if k in _MEMORY:
-                raw[k] = _MEMORY[k]
+                raw[k] = v
         try:
             app_config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-            with open(_PATH, "w", encoding="utf-8") as f:
+            tmp = _PATH.with_suffix(".json.tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(raw, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, _PATH)   # 原子替换：读者不会看到写了一半的文件
+            _MEMORY.clear()
         except Exception:
-            pass   # 写盘失败不致命：内存覆盖层保证本次运行内仍然生效
+            # 写盘失败（只读目录/磁盘满）：仅把本次 patch 记进覆盖层，本进程内生效
+            for k in DEFAULTS:
+                if k in patch:
+                    _MEMORY[k] = (bool(patch[k]) if isinstance(DEFAULTS[k], bool)
+                                  else patch[k])
     return get_settings()

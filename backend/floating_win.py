@@ -75,6 +75,11 @@ def _load():
         gdi32.CombineRgn.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
         gdi32.DeleteObject.restype = ctypes.c_int
         gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+        # WS_EX_COMPOSITED 需要读写窗口扩展样式（GWL_EXSTYLE）
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_long]
         _API = (user32, gdi32)
     except Exception:
         _API = False
@@ -210,10 +215,13 @@ def _build_region(gdi32, shapes):
 
 _WM_SETREDRAW = 0x000B
 _RDW_INVALIDATE = 0x0001
-_RDW_ERASE = 0x0004
+_RDW_ERASE = 0x0004          # 保留仅为兼容；新代码一律不用（会刷底色）
+_RDW_NOERASE = 0x0020        # 不产生 WM_ERASEBKGND → 不再「点一下闪一下」
 _RDW_FRAME = 0x0400
 _RDW_ALLCHILDREN = 0x0080
 _RDW_UPDATENOW = 0x0100
+_GWL_EXSTYLE = -20
+_WS_EX_COMPOSITED = 0x02000000   # DWM 对整棵窗口树离屏合成（官方反闪烁方案）
 
 
 def freeze(widget):
@@ -242,18 +250,28 @@ def freeze(widget):
 
 
 def thaw(handles):
-    """解冻并立刻重画：调用方已经改完内容与区域。"""
+    """解冻并整树一次上屏：调用方已经改完内容与区域。
+
+    不带 RDW_ERASE —— WM_ERASEBKGND 先刷一层底色再画内容是「点一下闪一下」
+    的主因；改用 RDW_NOERASE。且只对顶层 frame 发**一次**带 ALLCHILDREN 的
+    RedrawWindow（递归刷新所有子窗），替代过去逐句柄各刷一次的多帧中间态。
+    """
     api = _load()
     if not api or not handles:
         return False
     user32, _gdi32 = api
-    flags = _RDW_INVALIDATE | _RDW_ERASE | _RDW_ALLCHILDREN | _RDW_UPDATENOW
     for target in handles:
         try:
             user32.SendMessageW(ctypes.c_void_p(target), _WM_SETREDRAW, 1, 0)
-            user32.RedrawWindow(ctypes.c_void_p(target), None, None, flags)
         except Exception:
             continue
+    frame = handles[-1]        # _collect_handles 保证顶层 frame 排在最后
+    flags = (_RDW_INVALIDATE | _RDW_NOERASE | _RDW_ALLCHILDREN
+             | _RDW_UPDATENOW | _RDW_FRAME)
+    try:
+        user32.RedrawWindow(ctypes.c_void_p(frame), None, None, flags)
+    except Exception:
+        return False
     return True
 
 
@@ -280,8 +298,9 @@ def apply_region(widget, shapes):
         if not region:
             continue
         try:
+            # bRedraw=False：逐句柄静默提交裁剪，绝不触发「改一个句柄画一帧」
             applied = bool(user32.SetWindowRgn(ctypes.c_void_p(target),
-                                               ctypes.c_void_p(region), True))
+                                               ctypes.c_void_p(region), False))
         except Exception:
             applied = False
         if applied:
@@ -289,4 +308,35 @@ def apply_region(widget, shapes):
                 ok = True
         else:
             gdi32.DeleteObject(region)   # 失败时所有权仍在自己手上
+    # 所有句柄静默提交完毕，只对顶层 frame 标记一次整树无效。
+    # 不带 UPDATENOW：在 freeze() 期间只排队、不强制绘制中间帧；真正的
+    # 一次上屏交给 thaw()。NOERASE 保证不刷底色。
+    flags = _RDW_INVALIDATE | _RDW_NOERASE | _RDW_ALLCHILDREN
+    with contextlib.suppress(Exception):
+        user32.RedrawWindow(ctypes.c_void_p(hwnd), None, None, flags)
     return ok
+
+
+def enable_composited(widget):
+    """顶层 frame 开 WS_EX_COMPOSITED：DWM 把整棵窗口树离屏合成后一次上屏。
+
+    微软官方的反闪烁方案（等价于为所有子窗口做双缓冲）。必须在原生窗口
+    存在后调用（<Map> 里最稳）；幂等，重复 deiconify 不会叠加副作用。
+    """
+    if not _IS_WIN:
+        return False
+    api = _load()
+    if not api:
+        return False
+    user32 = api[0]
+    hwnd = frame_handle(widget)
+    if not hwnd:
+        return False
+    try:
+        cur = int(user32.GetWindowLongW(ctypes.c_void_p(hwnd), _GWL_EXSTYLE))
+        if not (cur & _WS_EX_COMPOSITED):
+            user32.SetWindowLongW(ctypes.c_void_p(hwnd), _GWL_EXSTYLE,
+                                  ctypes.c_long(cur | _WS_EX_COMPOSITED))
+        return True
+    except Exception:
+        return False

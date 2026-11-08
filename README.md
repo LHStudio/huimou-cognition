@@ -4,7 +4,7 @@
 变成可量化、可回顾、可改进的数据资产。视线 / 头部姿态 / 眨眼疲劳 / 表情 / 键鼠行为 / 身体姿态七维融合，
 实时评分、提前 30 秒分心预警、番茄钟干预、AI 学习教练与完整学习报告。
 
-- **当前版本**：v1.13.0 · **Design by LHStudio**
+- **当前版本**：v1.15.1 · **Design by LHStudio**
 - **开源地址**：https://github.com/LHStudio/huimou-cognition
 - **隐私承诺**：全部画面仅在本机处理，只保存数值化指标，视频不出本机；支持人脸打码模式
 
@@ -455,6 +455,22 @@ HM_LLM_AGENT_ROUNDS=4
   模型卡片展示对两种后端通用，权重落盘协议按 arch 元信息自动分发载入。
 
 ## 更新日志
+
+### v1.15.1（2026-11-08）· 悬浮窗根治「闪退 / 失同步 / 点击闪烁」
+
+- **闪退**：整个进程只创建**一个常驻 Tk root**，开关只做 withdraw()/deiconify()，
+  经线程安全队列在 Tk 线程内执行，彻底不再 destroy() 后跨线程重建 tk.Tk()
+  （历史「关闭→再打开」闪退与 TclError: image pyimageN does not exist 的根因）。
+- **失同步**：右键「退出悬浮窗」或窗口意外消失都会把 floating:false 落盘；
+  app_settings 改为**文件权威**（原子 os.replace、写盘成功即清内存覆盖层），
+  修掉服务进程 / 启动器进程各自 _MEMORY 覆盖导致的真值丢失；仪表盘顶栏按钮与
+  设置页开关**定时对账** /api/settings，窗口一关按钮立刻变「关」。
+- **点击闪烁（改用成熟 Win32 方案）**：SetWindowRgn 用 bRedraw=False 逐句柄静默
+  提交裁剪、末尾一次 RedrawWindow(ALLCHILDREN) 统一上屏；解冻去掉 RDW_ERASE
+  （WM_ERASEBKGND 刷底色是闪烁主因）改用 RDW_NOERASE；顶层 frame 开
+  WS_EX_COMPOSITED 让 DWM 对整棵窗口树离屏合成。参考微软官方合成/双缓冲方案与
+  Tkinter 社区「单 root 复用」实践。
+- **回归**：新增 tests/test_floating_sync.py（设置真值跨进程、退出写回、显隐幂等且不销毁 root）。
 
 ### v1.15.0（2026-11-07）· 悬浮窗空态治理 + 球面倒计时 + 趋势徽标
 

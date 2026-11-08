@@ -187,12 +187,55 @@ class FloatingWidget:
         self._confirm_action = None
         self._click_job = None        # 单击延迟任务（用来和双击区分）
         self._opacity = 1.0           # 窗口不透明度（右键菜单可调，0.7~1.0）
+        # ---- v1.15.1 常驻 root：开关只做 withdraw()/deiconify()，绝不重建 Tk ----
+        self._visible = False         # 当前是否 deiconify（watcher 对账的「实际态」）
+        self._torn_down = False       # 进程级彻底退出（destroy）标记
+        self._alive_ts = time.time()  # Tk 线程心跳；watcher 据此发现窗口意外消失
 
     # ---------------- 对外 ----------------
     def request_stop(self):
-        """请求关闭悬浮窗（可在任意线程调用）。"""
+        """进程级彻底退出：停止轮询并销毁常驻 root（仅应用整体退出时调用）。
+
+        开关的「关闭」不走这里——那是 _quit()/post_visible(False)，只隐藏不销毁，
+        否则又回到「销毁后跨线程重建 tk.Tk() 必闪退」的老路。
+        """
         self._stop_flag = True
+        self._torn_down = True
         self._q.put(_STOP_SENTINEL)
+
+    # ---------------- 显隐（线程安全：命令入队，由 Tk 线程执行） ----------------
+    def post_visible(self, on):
+        """在任意线程请求显示/隐藏；真正的 root 操作在 _drain_queue 里执行。"""
+        self._q.put(("vis", bool(on)))
+
+    def _set_visible(self, on):
+        """Tk 线程内执行：开关 = withdraw()/deiconify()，幂等且从不 destroy。"""
+        on = bool(on)
+        if on == self._visible:
+            return
+        self._visible = on
+        root = self.root
+        if root is None:
+            return
+        try:
+            if on:
+                root.attributes("-topmost", True)
+                root.deiconify()
+            else:
+                root.withdraw()
+        except Exception:
+            pass
+
+    def is_shown(self):
+        """watcher 对账用的「实际可见态」。"""
+        return bool(self._visible)
+
+    def last_beat(self):
+        """最近一次 _drain_queue 存活时间；Tk 线程崩了会停止更新。"""
+        return float(self._alive_ts)
+
+    def is_dead(self):
+        return bool(self._torn_down)
 
     # ---------------- 数据线程 ----------------
     def _poll_loop(self):
@@ -288,6 +331,11 @@ class FloatingWidget:
 
         self._restore_opacity()
         self._render(force=True)
+        # 常驻 root 初始隐藏：由 watcher 按文件真值决定首帧是否 deiconify()。
+        # 应用启动 / 开关切换都不再需要销毁重建 Tk 解释器。
+        self._visible = False
+        with contextlib.suppress(Exception):
+            self.root.withdraw()
 
     def _s(self, value):
         """逻辑像素 → 物理像素。"""
@@ -373,7 +421,12 @@ class FloatingWidget:
         # 表现为"展开/拖动后位置自己跳走"。两次调用之间不插入 update_idletasks，
         # 中间态不会被绘制。
         self._reapply_region()
-        self.root.geometry("%dx%d+%d+%d" % (pw, ph, wx, wy))
+        # geometry() 每次都会触发一次 SetWindowPos（可能带出一帧重绘）。
+        # 形态切换大多不改变原点（球恒在面板左上角），只在该值真的变化时才提交。
+        geom = (pw, ph, wx, wy)
+        if geom != getattr(self, "_last_geometry", None):
+            self.root.geometry("%dx%d+%d+%d" % geom)
+            self._last_geometry = geom
 
     def _reapply_region(self):
         """按当前形态提交窗口裁剪区域。
@@ -395,6 +448,9 @@ class FloatingWidget:
         return [(floating_win.SHAPE_ELLIPSE, 0, 0, self._ball_px, self._ball_px)]
 
     def _on_map(self, _ev):
+        # deiconify() 每次都会触发：开 WS_EX_COMPOSITED 让 DWM 整树离屏合成，
+        # 再补一次裁剪区域（窗口重新映射后原生句柄可能重建）。
+        floating_win.enable_composited(self.root)
         self._reapply_region()
 
     def _toggle_expand(self):
@@ -448,9 +504,17 @@ class FloatingWidget:
             app_settings.update_settings({"floating_alpha": int(round(self._opacity * 100))})
 
     def _quit(self):
+        """右键「退出悬浮窗」：把开关真值写回关闭，并隐藏常驻窗口。
+
+        旧实现只 destroy() 不落盘 → 主页面按钮仍显示「开」、watcher 也不再重建，
+        于是「关了再开直接闪退」。现在落盘 floating:false 让 UI 立刻同步，
+        窗口本身只是 withdraw()，进程内唯一的 Tk root 继续常驻等待下次 deiconify()。
+        """
         self._save_pos()
         with contextlib.suppress(Exception):
-            self.root.destroy()
+            from backend import app_settings
+            app_settings.update_settings({"floating": False})
+        self.post_visible(False)
 
     # ---------------- 事件 ----------------
     def _hit(self, x, y):
@@ -585,6 +649,7 @@ class FloatingWidget:
 
     # ---------------- 队列 ----------------
     def _drain_queue(self):
+        self._alive_ts = time.time()   # 心跳：watcher 据此判断 Tk 线程是否还活着
         repaint = False
         try:
             while True:
@@ -594,7 +659,10 @@ class FloatingWidget:
                     with contextlib.suppress(Exception):
                         self.root.destroy()
                     return
-                if item[0] == "data":
+                if item[0] == "vis":
+                    # 显隐命令一律在 Tk 线程执行，绝不跨线程碰 root
+                    self._set_visible(item[1])
+                elif item[0] == "data":
                     _, snap, fails = item
                     self._fails = fails
                     # 轮询失败保留上一份数据（旧实现清空 → 界面瞬间跳「离线」）
@@ -822,9 +890,9 @@ class FloatingWidget:
         垃圾回收，tk 会先清掉那块像素再贴新图——1 秒一次的轮询下就是肉眼可见的
         闪一下。延迟释放旧图，换图就变成原子的。
         """
-        # master 必须显式给：默认 root 在"关闭再打开悬浮窗"后会换成新的 Tk 实例，
-        # 沿用默认 root 的 PhotoImage 属于旧解释器，itemconfigure 时直接抛
-        # TclError: image "pyimageN" doesn't exist。
+        # master 必须显式给：默认 root 是进程内第一个 Tk 实例；v1.15.1 起整进程
+        # 只有一个常驻 root（开关只 withdraw/deiconify，不再销毁重建），
+        # PhotoImage 始终属于同一解释器，不会再出现 image pyimageN doesn't exist。
         photo = ImageTk.PhotoImage(img, master=self.root)
         prev, self._photo = getattr(self, "_photo", None), photo
         self.canvas.itemconfigure(self._img_id, image=photo)

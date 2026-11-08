@@ -197,20 +197,37 @@ document.getElementById('btnLlmSave').addEventListener('click', async () => {
   btn.disabled = false;
 });
 
-/* 桌面悬浮窗开关 */
+/* 桌面悬浮窗开关（即时生效；v1.15.1 定时对账真实开合状态） */
 const flBox = document.getElementById('floatingWidget');
 const flState = document.getElementById('floatingState');
 const flTip = document.getElementById('savedTip2');
+let flPending = false;
 function renderFloating(on) {
-  flState.textContent = on ? '已开启 · 下次启动桌面应用时自动打开悬浮球'
+  flState.textContent = on ? '已开启 · 桌面悬浮球运行中'
                            : '已关闭 · 不显示悬浮球';
 }
 renderFloating(flBox.checked);
 flBox.addEventListener('change', async () => {
+  flPending = true;
   renderFloating(flBox.checked);
   const ok = await saveSetting('floating', flBox.checked, flState, flTip);
   if (!ok) { flBox.checked = !flBox.checked; renderFloating(flBox.checked); }
+  flPending = false;
 });
+/* 文件为唯一真值：悬浮窗右键退出/意外关闭会写回 floating:false，
+   定时对账让开关与桌面真实状态一致（不依赖下次启动）。 */
+async function syncFloating() {
+  if (flPending || document.hidden) return;
+  try {
+    const s = (await (await fetch('/api/settings')).json()).settings || {};
+    if (typeof s.floating === 'boolean' && s.floating !== flBox.checked) {
+      flBox.checked = s.floating;
+      renderFloating(s.floating);
+    }
+  } catch (e) {}
+}
+syncFloating();
+setInterval(syncFloating, 2000);
 </script>
 </div>
 <div id="app" style="display:contents"></div>
