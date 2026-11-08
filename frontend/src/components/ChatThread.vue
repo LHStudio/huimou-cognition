@@ -106,7 +106,7 @@ onMounted(() => scrollBottom())
   bottom: 16px;
   padding: 7px 14px;
   font-size: 12.5px;
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   background: var(--accent-grad);
   border: none;
   color: var(--on-accent);

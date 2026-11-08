@@ -85,7 +85,7 @@ watch(() => store.toastAt, () => {
   </main>
 
   <Transition name="toast">
-    <div v-if="toastVisible" class="toast" role="status">{{ store.toast }}</div>
+    <div v-if="toastVisible" class="toast pill" role="status">{{ store.toast }}</div>
   </Transition>
 </template>
 

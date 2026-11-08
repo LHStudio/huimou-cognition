@@ -291,30 +291,29 @@ def build_weekly_html(payload, ach=None):
 {pages.CSS_LINK}
 <title>慧眸认知 · 注意力周报</title>
 <style>
-  :root {{ --bg:var(--bg); --card:var(--card); --line:var(--line); --text:var(--text);
-           --muted:var(--muted); --accent:#22d3ee; }}
+   /* 全站令牌由 pages.css 统一提供（唯一权威来源）；本页不重复声明 :root。 */
   * {{ box-sizing:border-box; }}
   body {{ margin:0; background:var(--bg); color:var(--text);
-         font-family:"Microsoft YaHei","PingFang SC",ui-sans-serif,system-ui,sans-serif; }}
+         font-family:var(--font-sans); }}
   .page {{ max-width:1080px; margin:0 auto; padding:28px 20px 60px; }}
   header h1 {{ font-size:24px; margin:0; }}
   .meta {{ color:var(--muted); font-size:13px; margin-top:6px; }}
   .kpis {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px;
            margin:18px 0; }}
-  .kpi {{ background:var(--card); border:1px solid var(--line); border-radius:14px;
-          padding:14px 16px; }}
+  .kpi {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line); border-radius:var(--radius);
+          padding:var(--sp-4) var(--sp-5); }}
   .kpi-value {{ font-size:26px; font-weight:700; color:var(--accent); }}
   .kpi.primary .kpi-value {{ color:var(--accent-2); }}
   .kpi.good .kpi-value {{ color:var(--ok); }}
   .kpi-label {{ color:var(--muted); font-size:13px; margin-top:2px; }}
   .kpi-sub {{ color:var(--dim); font-size:12px; margin-top:4px; }}
-  .card {{ background:var(--card); border:1px solid var(--line); border-radius:16px;
-           padding:18px 20px; margin-top:16px; overflow-x:auto; }}
+  .card {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line); border-radius:var(--radius);
+           padding:var(--sp-4) var(--sp-5); margin-top:16px; overflow-x:auto; }}
   .card h2 {{ font-size:16px; margin:0 0 10px; }}
   ul.sum {{ margin:0; padding-left:20px; line-height:2.1; color:var(--text); font-size:14px; }}
   ul.sum b {{ color:var(--accent); }}
   ul.recs {{ list-style:none; margin:0; padding:0; }}
-  ul.recs li {{ padding:9px 12px; margin:6px 0; border-radius:10px; background:var(--card-2);
+  ul.recs li {{ padding:9px 12px; margin:6px 0; border-radius:var(--radius-sm); background:var(--card-2);
                border-left:3px solid var(--muted); font-size:14px; color:var(--text); }}
   ul.recs li.ok {{ border-color:var(--ok); }}
   ul.recs li.warn {{ border-color:var(--warn); }}
@@ -327,28 +326,28 @@ def build_weekly_html(payload, ach=None):
   a {{ color:var(--accent); }}
   footer {{ margin-top:30px; color:var(--dim); font-size:12px; line-height:1.9; }}
   .bchips {{ display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; }}
-  .bchip {{ background:var(--card-2); border:1px solid var(--line); border-radius:10px;
+  .bchip {{ background:var(--card-2); border:1px solid var(--line); border-radius:var(--radius-sm);
             padding:9px 12px; opacity:.55; }}
-  .bchip.on {{ opacity:1; border-color:rgba(45,212,191,.4); }}
+  .bchip.on {{ opacity:1; border-color:var(--ver-brd); }}
   .bchip b {{ display:block; font-size:13px; }}
   .bchip.on b {{ color:var(--accent); }}
   .bchip span {{ display:block; font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.6; }}
-  table.tops {{ width:100%; border-collapse:collapse; font-size:13.5px; }}
+  table.tops {{ width:100%; border-collapse:collapse; font-size:var(--fs-base); }}
   table.tops th, table.tops td {{ padding:8px 10px; border-bottom:1px solid var(--line);
                                   text-align:left; }}
-  table.tops th {{ color:var(--muted); font-weight:500; font-size:12.5px; }}
+  table.tops th {{ color:var(--muted); font-weight:500; font-size:var(--fs-sm); }}
   table.tops td.topscore {{ font-weight:700; color:var(--accent); }}
-  .printbtn {{ background:var(--card); border:1px solid var(--line); color:var(--text);
-               border-radius:10px; padding:8px 14px; font-size:13px; cursor:pointer; }}
+  .printbtn {{ background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line); color:var(--text);
+               border-radius:var(--radius-sm); padding:8px 14px; font-size:13px; cursor:pointer; }}
   .printbtn:hover {{ border-color:var(--accent); color:var(--accent); }}
   .sendmsg {{ font-size:12px; }}
   @media print {{
     .topbar, .printbtn, .sendmsg {{ display:none !important; }}
     body {{ background:#fff; color:#111; }}
     .card, .kpi {{ background:#fff; border-color:#ddd; }}
-    .kpi-value, .kpi.primary .kpi-value {{ color:#0e7490; }}
-    ul.sum b {{ color:#0e7490; }}
-    a {{ color:#0e7490; }}
+    .kpi-value, .kpi.primary .kpi-value {{ color:var(--accent); }}
+    ul.sum b {{ color:var(--accent); }}
+    a {{ color:var(--accent); }}
   }}
 </style>
 {pages.THEME_BOOT}

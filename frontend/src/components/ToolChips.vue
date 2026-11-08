@@ -56,7 +56,7 @@ function fmtArgs(args) {
   gap: 5px;
   font-size: 11px;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   background: var(--card-hover);
   border: 1px solid var(--line-soft);
   color: var(--muted);

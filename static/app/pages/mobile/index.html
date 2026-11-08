@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#09090b">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/pages.css?v=1.15.1">
+<link rel="stylesheet" href="/static/css/pages.css?v=1.16.0">
 <title>慧眸认知 · 家长端</title>
 <style>
 .wrap{padding:16px 14px 46px;max-width:620px;margin:0 auto}
@@ -13,14 +13,14 @@ h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.2px}
 .meta .sync{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px;transition:background .3s}
 .meta .sync.bad{background:var(--alert)}
 .hd-act{display:flex;gap:8px;flex:none}
-.icon{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card-2);
+.icon{width:36px;height:36px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--card-2);
       color:var(--muted);font-size:15px;cursor:pointer;display:grid;place-items:center;padding:0;
       font-family:inherit;transition:color .15s,border-color .15s,transform .15s}
 .icon:hover{color:var(--text);border-color:var(--hover-line)}
 .icon:active{transform:scale(.94)}
 .card{background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid var(--line);
-      border-radius:16px;padding:15px;margin-top:12px}
-.card h2{font-size:13.5px;margin:0 0 12px;font-weight:700;display:flex;align-items:center;gap:7px}
+      border-radius:var(--radius);padding:var(--sp-4);margin-top:var(--sp-3)}
+.card h2{font-size:var(--fs-base);margin:0 0 12px;font-weight:700;display:flex;align-items:center;gap:7px}
 .card h2 .sub{color:var(--dim);font-weight:500;font-size:11.5px;margin-left:auto}
 .hero{position:relative;overflow:hidden}
 .hero::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--ln,var(--accent))}
@@ -38,15 +38,15 @@ h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.2px}
             font-variant-numeric:tabular-nums}
 .ring .rv i{font-style:normal;font-size:10.5px;color:var(--dim)}
 .hcol{min-width:0;flex:1}
-.hline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.hline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:var(--fs-sm);color:var(--muted)}
 .hline b{color:var(--text);font-size:13px;font-weight:700}
-.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;white-space:nowrap;
+.chip{display:inline-block;padding:2px 9px;border-radius:var(--r-pill);font-size:11.5px;white-space:nowrap;
       background:var(--chip-info-bg);color:var(--chip-info-txt);border:1px solid var(--chip-info-brd)}
 .chip.ok{background:var(--chip-ok-bg);color:var(--chip-ok-txt);border-color:var(--chip-ok-brd)}
 .chip.warn{background:var(--chip-warn-bg);color:var(--chip-warn-txt);border-color:var(--chip-warn-brd)}
 .chip.alert{background:var(--chip-alert-bg);color:var(--chip-alert-txt);border-color:var(--chip-alert-brd)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px;margin-top:13px}
-.kpi{background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:10px 11px;min-width:0}
+.kpi{background:var(--card-2);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 11px;min-width:0}
 .kpi .v{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
 .kpi .l{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.35}
 .kpi .x{font-size:11px;color:var(--dim);margin-top:2px}
@@ -54,7 +54,7 @@ h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.2px}
       font-size:12px;color:var(--muted);min-width:0}
 .desk b{color:var(--text);font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;
         text-overflow:ellipsis;min-width:0}
-.al{display:flex;gap:10px;padding:11px 12px 11px 13px;border-radius:12px;border:1px solid var(--line);
+.al{display:flex;gap:10px;padding:11px 12px 11px 13px;border-radius:var(--r-md);border:1px solid var(--line);
     background:var(--card-2);margin-top:9px;position:relative;overflow:hidden}
 .al::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--lv,var(--info))}
 .al b{font-size:13px;font-weight:700;display:block;line-height:1.45}
@@ -89,13 +89,13 @@ h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.2px}
 .pit .bx.on{background:var(--accent);border-color:var(--accent)}
 .pit .tx{min-width:0;flex:1;line-height:1.5}
 .pit.done .tx{color:var(--dim);text-decoration:line-through}
-.tip{padding:9px 0;border-top:1px solid var(--line);font-size:12.5px}
+.tip{padding:9px 0;border-top:1px solid var(--line);font-size:var(--fs-sm)}
 .tip:first-child{border-top:none;padding-top:0}
-.tip b{font-size:12.5px;display:flex;align-items:center;gap:7px}
+.tip b{font-size:var(--fs-sm);display:flex;align-items:center;gap:7px}
 .tip b .pd{width:7px;height:7px;border-radius:50%;flex:none;background:var(--lv,var(--info))}
 .tip p{margin:5px 0 0 14px;color:var(--muted);line-height:1.75}
 .badges{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:2px}
-.bd{background:var(--card-2);border:1px solid var(--line);border-radius:11px;padding:10px 11px;min-width:0}
+.bd{background:var(--card-2);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 11px;min-width:0}
 .bd .n{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bd .v{font-size:15px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums}
 .trend{display:flex;gap:7px;align-items:flex-end;height:120px;margin-top:4px}
@@ -106,22 +106,22 @@ h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.2px}
 .td .tv{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .td .tl{font-size:10px;color:var(--dim)}
 .td.now .tl{color:var(--accent-2);font-weight:700}
-pre.report{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.9;margin:0;color:var(--muted)}
-.empty{color:var(--dim);font-size:12.5px;text-align:left;padding:10px 0;line-height:1.75}
+pre.report{white-space:pre-wrap;font-family:inherit;font-size:var(--fs-sm);line-height:1.9;margin:0;color:var(--muted)}
+.empty{color:var(--dim);font-size:var(--fs-sm);text-align:left;padding:10px 0;line-height:1.75}
 .empty a{color:var(--accent-2);text-decoration:none;border-bottom:1px dashed var(--accent-2)}
 .foot{margin-top:16px;text-align:center;color:var(--dim);font-size:11.5px;line-height:1.9}
-.btn-p{width:100%;background:var(--accent-grad);color:var(--on-accent);border:none;border-radius:11px;
-       padding:12px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;margin-top:12px;
+.btn-p{width:100%;background:var(--accent-grad);color:var(--on-accent);border:none;border-radius:var(--r-md);
+       padding:12px;font-size:var(--fs-base);font-weight:700;cursor:pointer;font-family:inherit;margin-top:12px;
        box-shadow:0 4px 16px var(--sel-bg)}
 .btn-p:active{filter:brightness(1.08)}
-.btn-g{width:100%;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:11px;
+.btn-g{width:100%;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:var(--r-md);
        padding:11px 14px;font-size:13px;cursor:pointer;font-family:inherit;margin-top:9px}
 .btn-g:hover{color:var(--text);border-color:var(--hover-line)}
 .mask{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;
       transition:opacity .22s;z-index:60}
 .mask.on{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-width:620px;margin:0 auto;z-index:61;
-       background:var(--card);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;
+       background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;
        padding:16px 16px 22px;transform:translateY(103%);max-height:88vh;overflow:auto;
        transition:transform .28s cubic-bezier(.4,0,.2,1)}
 .sheet.on{transform:translateY(0)}
@@ -131,14 +131,14 @@ pre.report{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height
 .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
 .field .hint{display:block;font-size:11px;color:var(--dim);margin-top:4px;line-height:1.6}
 input[type=text],input[type=number]{width:100%;box-sizing:border-box;background:var(--card-2);
-       border:1px solid var(--line);border-radius:9px;padding:10px 11px;color:var(--text);font-size:13px;
+       border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 11px;color:var(--text);font-size:13px;
        font-family:inherit}
 input[type=text]:focus,input[type=number]:focus{outline:none;border-color:var(--accent)}
 .row2{display:flex;gap:8px;align-items:center}
 .row2 i{color:var(--dim);font-style:normal}
 .swl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card-2);
-     border:1px solid var(--line);border-radius:9px;padding:10px 11px;font-size:12.5px;color:var(--muted)}
-.switch{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:999px;
+     border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 11px;font-size:var(--fs-sm);color:var(--muted)}
+.switch{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:var(--r-pill);
         background:var(--line);position:relative;cursor:pointer;transition:background .2s;border:none;flex:none}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
                background:#fff;transition:left .2s}
@@ -150,17 +150,17 @@ input[type=text]:focus,input[type=number]:focus{outline:none;border-color:var(--
 .pace{margin-top:9px;font-size:13px;font-weight:600;color:var(--text);line-height:1.6}
 .pace .sm{display:block;margin-top:3px;font-size:11.5px;font-weight:400;color:var(--muted)}
 .why{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;padding-top:11px;border-top:1px dashed var(--line)}
-.why span{font-size:11px;padding:3px 8px;border-radius:999px;background:var(--card-2);
+.why span{font-size:11px;padding:3px 8px;border-radius:var(--r-pill);background:var(--card-2);
           border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .why span.bad{border-color:var(--danger-brd);color:var(--chip-warn-txt)}
 .why .lbl{border:0;background:transparent;padding-left:0;color:var(--dim)}
 .why span b{color:var(--text);font-weight:700;margin-left:3px}
-.netbar{display:none;align-items:center;gap:8px;margin-top:10px;padding:9px 11px;border-radius:11px;
+.netbar{display:none;align-items:center;gap:8px;margin-top:10px;padding:9px 11px;border-radius:var(--r-md);
         border:1px solid var(--danger-brd);background:var(--danger-bg);font-size:12px;
         color:var(--chip-alert-txt);line-height:1.6}
 .netbar.on{display:flex}
 .netbar button{margin-left:auto;flex:none;background:transparent;border:1px solid currentColor;color:inherit;
-               border-radius:8px;padding:4px 9px;font-size:11.5px;font-family:inherit;cursor:pointer}
+               border-radius:var(--radius-sm);padding:4px 9px;font-size:11.5px;font-family:inherit;cursor:pointer}
 .stale{opacity:.5}
 .bd .names{margin-top:9px;font-size:11.5px;color:var(--muted);line-height:1.75}
 .sheet .msg{position:sticky;bottom:0;background:var(--card);padding:8px 0 2px}
@@ -178,7 +178,7 @@ body.lock{overflow:hidden}
 </style>  <script type="module" crossorigin src="/static/app/assets/mobile-CFP6UdJv.js"></script>
   <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-C4RnEp32.js">
 <script>(function(){var t=null,q=null;try{t=localStorage.getItem("hm-theme")}catch(e){}try{q=new URLSearchParams(location.search).get("theme");if(q!=="light"&&q!=="dark")q=null}catch(_){}if(q){t=q}else if(t!=="light"&&t!=="dark"){try{t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(_){t="dark"}}document.documentElement.setAttribute("data-theme",t);function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}setMeta(t);})();</script>
-</head><body><header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a class="active" href="/m">家长端</a><a href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><button class="theme-btn" type="button" data-theme-toggle title="切换浅色 / 深色模式" aria-label="切换浅色 / 深色模式"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.1 5.1l1.4 1.4M17.5 17.5l1.4 1.4M18.9 5.1l-1.4 1.4M6.5 17.5l-1.4 1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.7 13.4A8.5 8.5 0 0 1 10.6 3.3 8.5 8.5 0 1 0 20.7 13.4Z"/></svg></button><span class="ver-chip">v1.15.1</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script>
+</head><body><header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a class="active" href="/m">家长端</a><a href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><button class="theme-btn" type="button" data-theme-toggle title="切换浅色 / 深色模式" aria-label="切换浅色 / 深色模式"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.1 5.1l1.4 1.4M17.5 17.5l1.4 1.4M18.9 5.1l-1.4 1.4M6.5 17.5l-1.4 1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.7 13.4A8.5 8.5 0 0 1 10.6 3.3 8.5 8.5 0 1 0 20.7 13.4Z"/></svg></button><span class="ver-chip">v1.16.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script>
 <div class="wrap">
 <header class="hd">
   <div>
@@ -226,7 +226,7 @@ body.lock{overflow:hidden}
 
 <section class="card">
   <h2>今日进度 <span class="sub" id="tdDate"></span></h2>
-  <div class="hline" style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)">
+  <div class="hline" style="display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);color:var(--muted)">
     <span id="tdNums">-- / -- 分钟</span>
     <span class="chip" id="tdPct" style="margin-left:auto">--</span>
   </div>
@@ -247,7 +247,7 @@ body.lock{overflow:hidden}
 
 <section class="card">
   <h2>本周目标 <span class="sub" id="wkRange"></span></h2>
-  <div class="hline" style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)">
+  <div class="hline" style="display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);color:var(--muted)">
     <span id="wkNums">-- / -- 分钟</span>
     <span class="chip" id="wkPct" style="margin-left:auto">--</span>
   </div>

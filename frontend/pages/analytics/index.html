@@ -5,12 +5,12 @@
 <title>慧眸认知 · 学习画像分析</title>
 <style>
 .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:18px 0; }
-.card h2 { font-size:15.5px; margin:0 0 10px; }
-.hint { color:var(--muted); font-size:13.5px; line-height:1.9; }
-.tip { background:var(--card-2); border-left:3px solid var(--accent); border-radius:10px; padding:10px 14px;
-       font-size:13.5px; color:var(--text); margin-top:10px; line-height:1.8; }
+.card h2 { font-size:var(--fs-lg); margin:0 0 10px; }
+.hint { color:var(--muted); font-size:var(--fs-base); line-height:1.9; }
+.tip { background:var(--card-2); border-left:3px solid var(--accent); border-radius:var(--radius-sm); padding:10px 14px;
+       font-size:var(--fs-base); color:var(--text); margin-top:10px; line-height:1.8; }
 .badges { display:grid; grid-template-columns:repeat(auto-fill,minmax(185px,1fr)); gap:10px; }
-.badge-card { background:var(--card-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; opacity:.55;
+.badge-card { background:var(--card-2); border:1px solid var(--line); border-radius:var(--r-md); padding:12px 14px; opacity:.55;
               transition:opacity .2s, border-color .2s; }
 .badge-card.earned { opacity:1; border-color:var(--ver-brd); box-shadow:0 0 0 1px var(--ver-bg) inset; }
 .badge-card .bn { font-size:14px; font-weight:600; }
@@ -21,7 +21,7 @@
 .badge-card .bs { font-size:11.5px; color:var(--dim); margin-top:5px; }
 .split { display:grid; grid-template-columns:300px 1fr; gap:20px; align-items:start; }
 .wrow { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-.wcol { background:var(--card-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+.wcol { background:var(--card-2); border:1px solid var(--line); border-radius:var(--r-md); padding:12px 14px; }
 .wcol b { font-size:13px; color:var(--text); }
 .wv { display:block; font-size:22px; font-weight:800; color:var(--accent-2); margin-top:4px;
       font-variant-numeric:tabular-nums; }
@@ -30,12 +30,12 @@
 .actions .btn.on { background:var(--accent-2); color:var(--on-accent); border-color:transparent; font-weight:700; }
 .goal-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .goal-row input { width:110px; background:var(--card-2); border:1px solid var(--line); color:var(--text);
-                  border-radius:10px; padding:9px 12px; font-size:15px; outline:none; }
+                  border-radius:var(--radius-sm); padding:9px 12px; font-size:15px; outline:none; }
 .goal-row input:focus { border-color:var(--accent); }
 .goal-row button { background:var(--accent-grad); color:var(--on-accent); font-weight:700;
-                   border:none; border-radius:10px; padding:9px 18px; cursor:pointer; font-family:inherit; }
+                   border:none; border-radius:var(--radius-sm); padding:9px 18px; cursor:pointer; font-family:inherit; }
 .goal-unit { color:var(--muted); font-size:13px; }
-.goal-msg { font-size:12.5px; }
+.goal-msg { font-size:var(--fs-sm); }
 .goalbar { height:10px; background:var(--card-2); border:1px solid var(--line); border-radius:6px;
            overflow:hidden; margin-top:12px; }
 .goalbar i { display:block; height:100%; background:var(--accent-grad);

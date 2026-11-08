@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
   font-size: 10.5px;
   color: var(--away);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   padding: 2px 9px;
   margin-left: auto;
 }
@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
 .risk-bar {
   flex: 1 1 auto;
   height: 6px;
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   background: var(--card-hover);
   overflow: hidden;
   border: 1px solid var(--line-soft);

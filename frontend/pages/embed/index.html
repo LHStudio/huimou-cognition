@@ -5,17 +5,15 @@
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
 <title>慧眸认知 · 嵌入示例（网课平台）</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei",system-ui,sans-serif;
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);
      padding:0}
 .page{max-width:1080px;margin:0 auto;padding:26px 20px 0}
 h1{font-size:22px;margin:0 0 4px}
 .meta{color:var(--muted);font-size:13px;line-height:1.8}
-a{color:var(--accent);text-decoration:none}
 .layout{display:grid;grid-template-columns:1fr 340px;gap:16px;margin-top:18px}
 @media(max-width:860px){.layout{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;overflow:hidden}
-.screen{height:330px;border-radius:12px;position:relative;overflow:hidden;
+.card{background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-4);overflow:hidden}
+.screen{height:330px;border-radius:var(--r-md);position:relative;overflow:hidden;
         background:linear-gradient(135deg,var(--card-2) 0%,var(--card) 45%,var(--card-2) 100%)}
 .screen::before{content:"";position:absolute;inset:0;
         background:radial-gradient(circle at 30% 20%,var(--ver-bg),transparent 55%);}
@@ -25,7 +23,7 @@ a{color:var(--accent);text-decoration:none}
       align-items:center;justify-content:center;font-size:30px;color:var(--on-accent);cursor:pointer;
       box-shadow:0 8px 30px var(--sel-bg)}
 .title{font-size:17px;font-weight:600}
-.desc{font-size:12.5px;color:var(--muted)}
+.desc{font-size:var(--fs-sm);color:var(--muted)}
 .bar{position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--scrim-soft)}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .9s linear}
 .overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;
@@ -33,38 +31,37 @@ a{color:var(--accent);text-decoration:none}
 .overlay .big{font-size:22px;font-weight:700}
 .overlay .sm{font-size:13px;color:var(--text)}
 .speed{position:absolute;top:12px;right:12px;background:var(--chip-warn-bg);border:1px solid var(--chip-warn-brd);
-       color:var(--chip-warn-txt);border-radius:999px;padding:3px 10px;font-size:12px;display:none}
+       color:var(--chip-warn-txt);border-radius:var(--r-pill);padding:3px 10px;font-size:12px;display:none}
 .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-button{background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:10px;
+button{background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:var(--radius-sm);
        padding:9px 14px;font-size:13px;cursor:pointer}
 button:hover{border-color:var(--accent);color:var(--accent)}
 button.primary{background:var(--accent-grad);border:none;color:var(--on-accent);font-weight:700}
 button.primary:hover{filter:brightness(1.09);color:var(--on-accent)}
-input{background:var(--card-2);border:1px solid var(--line);color:var(--text);border-radius:10px;
+input{background:var(--card-2);border:1px solid var(--line);color:var(--text);border-radius:var(--radius-sm);
       padding:9px 12px;font-size:13px;outline:none;flex:1;min-width:160px}
 input:focus{border-color:var(--accent)}
 .marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.marks span{font-size:12px;color:var(--chip-warn-txt);border:1px solid var(--chip-warn-brd);border-radius:999px;
+.marks span{font-size:12px;color:var(--chip-warn-txt);border:1px solid var(--chip-warn-brd);border-radius:var(--r-pill);
             background:var(--chip-warn-bg);padding:2px 10px}
 .sparklive{position:absolute;left:0;right:0;bottom:6px;height:34px;opacity:.85;pointer-events:none}
-.logbox{max-height:230px;overflow-y:auto;font-size:12.5px;line-height:1.9}
+.logbox{max-height:230px;overflow-y:auto;font-size:var(--fs-sm);line-height:1.9}
 .logbox .lg{display:flex;gap:8px;padding:5px 8px;border-bottom:1px dashed var(--line)}
 .logbox .lg .t{color:var(--dim);flex:none;font-family:var(--mono)}
 .logbox .lg.act{color:var(--chip-warn-txt)}
 .logbox .lg.rec{color:var(--chip-ok-txt)}
-.codebox{position:relative;background:var(--card-2);border:1px solid var(--line);border-radius:10px;
+.codebox{position:relative;background:var(--card-2);border:1px solid var(--line);border-radius:var(--radius-sm);
          padding:12px 12px 8px;margin-top:10px}
 .codebox pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.8;
              font-family:var(--mono),monospace;color:var(--accent-2)}
 .codebox .copy{position:absolute;top:8px;right:8px;background:var(--card-hover);border:1px solid var(--line);
-               color:var(--muted);border-radius:8px;padding:3px 10px;font-size:11.5px;cursor:pointer}
+               color:var(--muted);border-radius:var(--radius-sm);padding:3px 10px;font-size:11.5px;cursor:pointer}
 .codebox .copy:hover{color:var(--accent);border-color:var(--accent)}
 .kv{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);
     padding:7px 0;border-bottom:1px dashed var(--line)}
 .kv b{color:var(--text)}
-.note{background:var(--card-2);border-left:3px solid var(--accent);border-radius:10px;padding:10px 14px;
-      font-size:12.5px;color:var(--text);line-height:1.9;margin-top:14px}
-code{background:var(--code-bg);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+.note{background:var(--card-2);border-left:3px solid var(--accent);border-radius:var(--radius-sm);padding:10px 14px;
+      font-size:var(--fs-sm);color:var(--text);line-height:1.9;margin-top:14px}
 </style></head><body><!--TOPBAR:embed--><div class="page">
 <h1>iframe 嵌入示例 · 第三方网课平台</h1>
 <p class="meta">慧眸认知提供 <code>/widget</code> 状态卡片，任何网课站点一行 iframe 即可接入；
@@ -109,7 +106,7 @@ code{background:var(--code-bg);border:1px solid var(--line);border-radius:6px;pa
   <section class="card">
     <h2 style="font-size:15px;margin:0 0 10px">嵌入的状态卡片（/widget）</h2>
     <iframe src="/widget" title="慧眸认知状态卡片"
-      style="width:100%;height:130px;border:0;border-radius:12px;background:transparent"></iframe>
+      style="width:100%;height:130px;border:0;border-radius:var(--r-md);background:transparent"></iframe>
     <div style="margin-top:12px">
       <div class="kv"><span>会话状态</span><b id="kActive">--</b></div>
       <div class="kv"><span>注意力分数</span><b id="kScore">--</b></div>

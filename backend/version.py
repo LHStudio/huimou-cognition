@@ -7,7 +7,7 @@ pyproject 动态版本）都从这里取值，避免多处硬编码漂移。
 APP_NAME = "慧眸认知"
 APP_NAME_EN = "huimou-cognition"
 
-__version__ = "1.15.1"
+__version__ = "1.16.0"
 
 
 def short_version() -> str:

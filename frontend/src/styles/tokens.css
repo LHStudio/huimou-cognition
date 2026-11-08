@@ -1,43 +1,11 @@
 /* ============================================================
    慧眸认知 · AI 学习教练工作台 —— coach 专属附加件
-   全站令牌（:root 暗色默认 + html[data-theme="light"] 浅色覆盖）、
-   html/body 基础、a / ::selection / 滚动条、.card / .btn 全局件
-   均由 static/css/pages.css 提供（页面 <head> 已引入）；
-   本文件只保留 coach 独有部件，跟随构建产物 coach-*.css 加载。
+   全站令牌、全局基础、.card/.btn/.badge/.dot/.toast/kbd/焦点描边/
+   reduced-motion 均由 static/css/pages.css 提供（唯一权威来源）。
+   本文件只保留 coach 独有件，随构建产物 coach-*.css 加载。
    ============================================================ */
 
-/* 聚焦可用性：统一强调色描边 */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* ---------------- 通用徽章（coach 顶栏引擎徽章等） ---------------- */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--card-2);
-  border: 1px solid var(--line-soft);
-  color: var(--muted);
-  white-space: nowrap;
-}
-.dot {
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: var(--away);
-  display: inline-block;
-  flex: 0 0 auto;
-}
-/* 辉光属附加动效，允许保留（--ok 同色系，两主题可读） */
-.badge.llm .dot { background: var(--ok); box-shadow: 0 0 8px rgba(52, 211, 153, 0.5); }
-.badge.offline .dot { background: var(--away); }
-.badge.dim .dot { background: var(--dim); }
-
-/* ---------------- 打字光标 ---------------- */
+/* 打字光标 */
 .caret {
   display: inline-block;
   width: 7px; height: 1.05em;
@@ -52,27 +20,11 @@
   61%, 100% { opacity: 0; }
 }
 
-/* 动画友好：偏好减弱动效时禁用光标闪烁等动画 */
-@media (prefers-reduced-motion: reduce) {
-  .caret { animation: none; }
-  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+/* 单条 toast 用 pages.css 的 .toast.pill 变体；这里只补 Vue Transition 动效 */
+.toast-enter-active, .toast-leave-active {
+  transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
 }
-
-/* ---------------- 全局 toast ---------------- */
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 26px;
-  transform: translateX(-50%);
-  z-index: 90;
-  background: var(--card-hover);
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-size: 13px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  box-shadow: var(--shadow);
-  max-width: min(80vw, 520px);
+.toast-enter-from, .toast-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px);
 }
-.toast-enter-active, .toast-leave-active { transition: opacity .18s, transform .18s; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(-50%) translateY(10px); }

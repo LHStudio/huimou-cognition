@@ -4,7 +4,7 @@
 变成可量化、可回顾、可改进的数据资产。视线 / 头部姿态 / 眨眼疲劳 / 表情 / 键鼠行为 / 身体姿态七维融合，
 实时评分、提前 30 秒分心预警、番茄钟干预、AI 学习教练与完整学习报告。
 
-- **当前版本**：v1.15.1 · **Design by LHStudio**
+- **当前版本**：v1.16.0 · **Design by LHStudio**
 - **开源地址**：https://github.com/LHStudio/huimou-cognition
 - **隐私承诺**：全部画面仅在本机处理，只保存数值化指标，视频不出本机；支持人脸打码模式
 
@@ -455,6 +455,14 @@ HM_LLM_AGENT_ROUNDS=4
   模型卡片展示对两种后端通用，权重落盘协议按 arch 元信息自动分发载入。
 
 ## 更新日志
+
+### v1.16.0（2026-11-08）· 前端设计系统统一与视觉一致性
+
+- 建立 `static/css/pages.css` 为全站唯一设计令牌与基础组件源（参考 Linear / Vercel Geist / Radix / shadcn），补齐间距 / 圆角 / 字阶 / 影深 / 动效 / 层级令牌，统一暗·浅双主题。
+- 消除 `static/css/style.css`（仪表盘）与 12 个页面内联 `<style>` 的重复 `:root` 令牌漂移：`style.css` 降级为 dashboard 专属增强，与通用件零选择器重叠；`frontend/src/styles/tokens.css` 只保留 coach 的 Vue Transition 动画。
+- 收敛各页 `.card` / `.kpi` / `.chip` / `.bar` / 圆角 / 字号 / 硬编码色到语义令牌；单次报告（generator.py）与周报（weekly.py）移除自引用与重复令牌定义。
+- 新增仓库根 `DESIGN.md` 设计契约（14 小节，产品 / 视觉 / 组件 / 无障碍 / 响应式 / 交互态）。
+- 版本号升至 1.16.0，强制刷新静态资源缓存（`?v=`）。
 
 ### v1.15.1（2026-11-08）· 悬浮窗根治「闪退 / 失同步 / 点击闪烁」
 

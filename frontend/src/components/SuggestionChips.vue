@@ -62,7 +62,7 @@ async function makePlan() {
   color: var(--muted);
   background: var(--card-2);
   border: 1px solid var(--line-soft);
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   padding: 6px 12px;
   cursor: pointer;
   font-family: inherit;

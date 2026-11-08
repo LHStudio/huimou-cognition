@@ -5,11 +5,10 @@
 <title>慧眸认知 · 状态卡片</title>
 <link rel="stylesheet" href="/static/css/pages.css?v=%%VERSION%%">
 <style>
-*{box-sizing:border-box}
 html,body{margin:0;background:transparent}
-body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);padding:0}
-.card{background:linear-gradient(160deg,var(--card-2),var(--bg));border:1px solid var(--line);border-radius:16px;
-      padding:14px 16px;display:flex;align-items:center;gap:14px;max-width:360px}
+body{font-family:var(--font-sans);color:var(--text);padding:0}
+.card{background:linear-gradient(160deg,var(--card-2),var(--bg));border:1px solid var(--line);border-radius:var(--radius);
+      padding:var(--sp-4) var(--sp-5);display:flex;align-items:center;gap:14px;max-width:360px}
 .ring{width:72px;height:72px;border-radius:50%;flex:none;position:relative;display:flex;
       align-items:center;justify-content:center;background:conic-gradient(var(--accent) 0deg,var(--line) 0deg)}
 .ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--card-2)}
@@ -18,7 +17,7 @@ body{font-family:"Microsoft YaHei",system-ui,sans-serif;color:var(--text);paddin
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
 .dot.on{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)}
 .t2{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.6}
-.badge{font-size:11px;background:var(--card-hover);color:var(--info);border-radius:999px;padding:1px 8px}
+.badge{font-size:11px;background:var(--card-hover);color:var(--info);border-radius:var(--r-pill);padding:1px 8px}
 .warn{color:var(--warn)}
 .danger{color:var(--alert)}
 a{color:var(--accent);text-decoration:none;font-size:11px}

@@ -7,25 +7,23 @@
 <title>慧眸认知 · 学习小组</title>
 <style>
 /* 页面局部令牌：奖牌金/铜（中央令牌表无此语义色，两主题各配一档） */
-:root{--medal-1:#facc15;--medal-3:#fdba74}
-html[data-theme="light"]{--medal-1:#a16207;--medal-3:#b45309}
-body { margin:0; background:var(--bg); color:var(--text); font-family:"Microsoft YaHei",sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font-sans); }
 .page { max-width:860px; margin:0 auto; padding:28px 20px 60px; }
 h1 { font-size:23px; margin:0 0 4px; }
 .meta { color:var(--muted); font-size:13px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+.card { background:linear-gradient(180deg,var(--card),var(--card-2)); border:1px solid var(--line); border-radius:var(--radius); padding:var(--sp-4) var(--sp-5); margin-top:16px; }
 .card h2 { font-size:16px; margin:0 0 12px; }
-input { background:var(--card-2); border:1px solid var(--line); color:var(--text); border-radius:10px;
+input { background:var(--card-2); border:1px solid var(--line); color:var(--text); border-radius:var(--radius-sm);
         padding:10px 12px; font-size:14px; margin:4px 8px 4px 0; outline:none; }
 input:focus { border-color:var(--accent); }
-button { background:var(--accent-grad); color:var(--on-accent); border:none; border-radius:10px; padding:10px 18px;
+button { background:var(--accent-grad); color:var(--on-accent); border:none; border-radius:var(--radius-sm); padding:10px 18px;
          font-size:14px; font-weight:700; cursor:pointer; margin:4px 6px 4px 0; }
 button:hover { filter:brightness(1.09); }
 button.ghost { background:var(--card-hover); color:var(--text); font-weight:400; }
 button.ghost:hover { background:var(--line); filter:none; }
 .code { font-size:34px; font-weight:700; color:var(--accent-2); letter-spacing:8px; }
 .badge { display:inline-block; background:var(--chip-info-bg); color:var(--chip-info-txt);
-         border:1px solid var(--chip-info-brd); border-radius:8px;
+         border:1px solid var(--chip-info-brd); border-radius:var(--radius-sm);
          padding:3px 10px; font-size:12px; margin-left:8px; vertical-align:3px; }
 table { width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
 th, td { text-align:left; padding:10px 10px; border-bottom:1px solid var(--line); }
@@ -44,16 +42,15 @@ th { color:var(--muted); font-weight:500; font-size:13px; }
 .dot.off { background:var(--dim); }
 .hint { color:var(--muted); font-size:13px; line-height:1.9; }
 .err { color:var(--chip-alert-txt); font-size:13px; margin-top:8px; }
-a { color:var(--accent); text-decoration:none; }
 .empty { color:var(--dim); }
 .scan-list { margin:10px 0 4px; min-height:52px; }
 .disc-item { display:flex; align-items:center; justify-content:space-between; gap:12px;
-              background:var(--card-2); border:1px solid var(--line); border-radius:12px;
+              background:var(--card-2); border:1px solid var(--line); border-radius:var(--r-md);
               padding:10px 14px; margin-bottom:8px; }
 .disc-item b { color:var(--accent-2); }
 .disc-item button { margin:0; padding:7px 16px; }
-.disc-item .kpi-sub { color:var(--muted); font-size:12.5px; margin-left:8px; }
-.week-chip { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px;
+.disc-item .kpi-sub { color:var(--muted); font-size:var(--fs-sm); margin-left:8px; }
+.week-chip { display:inline-block; padding:1px 8px; border-radius:var(--r-pill); font-size:12px;
              border:1px solid var(--line); color:var(--muted); margin-left:6px; }
 .week-chip.hot { color:var(--chip-warn-txt); border-color:var(--chip-warn-brd); background:var(--chip-warn-bg); }
 .week-chip.ok { color:var(--chip-ok-txt); border-color:var(--chip-ok-brd); background:var(--chip-ok-bg); }
@@ -64,13 +61,13 @@ tr.me td:first-child { box-shadow:inset 3px 0 0 var(--accent-2); }
 .goalbar i { display:block; height:100%; background:var(--accent-grad);
              border-radius:6px; transition:width .4s; }
 .goal-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:10px; }
-.gk { background:var(--card-2); border:1px solid var(--line); border-radius:12px; padding:10px 13px; }
+.gk { background:var(--card-2); border:1px solid var(--line); border-radius:var(--r-md); padding:10px 13px; }
 .gk .v { font-size:19px; font-weight:800; color:var(--accent-2); font-variant-numeric:tabular-nums; }
 .gk .l { font-size:12px; color:var(--muted); margin-top:2px; }
 .daybars { display:inline-flex; gap:3px; align-items:flex-end; height:26px; }
 .daybars i { width:8px; background:var(--line); border-radius:2px; }
 .daybars i.on { background:var(--accent); }
-.scanning { color:var(--info); font-size:13.5px; }
+.scanning { color:var(--info); font-size:var(--fs-base); }
 .spinner { display:inline-block; width:12px; height:12px; border:2px solid var(--line);
             border-top-color:var(--accent); border-radius:50%; margin-right:8px;
             animation:spin .8s linear infinite; vertical-align:-1px; }
@@ -78,7 +75,7 @@ tr.me td:first-child { box-shadow:inset 3px 0 0 var(--accent-2); }
 details { margin-top:4px; }
 summary { cursor:pointer; color:var(--chip-info-txt); font-size:13px; }
 details .hint { margin-top:8px; }
-label.nl { display:inline-block; margin:6px 0; color:var(--text); font-size:13.5px; }
+label.nl { display:inline-block; margin:6px 0; color:var(--text); font-size:var(--fs-base); }
 </style></head><body>
 <!--TOPBAR:group-->
 <div class="page">

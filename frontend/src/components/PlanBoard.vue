@@ -97,7 +97,7 @@ async function clearAll() {
   margin-left: auto;
   background: transparent;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   color: var(--muted);
   font-size: 11px;
   padding: 3px 10px;
@@ -129,7 +129,7 @@ async function clearAll() {
 .bar {
   flex: 1 1 auto;
   height: 6px;
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   background: var(--card-hover);
   border: 1px solid var(--line-soft);
   overflow: hidden;
@@ -189,7 +189,7 @@ li:has(.tick:checked) .text {
   flex: 0 0 auto;
   font-size: 10px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius:var(--r-pill);
   border: 1px solid transparent;
 }
 /* 五色标签：green/blue/red 走全站 chip 三件套令牌；purple/orange 系统暂无
@@ -200,8 +200,8 @@ li:has(.tick:checked) .text {
 .t-orange { color: #fb923c; background: rgba(251, 146, 60, 0.12); border-color: rgba(251, 146, 60, 0.3); }
 .t-red { color: var(--chip-alert-txt); background: var(--chip-alert-bg); border-color: var(--chip-alert-brd); }
 .t-dim { color: var(--muted); background: var(--card-hover); border-color: var(--line); }
-html[data-theme="light"] .t-purple { color: #9333ea; }
-html[data-theme="light"] .t-orange { color: #c2410c; }
+html[data-theme="light"] .t-purple { color: var(--fatigued-txt); }
+html[data-theme="light"] .t-orange { color: var(--warn); }
 
 .empty {
   margin: 6px 0 2px;
