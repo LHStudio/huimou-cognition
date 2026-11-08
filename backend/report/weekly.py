@@ -106,7 +106,9 @@ def build_weekly(store, now=None):
     dr_now = _state_ratio(this_state, "distracted")
     dr_prev = _state_ratio(prev_state, "distracted")
     state_delta = None
-    if sum(prev_state.values()) > 60.0:
+    # 本周与上周都要有足量状态数据才计算占比变化：只看上周会让「本周无数据」
+    # 被渲染成「分心占比下降 100%（现 0%）」的假趋势。
+    if sum(this_state.values()) > 60.0 and sum(prev_state.values()) > 60.0:
         state_delta = round((dr_now - dr_prev) * 100.0, 1)
 
     # ---- 周报正文（数据驱动的一句话总结）----

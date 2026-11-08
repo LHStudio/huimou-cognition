@@ -17,6 +17,10 @@ from config import STATE_LABELS
 
 
 def _clamp(x, lo=0.0, hi=1.0):
+    # 三元夹取对 NaN 全部为 False，会原样返回 nan 并污染 EMA（不可逆）；
+    # 先判有限性，非法帧信号回落下限而非把整个评分链带成 nan。
+    if x != x or x in (float("inf"), float("-inf")):
+        return lo
     return lo if x < lo else (hi if x > hi else x)
 
 

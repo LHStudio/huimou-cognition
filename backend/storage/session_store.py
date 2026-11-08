@@ -241,6 +241,12 @@ class SessionStore:
             row = cur.fetchone()
         if not row:
             return None
+        # 与 list_sessions_with_summary 容错一致：坏 JSON 视作「无 summary」，
+        # 否则单条损坏记录会让 /report/{sid}、previous_session、评价取数全部 500。
+        try:
+            summary = json.loads(row[6]) if row[6] else None
+        except (TypeError, ValueError):
+            summary = None
         return {
             "id": row[0],
             "started_at": row[1],
@@ -248,7 +254,7 @@ class SessionStore:
             "duration": row[3],
             "mode": row[4],
             "avg_score": row[5],
-            "summary": json.loads(row[6]) if row[6] else None,
+            "summary": summary,
         }
 
     def list_sessions(self, limit=50):

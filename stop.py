@@ -67,26 +67,37 @@ def _list_processes():
     return out
 
 
+def _parse_netstat(text, port):
+    """从 netstat -ano 文本中找监听 port 的 PID（无匹配返回 None）。"""
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[0].upper() != "TCP":
+            continue
+        if parts[3].upper() not in ("LISTENING", "侦听"):
+            continue
+        if parts[1].rsplit(":", 1)[-1] == str(port):
+            try:
+                return int(parts[4])
+            except ValueError:
+                return None
+    return None
+
+
 def _listen_pid(port):
     """监听该端口的 PID（Windows 用 netstat，POSIX 用 ss/lsof）。"""
     if sys.platform == "win32":
         try:
             raw = subprocess.run(
                 ["netstat", "-ano", "-p", "TCP"], capture_output=True, timeout=15
-            ).stdout.decode("utf-8", "ignore")
+            ).stdout
         except Exception:
             return None
-        for line in raw.splitlines():
-            parts = line.split()
-            if len(parts) < 5 or parts[0].upper() != "TCP":
-                continue
-            if parts[3].upper() not in ("LISTENING", "侦听"):
-                continue
-            if parts[1].rsplit(":", 1)[-1] == str(port):
-                try:
-                    return int(parts[4])
-                except ValueError:
-                    return None
+        # 中文系统状态列「侦听」是 GBK 字节，utf-8 解码会整行丢失导致永远找不到
+        # 端口；照 run.py 的做法双解码重试（西文系统第一次即命中）。
+        for enc in ("utf-8", "gbk"):
+            pid = _parse_netstat(raw.decode(enc, "ignore"), port)
+            if pid is not None:
+                return pid
         return None
 
     for cmd in (["ss", "-ltnpH"], ["lsof", "-nP", "-iTCP:%d" % port, "-sTCP:LISTEN", "-t"]):
@@ -94,9 +105,22 @@ def _listen_pid(port):
             raw = subprocess.run(cmd, capture_output=True, timeout=15).stdout.decode("utf-8", "ignore")
         except Exception:
             continue
-        for token in raw.replace("pid=", " ").split():
-            if token.isdigit():
-                return int(token)
+        # ss 的 Recv-Q/Send-Q 也是纯数字，只有 users:(("proc",pid=1234,fd=5))
+        # 里的 pid= 才是进程号；lsof -t 直接输出 PID 行。只认这两种形态，
+        # 不把队列长度 0 误当 PID（旧实现 replace("pid="," ").split() 会踩）。
+        for line in raw.splitlines():
+            if "pid=" in line:
+                for seg in line.split("pid=")[1:]:
+                    digits = ""
+                    for ch in seg:
+                        if ch.isdigit():
+                            digits += ch
+                        else:
+                            break
+                    if digits:
+                        return int(digits)
+            elif line.strip().isdigit():
+                return int(line.strip())
     return None
 
 
@@ -119,7 +143,10 @@ def _targets(port=None):
         return []
 
     marker = _norm(PROJECT_DIR)
-    return [p for p in procs if marker in _norm(p["cmd"]) and "run.py" in _norm(p["cmd"])]
+    # 桌面应用启动器是 run_app.py（不含 "run.py" 子串）：无端口时也要能按路径
+    # 停掉它，否则「关闭桌面应用」会留下僵尸壳进程占着浏览器配置目录。
+    return [p for p in procs if marker in _norm(p["cmd"])
+            and ("run.py" in _norm(p["cmd"]) or "run_app.py" in _norm(p["cmd"]))]
 
 
 def main():

@@ -265,8 +265,14 @@ class SessionManager:
                  "extra_face": "他人干扰", "away": "离开"}
         if kind not in names:
             return {"ok": False, "error": "未知触发类型（distracted/fatigued/extra_face/away）"}
-        duration = float(duration or getattr(self.cfg, "demo_force_s", 20.0))
-        ts = float(base_ts) if base_ts is not None else self._current_ts()
+        # duration/base_ts 都经 _safe_float 净化：NaN 会让 `until = ts + duration`
+        # 变成 nan，而 `ts > nan` 恒 False，强制窗口此后永不过期（演示状态卡死）。
+        duration = _safe_float(duration, None)
+        if duration is None or duration <= 0:
+            duration = _safe_float(getattr(self.cfg, "demo_force_s", 20.0), 20.0)
+        ts = _safe_float(base_ts, None) if base_ts is not None else self._current_ts()
+        if ts is None:
+            ts = self._current_ts()
         with self._lock:
             self._force = {"kind": kind, "until": ts + duration}
             if self.active:

@@ -1030,6 +1030,7 @@ import './charts.js';
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ floating: target }),
       });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       if (data && data.settings) applyFloatingBtn(!!data.settings.floating);
       showBanner(target

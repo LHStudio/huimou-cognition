@@ -377,6 +377,7 @@ class GroupHistory:
     """
 
     CHECKIN_S = 600.0   # 单日专注满 10 分钟记一次打卡
+    MEMBER_TTL = 60.0   # _last_seen 去重表过期阈值（原 record() 误引用未定义的 self.MEMBER_TTL）
 
     SCHEMA = """
     CREATE TABLE IF NOT EXISTS group_member_days (
@@ -398,6 +399,16 @@ class GroupHistory:
         self._conn.commit()
         self._last_seen = {}   # (code, member_id) -> (ts, active)：累计真实间隔并防重复上报
 
+    def close(self):
+        """关闭本类自持的 SQLite 连接（服务 lifespan 收尾时调用）。
+
+        GroupHistory 与 SessionStore 连的是同一个 DB_PATH、各持一条连接；
+        此前 lifespan 只关 store，这条常开连接要等进程退出才释放，反复
+        create_app（热重载/测试）会累积句柄。
+        """
+        with self._lock, contextlib.suppress(Exception):
+            self._conn.close()
+
     def record(self, code, member_id, name, stats, interval=5.0):
         code = (code or "").upper()
         member_id = str(member_id or "")
@@ -406,13 +417,16 @@ class GroupHistory:
         stats = stats if isinstance(stats, dict) else {}
         active = bool(stats.get("session_active"))
         now = _now()
-        prev = self._last_seen.get((code, member_id))
-        self._last_seen[(code, member_id)] = (now, active)
-        # 顺手清理过期的上次上报记录：成员换名/重启会换 member_id，
-        # 只增不减会让该字典在长挂机进程里持续膨胀
-        if len(self._last_seen) > 64:
-            self._last_seen = {k: v for k, v in self._last_seen.items()
-                               if now - v[0] < self.MEMBER_TTL}
+        # _last_seen 的读-累计-清理与下方 DB 写入共用同一把锁：GroupReporter
+        # 后台线程与 join/leave 请求会并发进 record()，无锁读写会丢更新/误读 prev。
+        with self._lock:
+            prev = self._last_seen.get((code, member_id))
+            self._last_seen[(code, member_id)] = (now, active)
+            # 顺手清理过期的上次上报记录：成员换名/重启会换 member_id，
+            # 只增不减会让该字典在长挂机进程里持续膨胀
+            if len(self._last_seen) > 64:
+                self._last_seen = {k: v for k, v in self._last_seen.items()
+                                   if now - v[0] < self.MEMBER_TTL}
         add_s = 0.0
         if active:
             if prev is None or not prev[1]:

@@ -230,7 +230,14 @@ def components_radar(component_avgs):
         x, y = pt(i, 1.0)
         parts.append(f'<line x1="{cx}" y1="{cy}" x2="{x:.1f}" y2="{y:.1f}" '
                      f'stroke="{BG_GRID}" stroke-width="1" class="svg-g"/>')
-    vals = [max(0.02, min(1.0, float(component_avgs.get(k, 0.0)))) for k, _ in labels]
+    # NaN 经 min(1.0, nan) 会被静默取成 1.0（满分），必须先判有限性，
+    # 非法维度按 0（数据不足）处理，不画成满分雷达。
+    vals = []
+    for k, _ in labels:
+        v = float(component_avgs.get(k, 0.0) or 0.0)
+        if v != v or v in (float("inf"), float("-inf")):
+            v = 0.0
+        vals.append(max(0.02, min(1.0, v)))
     poly = " ".join(f"{x:.1f},{y:.1f}" for x, y in (pt(i, vals[i]) for i in range(n)))
     parts.append(f'<polygon points="{poly}" fill="{ACCENT}" class="svg-a" fill-opacity="0.22" '
                  f'stroke="{ACCENT}" stroke-width="2"/>')

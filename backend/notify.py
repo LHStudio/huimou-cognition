@@ -2,7 +2,7 @@
 
 配置（环境变量优先，见 config.py）：
   HM_DAILY_ENABLED / HM_DAILY_HOUR / HM_DAILY_MINUTE
-  HM_SMTP_HOST / HM_SMTP_PORT / HM_SMTP_USER / HM_SMTP_PASS / HM_MAIL_TO
+  HM_SMTP_HOST / HM_SMTP_PORT / HM_SMTP_USER / HM_SMTP_PASS / HM_SMTP_TO
   HM_WEBHOOK
 """
 import contextlib
@@ -34,7 +34,8 @@ class DailyNotifier:
         self.store = store
         self._stop = threading.Event()
         self._thread = None
-        self.last_sent = None
+        self.last_sent = None          # 最近一次成功发送（status 展示用）
+        self.last_daily_sent = None    # 日报去重键（YYYY-MM-DD），与周报 "YYYY-Wxx" 分离
         self._last_error = None
 
     # ------------------------------------------------------------------
@@ -62,7 +63,7 @@ class DailyNotifier:
                 continue
             if lt.tm_hour == int(self.cfg.daily_report_hour) and lt.tm_min < int(self.cfg.daily_report_minute):
                 continue
-            if self.last_sent == today:
+            if self.last_daily_sent == today:
                 continue
             # build_report 同样可能因 DB 抖动抛错：必须兜住，否则调度线程
             # 静默死亡，此后每日日报永久停发且无任何状态暴露
@@ -70,10 +71,10 @@ class DailyNotifier:
                 # 当天没有任何专注数据则跳过
                 report = self.build_report(today)
                 if report["sessions"] <= 0:
-                    self.last_sent = today
+                    self.last_daily_sent = today
                     continue
                 self.send(report=report)
-                self.last_sent = today
+                self.last_daily_sent = today
             except Exception as exc:
                 self._last_error = "%s" % exc
 
@@ -218,7 +219,12 @@ class DailyNotifier:
             channels.append("webhook")
         if not channels:
             raise RuntimeError("未配置 SMTP 或 Webhook（见 README 环境变量）")
-        self.last_sent = report.get("day")
+        day = report.get("day")
+        self.last_sent = day
+        # 只有日报（YYYY-MM-DD）推进日报去重键；周报的 "YYYY-Wxx" 不能写进
+        # 同一个字段，否则 _loop 的 `last_sent == today` 永不成立，日报当天重发。
+        if isinstance(day, str) and "-W" not in day:
+            self.last_daily_sent = day
         self._last_error = None
         return {"ok": True, "channels": channels, "day": self.last_sent}
 

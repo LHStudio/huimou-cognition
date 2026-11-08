@@ -44,7 +44,11 @@ let curMs = 0
 
 async function poll() {
   try {
-    setState(await fetchLive())
+    // /api/live 返回 { session: {...} } 信封；状态条只需要会话快照本身。
+    // 旧实现把整个信封塞进 setState，snap.session_active / snap.score 恒为
+    // undefined -> 实时条 100% 恒待机。解包放在消费点，保持 fetchLive 薄封装。
+    const h = await fetchLive()
+    setState(h.session || {})
   } catch {
     fail()
   }

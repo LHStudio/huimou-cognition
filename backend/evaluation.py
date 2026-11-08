@@ -57,6 +57,10 @@ def _f(v, d=0.0):
 
 
 def _clamp(v, lo=0.0, hi=100.0):
+    # NaN/inf 经 max/min 会被静默夹成端点（min(hi, nan) == hi），把缺失数据
+    # 伪装成满分；先判有限性，非法值一律回落下限。
+    if v != v or v in (float("inf"), float("-inf")):
+        return lo
     return max(lo, min(hi, v))
 
 

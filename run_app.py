@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 
@@ -34,6 +35,16 @@ ICO_PATH = os.path.join(ROOT, "static", "img", "favicon.ico")
 # CREATE_NO_WINDOW：pythonw 下拉起的控制台子进程（powershell/taskkill/netstat）
 # 会新建可见 CMD 窗口，必须逐个显式压制，否则启动/关闭时会闪黑框
 _NOWIN = 0x08000000 if sys.platform == "win32" else 0
+# 服务启用 LAN 鉴权时的令牌（main 启动时写入）。桌面启动器、服务进程、
+# 浏览器窗口、悬浮窗是四条独立 HTTP 通路：token 模式下探活/首访/轮询
+# 都必须携带它，否则 401 会让启动器误判「服务未就绪」而杀进程。
+_STATE = {"token": ""}
+
+
+def _token_suffix():
+    """拼在完整 URL 末尾的 ?token= 后缀（无令牌时为空串）。"""
+    tok = _STATE["token"]
+    return "?token=" + urllib.parse.quote(tok) if tok else ""
 
 
 # ----------------------------------------------------------------------
@@ -100,7 +111,7 @@ def _alert(title, message):
 def _server_ready(url, timeout_s=45.0):
     """轮询健康检查直到服务就绪（0.12s 间隔：服务就绪后尽快开窗）。"""
     deadline = time.time() + timeout_s
-    health = url.rstrip("/") + "/api/health"
+    health = url.rstrip("/") + "/api/health" + _token_suffix()
     while time.time() < deadline:
         try:
             with urllib.request.urlopen(health, timeout=2) as resp:
@@ -146,7 +157,8 @@ def _close_app_windows():
 def _app_status(url):
     """读取应用在场状态：{ws_clients, ping_age_s}；不可达返回 None。"""
     try:
-        with urllib.request.urlopen(url.rstrip("/") + "/api/app-status", timeout=2) as r:
+        req_url = url.rstrip("/") + "/api/app-status" + _token_suffix()
+        with urllib.request.urlopen(req_url, timeout=2) as r:
             return json.loads(r.read().decode("utf-8"))
     except Exception:
         return None
@@ -235,7 +247,7 @@ def _floating_watcher(url, state):
             app_settings.update_settings({"floating": False})
 
     def _spawn():
-        w = FloatingWidget(url, opener=state.get("opener"))
+        w = FloatingWidget(url, opener=state.get("opener"), token=state.get("token", ""))
 
         def _run_widget(w=w):
             try:
@@ -454,6 +466,8 @@ def main():
                         help="同时打开桌面悬浮窗（置顶小球，实时显示分数；设置页可持久开启）")
     parser.add_argument("--no-window", action="store_true",
                         help="只启动服务不打开应用窗口（调试用）")
+    parser.add_argument("--token", type=str, default="",
+                        help="LAN 访问令牌（等价于 HM_LAN_TOKEN）：设置后探活/窗口/悬浮窗自动携带")
     parser.add_argument("--install-shortcut", action="store_true",
                         help="在桌面创建「慧眸认知」快捷方式后退出")
     args = parser.parse_args()
@@ -473,6 +487,12 @@ def main():
         return 0 if ok else 1
 
     url = "http://%s:%d" % (args.host, args.port)
+    # 服务可由 --token 或 HM_LAN_TOKEN 环境变量启用鉴权；启动器必须拿到同一个令牌，
+    # 否则所有内部探活与页面首访都会 401（token 模式下的历史启动回归）。
+    _STATE["token"] = (args.token or os.environ.get("HM_LAN_TOKEN", "")).strip()
+    # 浏览器首访用 ?token= 让服务端种下同源 cookie（页面内 /ws 握手靠 cookie）；
+    # 内部探活则在 _server_ready/_app_status 各自拼路径时补后缀，二者分开。
+    page_url = url + _token_suffix()
 
     # 清理上一轮异常退出留下的僵尸应用窗口（避免 msedge 转交后立即退出）。
     # CIM 查询本身要 1-3 秒：放到后台线程与服务启动并行，不挡开窗关键路径；
@@ -487,6 +507,10 @@ def main():
     if args.demo:
         cmd += ["--demo", "--demo-speed", str(args.demo_speed)]
     cmd += ["--camera", str(args.camera)]
+    if _STATE["token"]:
+        # 显式透传：pythonw 双击场景下环境变量可能缺失，--token 保证服务与
+        # 启动器用同一个令牌，避免服务启用鉴权而启动器探活不带令牌。
+        cmd += ["--token", _STATE["token"]]
 
     flags = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
     log = open(LOG_PATH, "ab")
@@ -520,14 +544,15 @@ def main():
             app_settings.update_settings({"floating": True})
         except Exception:
             pass
-    floating_state = {"native": False}   # {"widget":.., "ever_started":.., "native": bool}
+    floating_state = {"native": False,
+                      "token": _STATE["token"]}   # token：悬浮窗 httpx 请求携带
 
     def _opener():
         # 悬浮窗"回主界面"：原生窗口模式聚焦已有桌面端窗口（不开浏览器）；
         # 找不到窗口（尚未创建/异常）或浏览器回退模式才用 Edge/Chrome app 窗口
         if floating_state.get("native") and _focus_native_window():
             return
-        _open_main_window(url)
+        _open_main_window(page_url)
 
     floating_state["opener"] = _opener
     threading.Thread(target=_floating_watcher, args=(url, floating_state),
@@ -545,7 +570,7 @@ def main():
     # 优先原生窗口（pywebview / WebView2：独立进程与任务栏图标，非浏览器）
     if not args.browser:
         floating_state["native"] = True
-        opened = _run_native_window(url)
+        opened = _run_native_window(page_url)
         if not opened:
             floating_state["native"] = False
         if opened:
@@ -561,7 +586,7 @@ def main():
     if browser is not None:
         os.makedirs(PROFILE_DIR, exist_ok=True)
         app_cmd = [browser,
-                   "--app=%s" % url,
+                   "--app=%s" % page_url,
                    "--user-data-dir=%s" % PROFILE_DIR,
                    "--window-size=1480,960",
                    "--no-first-run", "--no-default-browser-check"]
@@ -570,12 +595,12 @@ def main():
         except Exception as exc:
             _log("打开应用窗口失败，回退浏览器页面: %s" % exc)
             win = None
-            webbrowser.open(url)
+            webbrowser.open(page_url)
     else:
         _alert("慧眸认知",
                "未检测到 Edge / Chrome，将以普通浏览器页面打开（功能不受影响）。")
         win = None
-        webbrowser.open(url)
+        webbrowser.open(page_url)
 
     # ---- 3) 看护到应用窗口真正关闭（页面心跳/WS 在场判断）----
     delegated = False

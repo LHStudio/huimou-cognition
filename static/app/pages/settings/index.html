@@ -79,7 +79,9 @@ a { color:var(--accent); text-decoration:none; }
       本开关在<b>下次启动桌面应用</b>时生效；直接用浏览器访问时不适用。</p>
     </div>
     <label class="switch" title="桌面悬浮窗开关">
-      <input type="checkbox" id="floatingWidget" checked>
+      <!-- 初值由 syncFloating() 从磁盘真值回填；首屏禁用，避免按 HTML 硬编码
+           的 checked（后端默认 floating:false）误渲染出一次假「已开启」。 -->
+      <input type="checkbox" id="floatingWidget" disabled>
       <i></i>
     </label>
   </div>
@@ -209,7 +211,9 @@ function renderFloating(on) {
   flState.textContent = on ? '已开启 · 桌面悬浮球运行中'
                            : '已关闭 · 不显示悬浮球';
 }
-renderFloating(flBox.checked);
+// 首屏不按 HTML checkbox 硬编码初值渲染（旧实现 flash 一次假「已开启」）；
+// 显示读取中，等 syncFloating() 从 /api/settings 拿回磁盘真值再渲染并解禁。
+flState.textContent = '读取中…';
 flBox.addEventListener('change', async () => {
   flPending = true;
   renderFloating(flBox.checked);
@@ -223,9 +227,10 @@ async function syncFloating() {
   if (flPending || document.hidden) return;
   try {
     const s = (await (await fetch('/api/settings')).json()).settings || {};
-    if (typeof s.floating === 'boolean' && s.floating !== flBox.checked) {
-      flBox.checked = s.floating;
+    if (typeof s.floating === 'boolean') {
+      flBox.checked = s.floating;   // 文件为唯一真值：每次都回填，不只「值不同」时
       renderFloating(s.floating);
+      flBox.disabled = false;       // 首次回填后再允许操作，避免拿默认值误提交
     }
   } catch (e) {}
 }

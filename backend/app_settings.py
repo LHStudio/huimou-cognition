@@ -8,9 +8,12 @@ settings.json；旧的「内存覆盖层优先」会让各进程读到自己那�
 自己关了、主页面却还显示「开」的根因）。现在写盘成功即清空覆盖层，且写盘用
 原子 replace，避免半写入；只有写盘真正失败时才保留内存覆盖层兜底。
 """
+import contextlib
 import json
 import os
+import sys
 import threading
+import uuid
 
 import config as app_config
 
@@ -53,6 +56,46 @@ _PATH = app_config.DATA_DIR / "settings.json"
 _MEMORY: dict = {}
 
 
+def _lock_acquire(fd):
+    """跨平台文件锁获取：Windows 用 msvcrt，POSIX 用 fcntl（局部 import 兼顾两平台）。"""
+    if sys.platform == "win32":
+        import msvcrt
+        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+
+def _lock_release(fd):
+    if sys.platform == "win32":
+        import msvcrt
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _exclusive():
+    """跨进程互斥：服务进程、桌面启动器、Tk 悬浮窗线程会并发写 settings.json，
+    threading.RLock 只挡同进程线程。用一把文件锁包住「读-合并-写-replace」全事务，
+    避免两个进程各读到旧快照后互相覆盖（lost update）。
+    """
+    fd = os.open(str(_PATH) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        if os.fstat(fd).st_size == 0:   # msvcrt.locking 要求被锁区域真实存在
+            os.write(fd, b"\0")
+        os.lseek(fd, 0, os.SEEK_SET)
+        _lock_acquire(fd)
+        try:
+            yield
+        finally:
+            os.lseek(fd, 0, os.SEEK_SET)
+            _lock_release(fd)
+    finally:
+        os.close(fd)
+
+
 def _load_raw():
     """磁盘文件为权威；_MEMORY 只在写盘失败时作为兜底叠加（此时通常为空）。"""
     raw = {}
@@ -89,17 +132,24 @@ def update_settings(patch):
     """
     if not isinstance(patch, dict):
         patch = {}
-    with _LOCK:
+    # 进程内 RLock + 跨进程文件锁：把「读-合并-写-replace」整段包成一个事务，
+    # 否则两个进程会各自读到旧快照、后写覆盖先写（lost update）。
+    with _LOCK, _exclusive():
         raw = _load_raw()
         for k in DEFAULTS:
             if k in patch:
                 v = bool(patch[k]) if isinstance(DEFAULTS[k], bool) else patch[k]
                 raw[k] = v
+        # 唯一 tmp：多进程共用固定 .json.tmp 会互相 truncate，导致 os.replace
+        # 抛 FileNotFoundError 或写到一半被覆盖；用 pid+随机后缀隔离每次写入。
+        tmp = _PATH.with_name("%s.tmp.%d.%s" % (
+            _PATH.name, os.getpid(), uuid.uuid4().hex[:8]))
         try:
             app_config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-            tmp = _PATH.with_suffix(".json.tmp")
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(raw, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, _PATH)   # 原子替换：读者不会看到写了一半的文件
             _MEMORY.clear()
         except Exception:
@@ -108,4 +158,10 @@ def update_settings(patch):
                 if k in patch:
                     _MEMORY[k] = (bool(patch[k]) if isinstance(DEFAULTS[k], bool)
                                   else patch[k])
-    return get_settings()
+        finally:
+            # 成功时 tmp 已被 os.replace 消费（unlink 抛 FileNotFoundError，被吞）；
+            # 失败时清掉半写入的临时文件，避免残留。
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+        # 在事务内返回：锁外返回可能被其它进程的并发写覆盖，POST 响应与刚写值不一致。
+        return get_settings()

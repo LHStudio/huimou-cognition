@@ -135,7 +135,7 @@ def overview(store, cfg, now=None):
         "totals": {
             "focus_minutes": round(total_focus, 1),
             "sessions": valid_sessions,
-            "best_avg_score": round(best_avg, 1) if best_avg else None,
+            "best_avg_score": round(best_avg, 1) if best_avg is not None else None,
             "longest_focus_minutes": round(long_segment_max / 60.0, 1),
         },
         "today_focus_minutes": round(day_focus.get(today, 0.0), 1),

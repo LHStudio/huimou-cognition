@@ -23,6 +23,12 @@ CATEGORY_LABELS = {
 
 _user32 = None
 _kernel32 = None
+_API_READY = False
+
+
+class _LASTINPUTINFO(ctypes.Structure):
+    """GetLastInputInfo 入参结构；dwTime 与 GetTickCount 同为 32 位毫秒 tick。"""
+    _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
 
 
 def platform_supported():
@@ -30,10 +36,40 @@ def platform_supported():
 
 
 def _init_win():
-    global _user32, _kernel32
-    if _user32 is None and platform_supported():
-        _user32 = ctypes.windll.user32
-        _kernel32 = ctypes.windll.kernel32
+    """惰性加载 Win32 库并声明全部 argtypes/restype。
+
+    不声明时 ctypes 默认把返回值当 c_int、把句柄当 int：64 位进程的 HWND/HANDLE
+    会被截断到低 32 位，OpenProcess/GetForegroundWindow 偶发失效。参照
+    floating_win._load() 的样板，用基础 c_void_p 承载句柄。
+    """
+    global _user32, _kernel32, _API_READY
+    if _API_READY or not platform_supported():
+        return
+    try:
+        u = ctypes.windll.user32
+        k = ctypes.windll.kernel32
+        u.GetLastInputInfo.restype = wt.BOOL
+        u.GetLastInputInfo.argtypes = [ctypes.POINTER(_LASTINPUTINFO)]
+        k.GetTickCount.restype = wt.DWORD          # 32 位 tick，约 49.7 天回绕
+        k.GetTickCount.argtypes = []
+        u.GetForegroundWindow.restype = ctypes.c_void_p
+        u.GetForegroundWindow.argtypes = []
+        u.GetWindowTextLengthW.restype = ctypes.c_int
+        u.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+        u.GetWindowTextW.restype = ctypes.c_int
+        u.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+        u.GetWindowThreadProcessId.restype = wt.DWORD
+        u.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(wt.DWORD)]
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+        k.QueryFullProcessImageNameW.restype = wt.BOOL
+        k.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wt.DWORD,
+                                                  ctypes.c_wchar_p, ctypes.POINTER(wt.DWORD)]
+        k.CloseHandle.restype = wt.BOOL
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        _user32, _kernel32, _API_READY = u, k, True
+    except Exception:
+        _user32, _kernel32 = None, None
 
 
 def classify(title, app, cfg):
@@ -66,15 +102,15 @@ def idle_seconds():
     if _user32 is None:
         return None
     try:
-        class LASTINPUTINFO(ctypes.Structure):
-            _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
-
-        lii = LASTINPUTINFO()
+        lii = _LASTINPUTINFO()
         lii.cbSize = ctypes.sizeof(lii)
         if not _user32.GetLastInputInfo(ctypes.byref(lii)):
             return None
-        tick = _kernel32.GetTickCount()
-        return max(0.0, (tick - lii.dwTime) / 1000.0)
+        # GetTickCount 与 LASTINPUTINFO.dwTime 都是 32 位毫秒 tick（约 49.7 天回绕）；
+        # 用无符号掩码做回绕相减，否则回绕点算出巨大负值被 max 夹成 0、或异常大值。
+        tick = int(_kernel32.GetTickCount()) & 0xFFFFFFFF
+        elapsed_ms = (tick - int(lii.dwTime)) & 0xFFFFFFFF
+        return elapsed_ms / 1000.0
     except Exception:
         return None
 

@@ -274,7 +274,14 @@ _COACH_JS = """
 
 
 def _coach_section(sid):
-    script = _COACH_JS.replace("__SESSION_ID__", json.dumps(sid or ""))
+    # json.dumps 默认不转义 HTML 元字符，sid 若含 `</script>` 可提前闭合内联
+    # 脚本并注入任意 JS。把 < > & 一律转成 \uXXXX（JS/JSON 标准转义，求值后
+    # 值完全不变），内联脚本里便不可能出现 `</script`、`<!--` 或 `<script>`。
+    sid_literal = (json.dumps(sid or "")
+                   .replace("<", "\\u003c")
+                   .replace(">", "\\u003e")
+                   .replace("&", "\\u0026"))
+    script = _COACH_JS.replace("__SESSION_ID__", sid_literal)
     return _COACH_HTML + "<script>" + script + "</script>"
 
 
@@ -420,14 +427,18 @@ def build_report(session, prev=None, chapters=None, evaluation=None):
 
     evaluation: 可选的 AI 学习评价 dict（backend/evaluation.py 生成），有则在报告顶部展示。
     """
-    s = session.get("summary") or {}
+    raw_summary = session.get("summary")
+    s = raw_summary if isinstance(raw_summary, dict) else {}
     sid = session.get("id", "-")
     mode = "演示模式" if session.get("mode") == "demo" else "摄像头模式"
     started = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(session.get("started_at") or time.time()))
     generated = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
-    dur = s.get("duration", 0.0)
+    dur = s.get("duration", 0.0) or 0.0
 
-    if s.get("empty"):
+    # 数据充分性门禁：summary 缺失/损坏、显式 empty、或 avg_score 为 None 一律
+    # 走「数据不足」早退——否则下面 KPI 全用 .get(k, 0) 兜 0，会把空会话或
+    # 落库失败的会话渲染成「平均注意力 0.0 分」的假报告（v1.7.4 回归旁路）。
+    if not s or s.get("empty") or s.get("avg_score") is None:
         return _wrap_html(
             sid, started, mode,
             f'<p class="empty">该会话数据不足（时长 {dur:.0f} 秒），无法生成分析。请重新进行一次较长的学习会话。</p>',
@@ -485,8 +496,13 @@ def build_report(session, prev=None, chapters=None, evaluation=None):
                           "warn" if fun_min >= 5 else "normal")
 
     # ---- 趋势描述 ----
+    # 少于 2 个分钟桶时 timeseries 给的 slope=0.0 只是「样本不足」，不是「测得平稳」，
+    # 不能输出「保持平稳」误导；此时趋势不可用，文案与括号数值一并省略。
     slope = s.get("trend_slope", 0.0)
-    if slope > 3:
+    trend_available = len(s.get("per_minute") or []) >= 2
+    if not trend_available:
+        trend_txt = "采样时长不足，趋势暂不可用"
+    elif slope > 3:
         trend_txt = "整体呈上升趋势"
     elif slope < -3:
         trend_txt = "整体呈下降趋势"
@@ -514,6 +530,7 @@ def build_report(session, prev=None, chapters=None, evaluation=None):
             extra_bits.append(f'与上一次会话（{p_avg:.1f} 分）相比，平均注意力{word}了 <b>{abs(delta):.1f}</b> 分')
     extra_txt = ("　" + "；".join(extra_bits) + "。") if extra_bits else ""
 
+    slope_txt = f'（约 {slope:+.1f} 分/分钟）' if trend_available else ''
     overview = (
         f'本次会话共 <b>{svg.fmt_dur(dur)}</b>，平均注意力 <b>{s.get("avg_score", 0):.1f}</b> 分，'
         f'中位数 {s.get("p50_score", 0):.1f} 分，最高 {s.get("max_score", 0):.1f} 分。'
@@ -521,8 +538,8 @@ def build_report(session, prev=None, chapters=None, evaluation=None):
         f'一般 {svg.fmt_dur(s.get("state_time", {}).get("normal", 0))}、'
         f'分心 {svg.fmt_dur(s.get("state_time", {}).get("distracted", 0))}、'
         f'疲劳 {svg.fmt_dur(s.get("state_time", {}).get("fatigued", 0))}、'
-        f'离开 {svg.fmt_dur(s.get("state_time", {}).get("away", 0))}。{trend_txt}'
-        f'（约 {slope:+.1f} 分/分钟）。看屏率 {s.get("on_screen_ratio", 0) * 100:.0f}%。{extra_txt}'
+        f'离开 {svg.fmt_dur(s.get("state_time", {}).get("away", 0))}。{trend_txt}{slope_txt}'
+        f'。看屏率 {s.get("on_screen_ratio", 0) * 100:.0f}%。{extra_txt}'
     )
 
     # ---- 智能建议 ----

@@ -71,6 +71,8 @@ def create_app(cfg):
         pipeline.stop()
         ctx.leave_group()
         with suppress(Exception):
+            group_history.close()
+        with suppress(Exception):
             store.close()
 
     app = FastAPI(title="慧眸认知 HuiMou Cognition", version=cfg.version, lifespan=lifespan)
@@ -84,21 +86,39 @@ def create_app(cfg):
     # 本机模式（127.0.0.1）默认不启用，保持零配置体验。
     # ------------------------------------------------------------------
     lan_token = str(getattr(cfg, "lan_token", "") or "")
+
+    def _presented_token(headers, query, cookies):
+        """LAN 令牌的三种携带方式，判定顺序全站统一（HTTP 中间件与 /ws 共用）。
+
+        抽成单一真值源：@app.middleware("http") 只覆盖 HTTP scope，WebSocket
+        握手不经过它，若两边各写一份 `or` 链，新增携带方式时极易只改一边而
+        留下鉴权缺口。"""
+        return (headers.get("X-HM-Token")
+                or query.get("token")
+                or cookies.get("hm_token")
+                or "")
+
     if lan_token:
-        exempt_paths = {"/favicon.ico", "/hybridaction"}
+        # 浏览器插件探测（/hybridaction/<任意子路径>）与 favicon 由第三方/浏览器
+        # 自动发起、无法携带本应用的令牌；放行它们不扩大鉴权面。用精确 + 前缀
+        # 判定，旧实现把 "/hybridaction" 当精确集合元素，实际子路径永远匹配不上。
+        exact_exempt = {"/favicon.ico"}
 
         @app.middleware("http")
         async def _lan_token_guard(request, call_next):
-            given = (request.headers.get("X-HM-Token")
-                     or request.query_params.get("token")
-                     or request.cookies.get("hm_token")
-                     or "")
-            if given != lan_token and request.url.path not in exempt_paths:
+            given = _presented_token(request.headers, request.query_params, request.cookies)
+            path = request.url.path
+            exempt = (path in exact_exempt or path == "/hybridaction"
+                      or path.startswith("/hybridaction/"))
+            if given != lan_token and not exempt:
                 return JSONResponse(
                     {"error": "缺少 LAN 访问令牌：设置 HM_LAN_TOKEN 后，请在 URL 加 ?token=<令牌> 或 X-HM-Token 头"},
                     status_code=401)
             resp = await call_next(request)
-            if given == lan_token and request.query_params.get("token") == lan_token:
+            # 任一合法携带方式访问页面后都种下同源 cookie：页面内 /ws 握手由浏览器
+            # 发起，无法自定义 X-HM-Token 头，只有 cookie 能自动随握手发出。此前仅
+            # ?token= 种 cookie，导致经反向代理注入 X-HM-Token 打开页面时实时数据全断。
+            if given == lan_token:
                 resp.set_cookie("hm_token", lan_token, samesite="lax")
             return resp
 
@@ -270,6 +290,12 @@ def create_app(cfg):
     # ------------------------------------------------------------------
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket, quiet: int = 0):
+        # LAN 鉴权：@app.middleware("http") 不覆盖 WebSocket scope，握手必须显式
+        # 复核同一份令牌判定（否则 ?token= 打开页面后 /ws 可被未授权直连，泄露快照）。
+        # 用 1008（策略违规）在 accept() 之前关闭，拒绝握手且不发 hello。
+        if lan_token and _presented_token(ws.headers, ws.query_params, ws.cookies) != lan_token:
+            await ws.close(code=1008)
+            return
         await ws.accept()
         # 每个连接一个独立事件队列：仪表盘 + /embed + /m 同开时各自收全量事件，
         # 而不是像旧版 drain_events 那样被最先读取的客户端"抢走"

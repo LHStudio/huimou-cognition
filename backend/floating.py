@@ -23,6 +23,7 @@
 """
 import bisect
 import contextlib
+import logging
 import os
 import queue
 import threading
@@ -162,9 +163,10 @@ def _vertical_gradient(size, top, bottom):
 class FloatingWidget:
     """悬浮窗实例：run_app.py 在服务就绪后以独立线程调用 run()。"""
 
-    def __init__(self, base_url, opener=None):
+    def __init__(self, base_url, opener=None, token=""):
         self.base_url = base_url.rstrip("/")
         self.opener = opener
+        self._token = token or ""   # LAN 鉴权令牌：httpx 请求显式携带（WS 走 cookie）
         self._q = queue.Queue()
         self._data = {}
         self._fails = 0
@@ -238,8 +240,16 @@ class FloatingWidget:
         return bool(self._torn_down)
 
     # ---------------- 数据线程 ----------------
+    def _http_headers(self):
+        """LAN 鉴权启用时，悬浮窗轮询/动作请求统一携带令牌。
+
+        页面内 /ws 握手靠浏览器 cookie，但 httpx 客户端没有 cookie jar：
+        token 模式下不显式带 X-HM-Token 头，/api/live 与所有动作都会 401。
+        """
+        return {"X-HM-Token": self._token} if self._token else {}
+
     def _poll_loop(self):
-        client = httpx.Client(timeout=2.0)
+        client = httpx.Client(timeout=2.0, headers=self._http_headers())
         try:
             while not self._stop_flag:
                 snap = None
@@ -260,10 +270,11 @@ class FloatingWidget:
 
     def _post(self, path, payload=None):
         """动作请求放工作线程：UI 线程绝不因 HTTP 卡住。"""
+        headers = self._http_headers()
         def _work(p=path, body=payload or {}):
             ok, msg = False, ""
             try:
-                with httpx.Client(timeout=4.0) as client:
+                with httpx.Client(timeout=4.0, headers=headers) as client:
                     resp = client.post(self.base_url + p, json=body)
                     ok = resp.status_code < 400
                     if not ok:
@@ -682,10 +693,16 @@ class FloatingWidget:
         if self._notice and time.time() > getattr(self, "_notice_until", 0):
             self._notice = None
             repaint = True
-        if repaint or self._confirm_left() > 0:
-            self._render()
-        if not self._stop_flag:
-            self.root.after(400, self._drain_queue)
+        try:
+            if repaint or self._confirm_left() > 0:
+                self._render()
+        except Exception:
+            # 单次渲染失败绝不能中断 after() 链：否则 _alive_ts 停更、队列不再
+            # 排空，而 watcher 因 w is not None 永不重建，悬浮窗就此僵死。
+            logging.exception("悬浮窗渲染失败（保留刷新链）")
+        finally:
+            if not self._stop_flag:
+                self.root.after(400, self._drain_queue)
 
     def _push_history(self, snap):
         """记录近期分数（最多 90 个样本 ≈ 90 秒）：面板走势图的数据源。"""

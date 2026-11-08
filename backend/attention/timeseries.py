@@ -226,7 +226,9 @@ def compute_summary(records, events, meta):
         expression_time[k] = expression_time.get(k, 0.0) + step
 
     # ---- 环境光线 ----
-    brightness_list = [r.get("brightness", 0.0) for r in records if r.get("brightness")]
+    # 用 is not None 而非 truthy：brightness=0（全黑）是有效采样，truthy 会
+    # 把它丢掉并误报「无亮度数据」，低光统计随之失真。
+    brightness_list = [r.get("brightness", 0.0) for r in records if r.get("brightness") is not None]
     low_light_n = sum(1 for b in brightness_list if b < 55.0)
 
     # ---- 学习阶段（番茄钟）----
