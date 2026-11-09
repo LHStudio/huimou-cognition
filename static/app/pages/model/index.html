@@ -44,7 +44,7 @@
 .sb-ok { color:var(--ok); }
 .sb-mid { color:var(--warn); }
 .sb-bad { color:var(--alert); font-weight:700; }
-</style>  <script type="module" crossorigin src="/static/app/assets/model-CQgbLy8p.js"></script>
+</style>  <script type="module" crossorigin src="/static/app/assets/model-CDtMW4RO.js"></script>
   <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-C4RnEp32.js">
 <script>(function(){var t=null,q=null;try{t=localStorage.getItem("hm-theme")}catch(e){}try{q=new URLSearchParams(location.search).get("theme");if(q!=="light"&&q!=="dark")q=null}catch(_){}if(q){t=q}else if(t!=="light"&&t!=="dark"){try{t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(_){t="dark"}}document.documentElement.setAttribute("data-theme",t);function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}setMeta(t);})();</script>
 </head><body>
@@ -71,9 +71,9 @@
 </section>
 <section class="card"><h2>近 7 天预警回测</h2>
 <p class="hint" id="btHost"></p>
-<div class="tip" id="btTip">回测口径与在线预警完全一致：滑窗提前 <span id="horizonA">30</span> 秒推理，
+<div class="tip" id="btTip">回测口径与在线预警完全一致：滑窗提前 <span id="horizonA">15</span> 秒推理，
 风险 ≥ <span id="thrA">65</span>% 记一次预警；
-预警后 <span id="horizonB">30</span> 秒内出现「分心状态或分数 &lt; 45」记一次命中。</div>
+预警后 <span id="horizonB">15</span> 秒内出现「分心状态」记一次命中。</div>
 </section>
 <section class="card"><h2>表情自训练分类头（规则 + 神经网络双路融合）</h2>
 <div id="ehHost"></div>

@@ -57,8 +57,12 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans
 #clock{font-size:15px;color:var(--accent-2)}
 .conn{width:9px;height:9px;border-radius:50%;background:var(--alert);display:inline-block;margin-right:6px}
 .conn.on{background:var(--ok)}
+ #badgeToast{position:fixed;top:74px;right:22px;z-index:60;max-width:min(420px,calc(100vw - 44px));padding:14px 18px;border:1px solid var(--ver-brd);border-radius:var(--radius);background:var(--card);color:var(--text);box-shadow:0 12px 36px rgba(0,0,0,.24);opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s;pointer-events:none}
+ #badgeToast.show{opacity:1;transform:translateY(0)}
+ @media(prefers-reduced-motion:reduce){#badgeToast{transition:none}}
 </style></head><body><!--TOPBAR:screen-->
 <div id="banner"><span id="bannerIcon">⚠</span><span id="bannerText"></span></div>
+<div id="badgeToast" role="status" aria-live="polite"></div>
 <div class="top">
   <span class="datebox" id="dateBox">--</span>
   <span class="motto" id="motto"></span>
@@ -285,9 +289,9 @@ async function loadBadges(){
     document.getElementById('achTitle').textContent =
       '已解锁 ' + (a.earned || 0) + ' / ' + (a.total || 0) + ' · 共收录 ' + (a.total || 0) + ' 项';
     const badges = (a.badges || []);
-    // 已解锁在前，其余展示进度前 6 个
+    // 全量展示徽章，解锁项优先并按进度排列。
     badges.sort((x, y) => (y.earned - x.earned) || (y.progress - x.progress));
-    document.getElementById('achRow').innerHTML = badges.slice(0, 22).map(b => {
+    document.getElementById('achRow').innerHTML = badges.map(b => {
       const pct = Math.round((b.progress || 0) * 100);
       const col = b.earned ? 'var(--accent)' : 'var(--dim)';
       return '<div style="min-width:150px;background:var(--card-2);border:1px solid ' +
@@ -300,7 +304,31 @@ async function loadBadges(){
     }).join('');
   }catch(e){}
 }
+// 首次采样仅建立基线，后续轮询的新解锁会推送提示。
+let screenBadgeIds = null;
+let screenBadgeToastTimer = null;
+async function pollScreenBadgeUnlocks(){
+  try{
+    const res = await fetch('/api/achievements');
+    if(!res.ok) return;
+    const payload = await res.json();
+    const earned = (payload.badges || []).filter(b => b.earned);
+    const ids = new Set(earned.map(b => b.id));
+    if(screenBadgeIds){
+      for(const badge of earned){
+        if(screenBadgeIds.has(badge.id)) continue;
+        const toast = document.getElementById('badgeToast');
+        toast.textContent = '🏅 成就解锁：' + badge.name + ' · ' + badge.desc;
+        toast.classList.add('show');
+        clearTimeout(screenBadgeToastTimer);
+        screenBadgeToastTimer = setTimeout(() => toast.classList.remove('show'), 6000);
+      }
+    }
+    screenBadgeIds = ids;
+  }catch(e){}
+}
 loadBadges(); setInterval(loadBadges, 60000);
+pollScreenBadgeUnlocks(); setInterval(pollScreenBadgeUnlocks, 15000);
 
 async function loadGroup(){
   try{

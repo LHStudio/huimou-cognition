@@ -179,7 +179,11 @@ def test_predictor_switch():
                float(np.mean(X[i][:, 4])), float(np.mean(X[i][:, 5])),
                float(np.mean(X[i][:, 6])), float(np.mean(X[i][:, 7]))]
         assert len(x10) == len(FEATURES)
-        samples.append((x10, float(y[i]), X[i], (i * 0.5, i)))
+        # 按真实类别交错排序，两个时间会话都包含两类且标签仍与特征对应。
+        label = float(i % 2)
+        class_index = i // 2 + (70 if label else 0)
+        session_id = 1.0 if i < 70 else 2.0
+        samples.append((x10, label, X[class_index], (session_id, i)))
     # 走真实训练顺序：先逻辑回归（建立 self.model），再时序对比
     p._fit(samples)
     p._fit_temporal(samples)

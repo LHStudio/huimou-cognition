@@ -175,7 +175,7 @@ def _live(manager, cfg=None):
         "risk": _r(fc.get("risk"), 3),
         "risk_level": str(fc.get("level") or ""),
         # 预测窗口（秒）：文案里的"N 秒分心风险"必须来自配置，不能写死在页面
-        "lead_s": _r(getattr(cfg, "predict_horizon_s", 30.0), 0),
+        "lead_s": _r(getattr(cfg, "predict_horizon_s", 15.0), 0),
         "focus_ratio": _r(study_s / (study_s + fun_s), 3) if (study_s + fun_s) > 0 else None,
         "desktop": {"title": str(desk.get("title") or ""),
                     "app": str(desk.get("app") or ""),

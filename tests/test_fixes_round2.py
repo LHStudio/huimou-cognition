@@ -185,7 +185,7 @@ def main():
 
         # ---------------- [5] score=0.0 falsy-zero ----------------
         print("[5] score=0 判分心 ...")
-        check("score=0.0 -> 分心", pred_mod._is_distracted({"state": "normal", "score": 0.0}) is True)
+        check("score=0.0 且 state=normal 不因分数泄漏判分心", pred_mod._is_distracted({"state": "normal", "score": 0.0}) is False)
         check("score 缺省 -> 不分心", pred_mod._is_distracted({"state": "normal"}) is False)
 
         # ---------------- [6] 边界梯度数值检验 ----------------

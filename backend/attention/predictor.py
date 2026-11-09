@@ -120,6 +120,7 @@ class DistractionPredictor:
     def __init__(self, cfg):
         self.cfg = cfg
         self._lock = threading.Lock()
+        self._training_lock = threading.Lock()
         self.model = None            # {w, b, mean, std, samples, pos_rate, accuracy, source, updated_at}
         self.temporal_model = None   # 时序卷积模型（TemporalCNN 实例）
         self.active_arch = "logistic"
@@ -172,9 +173,11 @@ class DistractionPredictor:
 
     def train_from_store(self, store):
         """用历史会话记录训练（后台线程调用；失败静默保持旧模型）。"""
-        if self.training:
+        # 用独立训练锁原子抢占；self.training 仅用于 UI 状态，不能承担并发互斥。
+        if not self._training_lock.acquire(blocking=False):
             return
-        self.training = True
+        with self._lock:
+            self.training = True
         try:
             samples = self._collect_samples(store)
             if len(samples) >= self.cfg.predict_min_samples:
@@ -182,14 +185,16 @@ class DistractionPredictor:
         except Exception:
             pass
         finally:
-            self.training = False
+            with self._lock:
+                self.training = False
+            self._training_lock.release()
 
     def _collect_samples(self, store):
-        """滑动窗口构造样本。窗口 30s、步长 10s、未来 30s 标签。
+        """滑动窗口构造样本。窗口/未来标签长度由配置的 15s horizon 决定。
 
         样本元素：(x, y, series, order)
             x       10 维聚合特征（逻辑回归用）
-            y       未来 30s 是否分心
+            y       配置预警窗口内是否分心
             series  (T=60, 8) 逐帧特征序列（时序卷积用）
             order   (会话开始时间, 窗口起点) 用于时间切分回测
         """
@@ -217,25 +222,35 @@ class DistractionPredictor:
                 samples.append((x, y, series, (started, start)))
         return samples
 
-    def _fit(self, samples):
-        import random
-        rng = random.Random(20261018)
-        rng.shuffle(samples)
-        n_feat = len(FEATURES)
-        # 标准化参数
-        mean = [0.0] * n_feat
-        for x, _y, _s, _o in samples:
-            for i in range(n_feat):
-                mean[i] += x[i]
-        mean = [m / len(samples) for m in mean]
-        std = [1e-6] * n_feat
-        for x, _y, _s, _o in samples:
-            for i in range(n_feat):
-                std[i] += (x[i] - mean[i]) ** 2
-        std = [math.sqrt(s / len(samples)) or 1.0 for s in std]
+    def _temporal_split(self, ordered, cut):
+        """Chronological split with a purge covering feature and label overlap."""
+        if not ordered:
+            return [], []
+        boundary = ordered[min(cut, len(ordered) - 1)][3]
+        # Purge the boundary session by the full feature + label support.
+        support = int((self.cfg.predict_window_s + self.cfg.predict_horizon_s) * 2)
+        train = [s for s in ordered[:cut] if s[3][0] < boundary[0] or
+                 (s[3][0] == boundary[0] and s[3][1] + support <= boundary[1])]
+        test = ordered[cut:]
+        return train, test
 
-        xs = [[(x[i] - mean[i]) / std[i] for i in range(n_feat)] for x, _y, _s, _o in samples]
-        ys = [y for _x, y, _s, _o in samples]
+    def _fit(self, samples):
+        # 仅使用时间训练段拟合 logistic 参数；边界 purge 避免相邻重叠窗口泄漏。
+        ordered = sorted(samples, key=lambda s: (s[3][0] if s[3] else 0.0,
+                                                 s[3][1] if s[3] else 0))
+        cut = max(1, int(len(ordered) * 0.7))
+        tr, _te = self._temporal_split(ordered, cut)
+        # 单类训练段只会拟合先验，不能作为可泛化的预测模型。
+        if len(tr) < 2 or len({sample[1] for sample in tr}) < 2:
+            return
+        n_feat = len(FEATURES)
+        # 标准化参数仅由训练段估计。
+        mean = [sum(x[i] for x, _y, _s, _o in tr) / len(tr) for i in range(n_feat)]
+        std = [math.sqrt(sum((x[i] - mean[i]) ** 2 for x, _y, _s, _o in tr) / len(tr)) or 1.0
+               for i in range(n_feat)]
+
+        xs = [[(x[i] - mean[i]) / std[i] for i in range(n_feat)] for x, _y, _s, _o in tr]
+        ys = [y for _x, y, _s, _o in tr]
         pos = sum(ys)
         pos_rate = pos / len(ys)
         # 类别不平衡加权
@@ -302,45 +317,24 @@ class DistractionPredictor:
     def _fit_temporal(self, samples):
         """训练时序卷积模型，并在同一份数据上与逻辑回归做时间切分回测对比。
 
-        v1.9 评估加固（参考 scikit-learn TimeSeriesSplit / 不平衡分类评估范式）：
-          * 时间切分后检查测试集类别——若测试集落在单一类别段（真实场景常见：
-            最近数据恰好全是专注或全是分心），指标会失真（100% 召回假象），
-            此时退回分层随机切分并在 split 字段如实记录；
-          * 测试集正/负样本各不足 8 条时，在 comparison 里标 evaluation_reliable=False，
-            模型卡片页据此前置提示"指标仅供参考"；
-          * 选型主指标从 F1 改为 F1+MCC 联合（MCC 对类别不平衡稳健，
-            防止"全猜正类拿高召回"的模型被选上）。
+        评估采用按时间顺序的 purged holdout（参考 scikit-learn
+        TimeSeriesSplit 与不平衡分类评估范式）：
+          * 不以随机切分替代时间测试集；测试类别不足时跳过评估与时序选型；
+          * 测试集正负样本各至少 10 条才标记 evaluation_reliable=True；
+          * 选型以 F1 与 MCC 联合评分，并限制虚警率相对基线的增幅。
         """
         min_need = int(getattr(self.cfg, "predict_temporal_min_samples", 120) or 120)
         if len(samples) < min_need:
             return
-        # 按时间排序切分：前 70% 训练，后 30% 测试（模拟"未来数据"）
+        # 时间切分并清除边界重叠窗口；不以随机切分伪造评估代表性。
         ordered = sorted(samples, key=lambda s: (s[3][0] if s[3] else 0.0,
                                                  s[3][1] if s[3] else 0))
         cut = max(1, int(len(ordered) * 0.7))
-        tr, te = ordered[:cut], ordered[cut:]
-        split_kind = "time_70_30"
+        tr, te = self._temporal_split(ordered, cut)
         if len(te) < 5 or len({s[1] for s in tr}) < 2 or len({s[1] for s in te}) < 2:
-            # 时间切分后类别单一（测试集落在纯专注段或纯分心段）——
-            # 继续评估会得到失真的 100% 指标；退回分层随机切分并如实记录
-            import random as _rnd
-            pos_pool = [s for s in ordered if s[1] > 0.5]
-            neg_pool = [s for s in ordered if s[1] <= 0.5]
-            rng = _rnd.Random(20261018)
-            rng.shuffle(pos_pool)
-            rng.shuffle(neg_pool)
-            if len(pos_pool) < 4 or len(neg_pool) < 4:
-                return  # 全局类别极度不平衡，任何切分都不可靠
-            def _take(pool, frac):
-                k = max(2, int(len(pool) * frac))
-                return pool[:k], pool[k:]
-            pos_tr, pos_te = _take(pos_pool, 0.7)
-            neg_tr, neg_te = _take(neg_pool, 0.7)
-            tr = pos_tr + neg_tr
-            te = pos_te + neg_te
-            rng.shuffle(tr)
-            rng.shuffle(te)
-            split_kind = "stratified_70_30"
+            # 类别/样本不足时跳过指标与选型；预测器保留 logistic。
+            return
+        split_kind = "purged_time_70_30"
         Xtr = np.asarray([s[2] for s in tr], dtype=np.float64)
         ytr = np.asarray([s[1] for s in tr], dtype=np.float64)
         Xte = np.asarray([s[2] for s in te], dtype=np.float64)
@@ -351,8 +345,9 @@ class DistractionPredictor:
             model = temporal_lstm.TemporalLSTM(seed=20261020)
         else:
             model = temporal.TemporalCNN(seed=20261020)
+        # 外层留出集只用于最终评估；不在重叠训练窗内随机抽验证集做阈值校准。
         model.fit(Xtr, ytr, epochs=int(getattr(self.cfg, "predict_temporal_epochs", 160) or 160),
-                  val_split=0.15,
+                  val_split=0.0,
                   target_far=float(getattr(self.cfg, "predict_temporal_target_far", 0.15) or 0.15))
 
         thr = float(self.cfg.predict_risk_warn)
@@ -369,12 +364,13 @@ class DistractionPredictor:
         # 测试集可靠性：正/负类各 ≥8 条才让指标有统计意义
         te_pos = int((yte > 0.5).sum())
         te_neg = int(len(yte) - te_pos)
-        reliable = te_pos >= 8 and te_neg >= 8
+        reliable = te_pos >= 10 and te_neg >= 10
 
         f1_t = m_t.get("f1") or 0.0
         f1_l = m_l.get("f1") or 0.0
         f1_e = m_e.get("f1") or 0.0
         far_t = m_t.get("false_alarm_rate")
+        far_e = m_e.get("false_alarm_rate")
         far_l = m_l.get("false_alarm_rate")
         # MCC 为类别不平衡下的主选型指标（None 时退回 0）
         mcc_t = m_t.get("mcc") or 0.0
@@ -384,17 +380,16 @@ class DistractionPredictor:
         score_t = 0.5 * f1_t + 0.5 * mcc_t
         score_l = 0.5 * f1_l + 0.5 * mcc_l
         score_e = 0.5 * f1_e + 0.5 * mcc_e
-        # 选型规则：综合分不低于基线 0.02，且虚警率不超过基线的 1.5 倍
-        # （预警系统宁可漏报也不误报）；集成在得分接近时优先（方差更低、更稳）
-        far_ok = True
-        if far_t is not None and far_l is not None and far_l > 0:
-            far_ok = far_t <= far_l * 1.5
-        if score_e >= max(score_l, score_t) - 0.02:
-            active = "ensemble"
-        elif score_t >= score_l - 0.02 and far_ok:
-            active = "temporal"
-        else:
-            active = "logistic"
+        # 选型统一应用虚警率上限；基线 FAR 为 0 时，候选也必须为 0。
+        active = self._select_arch(
+            reliable=reliable,
+            score_logistic=score_l,
+            score_temporal=score_t,
+            score_ensemble=score_e,
+            far_logistic=far_l,
+            far_temporal=far_t,
+            far_ensemble=far_e,
+        )
         comparison = {
             "split": split_kind,
             "train_samples": int(len(tr)),
@@ -407,7 +402,7 @@ class DistractionPredictor:
             "temporal": m_t,
             "ensemble": m_e,
             "active": active,
-            "rule": "综合分(0.5·F1+0.5·MCC) ≥ 基线-0.02 且虚警率 ≤ 基线×1.5；MCC 对类别不平衡稳健，防止多数类投机",
+            "rule": "综合分(0.5·F1+0.5·MCC) ≥ 基线-0.02 且候选虚警率 ≤ Logistic 基线×1.5（基线为 0 时要求候选为 0）；MCC 对类别不平衡稳健",
             "compared_at": int(time.time()),
         }
         self.model["comparison"] = comparison
@@ -420,6 +415,28 @@ class DistractionPredictor:
             self.temporal_model = model
         except Exception:
             self.temporal_model = model
+
+    @staticmethod
+    def _select_arch(*, reliable, score_logistic, score_temporal,
+                     score_ensemble, far_logistic, far_temporal, far_ensemble):
+        """从可靠的时间留出结果中选择模型，并对所有候选统一限制虚警率。"""
+        if not reliable:
+            return "logistic"
+
+        def far_within_baseline(candidate_far):
+            if candidate_far is None or far_logistic is None:
+                return False
+            limit = far_logistic * 1.5 if far_logistic > 0 else 0.0
+            return candidate_far <= limit
+
+        best_score = max(score_logistic, score_temporal)
+        if (score_ensemble >= best_score - 0.02
+                and far_within_baseline(far_ensemble)):
+            return "ensemble"
+        if (score_temporal >= score_logistic - 0.02
+                and far_within_baseline(far_temporal)):
+            return "temporal"
+        return "logistic"
 
     # ------------------------------------------------------------------
     def _model_snapshot(self):
@@ -482,12 +499,56 @@ class DistractionPredictor:
             "temporal": temporal_meta,
         }
 
-    def backtest(self, store, days=7):
-        """近 N 天回测：预警（risk≥阈值）后 horizon 秒内是否真的分心。
+    @staticmethod
+    def _event_onsets(records, horizon_s, merge_gap_s=4.0):
+        """提取有完整未来观察窗的分心事件起点，并合并短暂状态抖动。"""
+        samples = sorted((float(r["t"]), _is_distracted(r)) for r in records
+                         if r.get("t") is not None)
+        if not samples:
+            return []
+        session_end = samples[-1][0]
+        events = []
+        active_start = None
+        last_distracted = None
+        for timestamp, distracted in samples:
+            if distracted:
+                if (active_start is not None and last_distracted is not None
+                        and timestamp - last_distracted > merge_gap_s):
+                    if active_start + horizon_s <= session_end:
+                        events.append(active_start)
+                    active_start = None
+                if active_start is None:
+                    active_start = timestamp
+                last_distracted = timestamp
+            elif active_start is not None and timestamp - last_distracted > merge_gap_s:
+                if active_start + horizon_s <= session_end:
+                    events.append(active_start)
+                active_start = None
+                last_distracted = None
+        if active_start is not None and active_start + horizon_s <= session_end:
+            events.append(active_start)
+        return events
 
-        与 predict() 同口径（同窗口/同模型选择/同阈值），用历史记录离线重放：
-        active_arch 为 temporal/ensemble 时，逐窗口合成与时序模型一致的风险，
-        而不是只回放逻辑回归（否则模型卡片展示的命中率不是在线模型的表现）。
+    @staticmethod
+    def _match_alarm_events(alarm_times, event_times, horizon_s):
+        """按未来 horizon 一对一匹配告警和分心事件，防止重叠告警重复命中。"""
+        alarms = sorted(float(t) for t in alarm_times)
+        events = sorted(float(t) for t in event_times)
+        matched = 0
+        event_index = 0
+        for alarm in alarms:
+            while event_index < len(events) and events[event_index] <= alarm:
+                event_index += 1
+            if event_index < len(events) and events[event_index] <= alarm + horizon_s:
+                matched += 1
+                event_index += 1
+        return matched
+
+    def backtest(self, store, days=7):
+        """近 N 天回测：15s 预测告警与分心事件的一对一匹配。
+
+        同一事件只会被一个告警计为命中；返回告警 precision 与事件 recall，
+        不把重叠窗口的 hit rate 误称召回率。
         """
         now = time.time()
         since = now - float(days) * 86400.0
@@ -500,7 +561,7 @@ class DistractionPredictor:
         use_temporal = (self.active_arch in ("temporal", "ensemble")
                         and self.temporal_model is not None)
         alpha = 0.5 if self.active_arch == "ensemble" else 1.0
-        preds = hits = used = 0
+        preds = hits = used = event_count = 0
         for sess in sessions[:30]:
             try:
                 records = store.get_records(sess["id"])
@@ -509,6 +570,12 @@ class DistractionPredictor:
             if len(records) < win + 4:
                 continue
             used += 1
+            timestamps = [float(record["t"]) for record in records if record.get("t") is not None]
+            if not timestamps:
+                continue
+            event_times = self._event_onsets(records, fut)
+            event_count += len(event_times)
+            alarm_times = []
             for start in range(0, len(records) - win + 1, step):
                 window = records[start:start + win]
                 x = _records_features(window)
@@ -527,16 +594,22 @@ class DistractionPredictor:
                     continue
                 preds += 1
                 t_end = float(window[-1].get("t") or 0.0)
-                if any(r.get("t") is not None and t_end < float(r["t"]) <= t_end + fut
-                       and _is_distracted(r)
-                       for r in records[start + win:]):
-                    hits += 1
+                alarm_times.append(t_end)
+            hits += self._match_alarm_events(alarm_times, event_times, fut)
+        precision = hits / preds if preds else None
+        recall = hits / event_count if event_count else None
+        f1 = (2 * precision * recall / (precision + recall)
+              if precision and recall and precision + recall else 0.0 if precision is not None or recall is not None else None)
         return {
             "days": int(days),
             "sessions": used,
             "predictions": preds,
             "hits": hits,
-            "hit_rate": round(hits / preds, 3) if preds else None,
+            "events": event_count,
+            "hit_rate": round(precision, 3) if precision is not None else None,
+            "precision": round(precision, 3) if precision is not None else None,
+            "recall": round(recall, 3) if recall is not None else None,
+            "f1": round(f1, 3) if f1 is not None else None,
             "threshold": thr,
             "horizon_s": fut,
             "arch": self.active_arch,

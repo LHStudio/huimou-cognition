@@ -4,6 +4,7 @@
 用于仪表盘、家长端 /m、学习画像与每日日报，增强对目标用户群的吸引力。
 """
 import time
+from datetime import date, timedelta
 
 BADGE_DEFS = (
     {"id": "first_focus", "name": "初次专注", "desc": "完成第一次有效专注（≥1 分钟）",
@@ -32,6 +33,22 @@ BADGE_DEFS = (
      "target": 120, "unit": "分钟"},
     {"id": "focus_600", "name": "专注十小时", "desc": "累计专注满 10 小时",
      "target": 600, "unit": "分钟"},
+    {"id": "focus_1200", "name": "专注二十小时", "desc": "累计专注满 20 小时",
+     "target": 1200, "unit": "分钟"},
+    {"id": "focus_3000", "name": "专注五十小时", "desc": "累计专注满 50 小时",
+     "target": 3000, "unit": "分钟"},
+    {"id": "sessions_5", "name": "五次坚持", "desc": "完成 5 次有效专注会话",
+     "target": 5, "unit": "次"},
+    {"id": "sessions_25", "name": "稳扎稳打", "desc": "完成 25 次有效专注会话",
+     "target": 25, "unit": "次"},
+    {"id": "sessions_100", "name": "百次专注", "desc": "完成 100 次有效专注会话",
+     "target": 100, "unit": "次"},
+    {"id": "streak_60", "name": "双月同行", "desc": "连续 60 天进行专注学习",
+     "target": 60, "unit": "天"},
+    {"id": "deep_60", "name": "专注一小时挑战", "desc": "单次专注片段达到 60 分钟",
+     "target": 60, "unit": "分钟"},
+    {"id": "week_goal_10", "name": "十周目标达成", "desc": "累计达成每周专注目标 10 次",
+     "target": 10, "unit": "周"},
     {"id": "focus_3600", "name": "专注百小时", "desc": "累计专注满 100 小时",
      "target": 6000, "unit": "分钟"},
     {"id": "deep_15", "name": "稳步深入", "desc": "单次专注片段达到 15 分钟",
@@ -109,39 +126,51 @@ def overview(store, cfg, now=None):
         else:
             break
 
-    # 本周（最近 7 天滚动窗口）专注
-    week_focus = 0.0
-    for i in range(7):
-        week_focus += day_focus.get(_date_str(now - i * 86400.0), 0.0)
+    # 当前自然周（周一至周日）；周目标徽章累计统计已经结束的自然周。
+    today_date = date.fromisoformat(today)
+    monday = today_date - timedelta(days=today_date.weekday())
+    week_dates = [(monday + timedelta(days=i)).isoformat() for i in range(7)]
+    week_focus = sum(day_focus.get(d, 0.0) for d in week_dates)
     week_progress = min(1.0, week_focus / max(1e-6, week_goal_min))
 
-    goal_weeks = 0
-    for i in range(0, 365, 7):
-        weekly_focus = sum(day_focus.get(_date_str(now - j * 86400.0), 0.0)
-                           for j in range(i, min(i + 7, 365)))
-        if weekly_focus >= week_goal_min:
-            goal_weeks += 1
+    current_week_key = monday.isoformat()
+    completed_weeks = {}
+    for day, minutes in day_focus.items():
+        day_date = date.fromisoformat(day)
+        week_key = (day_date - timedelta(days=day_date.weekday())).isoformat()
+        if week_key != current_week_key:
+            completed_weeks[week_key] = completed_weeks.get(week_key, 0.0) + minutes
+    goal_weeks = sum(1 for minutes in completed_weeks.values()
+                     if minutes >= week_goal_min)
     values = {
         "first_focus": valid_sessions,
+        "sessions_5": valid_sessions,
         "sessions_10": valid_sessions,
+        "sessions_25": valid_sessions,
         "sessions_50": valid_sessions,
+        "sessions_100": valid_sessions,
         "focus_30": total_focus,
         "focus_60": total_focus,
         "focus_120": total_focus,
         "focus_300": total_focus,
         "focus_600": total_focus,
+        "focus_1200": total_focus,
         "focus_1800": total_focus,
+        "focus_3000": total_focus,
         "focus_3600": total_focus,
         "deep_15": long_segment_max / 60.0,
         "deep_25": long_segment_max / 60.0,
         "deep_45": long_segment_max / 60.0,
+        "deep_60": long_segment_max / 60.0,
         "sharp": best_avg,
         "streak_3": streak,
         "streak_7": streak,
         "streak_14": streak,
         "streak_30": streak,
+        "streak_60": streak,
         "week_goal": week_focus,
         "week_goal_3": goal_weeks,
+        "week_goal_10": goal_weeks,
         "early_bird": 1 if early_bird else 0,
     }
     targets = {b["id"]: float(b["target"]) for b in BADGE_DEFS}

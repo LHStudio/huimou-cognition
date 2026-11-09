@@ -503,12 +503,12 @@ import './charts.js';
       els.riskBar.className = fc.level === "high" ? "red" : (fc.level === "medium" ? "amber" : "green");
       els.riskHint.textContent = (fc.model === "trained"
         ? "模型 " + (fc.samples || 0) + " 样本" : "启发式预热") +
-        " · 提前 " + (fc.lead_s || 30) + "s 预警";
+        " · 提前 " + (fc.lead_s || 15) + "s 预警";
       if (sessionActive) {
         els.forecastBox.classList.remove("hidden");
         els.forecastBar.style.width = clamp(fc.risk * 100, 0, 100) + "%";
         els.forecastBar.className = fc.level === "high" ? "red" : (fc.level === "medium" ? "amber" : "green");
-        els.forecastText.textContent = "未来 " + (fc.lead_s || 30) + "s 分心风险 " + rp + "%";
+        els.forecastText.textContent = "未来 " + (fc.lead_s || 15) + "s 分心风险 " + rp + "%";
       }
     }
     if (!sessionActive) els.forecastBox.classList.add("hidden");

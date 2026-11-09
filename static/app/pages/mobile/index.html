@@ -141,7 +141,7 @@ input[type=text]:focus,input[type=number]:focus{outline:none;border-color:var(--
 .switch{appearance:none;-webkit-appearance:none;width:40px;height:22px;border-radius:var(--r-pill);
         background:var(--line);position:relative;cursor:pointer;transition:background .2s;border:none;flex:none}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
-               background:#fff;transition:left .2s}
+               background:var(--surface-0);transition:left .2s}
 .switch:checked{background:var(--accent)}
 .switch:checked::after{left:20px}
 .msg{font-size:12px;margin-top:10px;min-height:16px;color:var(--accent-2);line-height:1.6}
@@ -213,7 +213,7 @@ body.lock{overflow:hidden}
   <div class="kpis">
     <div class="kpi"><div class="v" id="kStudy">--</div><div class="l" id="kStudyL">本次学习</div></div>
     <div class="kpi"><div class="v" id="kStreak">--</div><div class="l" id="kStreakL">连续专注</div></div>
-    <div class="kpi"><div class="v" id="kRisk">--</div><div class="l" id="kRiskL">30 秒分心风险</div></div>
+    <div class="kpi"><div class="v" id="kRisk">--</div><div class="l" id="kRiskL">未来 15 秒分心风险</div></div>
     <div class="kpi"><div class="v" id="kFocus">--</div><div class="l" id="kFocusL">学习占比</div></div>
   </div>
   <div class="desk" id="deskRow"><span>前台窗口</span><b id="deskTxt">—</b></div>
@@ -471,7 +471,7 @@ function paintLive(live){
   $('scoreL').textContent = '专注分';
   $('kStudyL').textContent = '本次学习';
   $('kStreakL').textContent = '连续专注';
-  $('kRiskL').textContent = '约 ' + Math.round(num(live.lead_s, 30)) + ' 秒分心风险';
+  $('kRiskL').textContent = '约 ' + Math.round(num(live.lead_s, 15)) + ' 秒分心风险';
   $('kFocusL').textContent = '学习占比';
   $('kStudy').textContent = fmtMin(live.study_minutes);
   $('kStreak').textContent = fmtMin(live.focus_streak_minutes);

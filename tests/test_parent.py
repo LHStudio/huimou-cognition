@@ -25,6 +25,7 @@ os.environ.setdefault("HM_NO_DOTENV", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config as app_config
+from backend import achievements
 from backend import parent
 from backend.storage.session_store import SessionStore
 
@@ -122,7 +123,7 @@ def test_data(cfg, tmp):
     check("趋势最后一天是今天", ov["days"][-1]["date"] == t["date"])
     check("趋势 is_today 标记唯一", sum(1 for d in ov["days"] if d.get("is_today")) == 1)
     check("趋势 ratio 在 0..1", all(0 <= d["ratio"] <= 1 for d in ov["days"]))
-    check("徽章 total=10", ov["badges"]["total"] == 10)
+    check("徽章总数与定义一致", ov["badges"]["total"] == len(achievements.BADGE_DEFS))
     check("徽章下一枚有进度", ov["badges"]["next"] is None or "progress" in ov["badges"]["next"])
     check("连续天数>=1", ov["streak_days"] >= 1)
 

@@ -135,12 +135,12 @@ def test_predictor_integration():
         cfg.predict_temporal_min_samples = 40
         cfg.predict_temporal_epochs = 30
 
-        # 假 store：两段会话，各 120 条记录（2Hz），第二段后段连续分心
+        # 假 store：两段会话，各 1200 条记录（2Hz），产生足够的独立时间留出样本。
         def make_records(n, distracted_tail):
             out = []
             for i in range(n):
                 t = i * 0.5
-                if distracted_tail and i >= n * 0.6:
+                if distracted_tail and n * 0.6 <= i < n * 0.9:
                     score, state = 30.0, "distracted"
                 else:
                     score, state = 90.0, "focused"
@@ -167,13 +167,13 @@ def test_predictor_integration():
         p = pred_mod.DistractionPredictor(cfg)
         p.train_from_store(store)
         card = p.card()
-        check("逻辑回归已训练", card.get("source") == "trained", str(card.get("source")))
+        check("单类训练段不拟合虚假分类器", card.get("source") != "trained", str(card.get("source")))
         comp = card.get("comparison") or {}
-        check("生成回测对比", bool(comp.get("logistic")) and bool(comp.get("temporal")))
-        check("对比含集成候选", bool(comp.get("ensemble")))
-        check("对比含选型结论", comp.get("active") in ("logistic", "temporal", "ensemble"),
-              str(comp.get("active")))
-        check("时序模型元信息", (card.get("temporal") or {}).get("params") == 949)
+        # 连续的单类时间留出不能支持泛化指标；必须跳过选型而非随机切分造出高分。
+        check("单类时间留出跳过对比", not comp and card.get("active_arch") == "logistic",
+              str(comp))
+        check("单类时间留出不训练时序模型", card.get("temporal") is None,
+              str(card.get("temporal")))
         check("特征仍是 10 维", len(card.get("features") or []) == 10)
         # 在线推理返回 arch 字段
         res = p.predict(make_records(60, distracted_tail=False))

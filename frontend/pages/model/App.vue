@@ -42,15 +42,16 @@ const fmtTsLocal = (sec) => {
 }
 
 const btHtml = (bt) => {
-  if (bt.predictions) {
+  if (bt.predictions || bt.events) {
     return `近 ${bt.days ?? 7} 天覆盖 <b>${bt.sessions ?? 0}</b> 次会话：触发预警 `
-      + `<b>${bt.predictions ?? 0}</b> 次，其中 <b>${bt.hits ?? 0}</b> 次在预警后 `
-      + `${Math.trunc(numOr(bt.horizon_s, 30))} 秒内确实出现分心 —— 命中率 `
-      + `<b>${pct0(bt.hit_rate || 0)}</b>（虚警 ${(bt.predictions ?? 0) - (bt.hits ?? 0)} 次）。`
+      + `<b>${bt.predictions ?? 0}</b> 次，匹配分心事件 <b>${bt.hits ?? 0}/${bt.events ?? 0}</b>；`
+      + `未来 ${Math.trunc(numOr(bt.horizon_s, 15))} 秒事件召回率 <b>${pct0(bt.recall)}</b>，`
+      + `告警精确率 <b>${pct0(bt.precision)}</b>，F1 <b>${pct0(bt.f1)}</b>；`
+      + `未匹配告警 ${(bt.predictions ?? 0) - (bt.hits ?? 0)} 次。`
   }
   return `近 ${bt.days ?? 7} 天没有触发过达到阈值（风险 ≥ `
-    + `${pct0(numOr(bt.threshold, 0.65))}）的高风险预警，或样本量不足；`
-    + '继续积累会话后这里会显示真实回测命中率。'
+    + `${pct0(numOr(bt.threshold, 0.65))}）的高风险预警，或事件样本量不足；`
+    + '继续积累会话后这里会显示事件级回测结果。'
 }
 
 const cmpHtml = (data, tName, tArch) => {
@@ -171,10 +172,10 @@ const render = (data) => {
   const srcLabel = trained ? '已训练（增量重训）' : '启发式标定（样本积累中）'
   const acc = data.accuracy
   const accTxt = isNum(acc) ? pct1(acc) : '--'
-  const hitTxt = isNum(bt.hit_rate) ? pct0(bt.hit_rate) : '--'
+  const hitTxt = isNum(bt.recall) ? pct0(bt.recall) : '--'
   const updatedTxt = data.updated_at ? fmtTsLocal(data.updated_at) : '--'
   const warnThr = numOr(data.warn_threshold, 0.65)
-  const hz = Math.trunc(numOr(data.horizon_s, 30))
+  const hz = Math.trunc(numOr(data.horizon_s, 15))
 
   // KPI
   const posRate = isNum(data.pos_rate) ? pct0(data.pos_rate) : '--'
@@ -187,8 +188,8 @@ const render = (data) => {
     `<div class="kpi"><div class="v">${accTxt}</div>`
       + '<div class="l">训练集准确率</div><div class="s">训练后回放参考值</div></div>',
     `<div class="kpi"><div class="v">${hitTxt}</div>`
-      + '<div class="l">近 7 天预警命中率</div><div class="s">'
-      + `${bt.predictions ?? 0} 次预警 / ${bt.hits ?? 0} 次命中</div></div>`,
+      + '<div class="l">近 7 天事件召回率</div><div class="s">'
+      + `${bt.hits ?? 0}/${bt.events ?? 0} 个分心事件被提前预警</div></div>`,
     `<div class="kpi"><div class="v">${pct0(warnThr)}</div>`
       + `<div class="l">预警风险阈值</div><div class="s">提前 ${hz} 秒预警</div></div>`,
   ].join('')

@@ -406,10 +406,16 @@ def evaluate(y_true, probs, threshold=0.65):
     """
     y_true = np.asarray(y_true, dtype=np.float64).reshape(-1)
     probs = np.asarray(probs, dtype=np.float64).reshape(-1)
-    if len(y_true) == 0:
-        return {"n": 0, "accuracy": None, "precision": None, "recall": None,
+    n = len(y_true)
+    n_pos = int((y_true > 0.5).sum())
+    n_neg = n - n_pos
+    if n == 0 or n < 10 or n_pos == 0 or n_neg == 0 or min(n_pos, n_neg) < 10:
+        reason = ("测试样本不足 10 条" if 0 < n < 10 else
+                  "测试集仅含单一类别，分类指标无定义" if n and (n_pos == 0 or n_neg == 0) else None)
+        return {"n": n, "accuracy": None, "precision": None, "recall": None,
                 "f1": None, "false_alarm_rate": None, "mcc": None, "pr_auc": None,
-                "positives": 0, "majority_baseline": None,
+                "positives": n_pos, "majority_baseline": None,
+                "evaluation_reliable": False, "evaluation_warning": reason,
                 "perfect_score_warning": None}
     pred = (probs >= float(threshold)).astype(np.float64)
     pos = y_true > 0.5
@@ -464,6 +470,9 @@ def evaluate(y_true, probs, threshold=0.65):
         "tp": int(tp), "fp": int(fp), "fn": int(fn), "tn": int(tn),
         "positives": int(pos.sum()),
         "majority_baseline": majority_baseline,
+        "evaluation_reliable": min_class >= 10,
+        "evaluation_warning": (f"测试集少数类仅 {int(min_class)} 条，指标方差极大"
+                                 if min_class < 10 else None),
         "perfect_score_warning": warnings or None,
     }
 

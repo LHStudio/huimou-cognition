@@ -271,7 +271,7 @@ async function poll(){
 poll(); setInterval(poll, 1500);
 
 // 新获得成就时展示轻提示；首次加载只记下当前已解锁项，避免历史成就重复弹出。
-let seenBadgeIds = new Set();
+let seenBadgeIds = null;
 let badgeToastTimer = null;
 async function pollAchievementBadges(){
   try{
@@ -281,7 +281,7 @@ async function pollAchievementBadges(){
     const earned = (data.badges || []).filter(b => b.earned);
     const ids = new Set(earned.map(b => b.id));
     for(const b of earned){
-      if(!seenBadgeIds.size || seenBadgeIds.has(b.id)) continue;
+      if(seenBadgeIds === null || seenBadgeIds.has(b.id)) continue;
       const el = document.getElementById('badgeToast');
       el.textContent = '🏅 成就解锁：' + b.name + ' · ' + b.desc;
       el.style.opacity = '1'; el.style.transform = 'translateY(0)';
