@@ -2,380 +2,338 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#09090b">
-<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/css/pages.css?v=1.16.0">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/css/pages.css?v=1.17.0">
 <title>慧眸认知 · 嵌入示例（网课平台）</title>
 <style>
-body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-sans);
-     padding:0}
-.page{max-width:1080px;margin:0 auto;padding:26px 20px 0}
-h1{font-size:22px;margin:0 0 4px}
+.page{max-width:1280px;padding:28px clamp(16px,3vw,34px) 56px}
+.page-head{margin-bottom:20px}
+.page-head h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.025em}
 .meta{color:var(--muted);font-size:13px;line-height:1.8}
-.layout{display:grid;grid-template-columns:1fr 340px;gap:16px;margin-top:18px}
-@media(max-width:860px){.layout{grid-template-columns:1fr}}
-.card{background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-4);overflow:hidden}
-.screen{height:330px;border-radius:var(--r-md);position:relative;overflow:hidden;
-        background:linear-gradient(135deg,var(--card-2) 0%,var(--card) 45%,var(--card-2) 100%)}
-.screen::before{content:"";position:absolute;inset:0;
-        background:radial-gradient(circle at 30% 20%,var(--ver-bg),transparent 55%);}
-.play{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
-      justify-content:center;gap:14px;color:var(--text)}
-.play .circle{width:74px;height:74px;border-radius:50%;background:var(--accent-grad);display:flex;
-      align-items:center;justify-content:center;font-size:30px;color:var(--on-accent);cursor:pointer;
-      box-shadow:0 8px 30px var(--sel-bg)}
-.title{font-size:17px;font-weight:600}
-.desc{font-size:var(--fs-sm);color:var(--muted)}
-.bar{position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--scrim-soft)}
-.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .9s linear}
-.overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;
-         justify-content:center;gap:10px;background:var(--scrim-soft);backdrop-filter:blur(3px);z-index:2}
-.overlay .big{font-size:22px;font-weight:700}
-.overlay .sm{font-size:13px;color:var(--text)}
-.speed{position:absolute;top:12px;right:12px;background:var(--chip-warn-bg);border:1px solid var(--chip-warn-brd);
-       color:var(--chip-warn-txt);border-radius:var(--r-pill);padding:3px 10px;font-size:12px;display:none}
-.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-button{background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:var(--radius-sm);
-       padding:9px 14px;font-size:13px;cursor:pointer}
+.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.8fr);gap:16px;margin-top:18px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.card{background:linear-gradient(155deg,var(--card),var(--card-2));border:1px solid var(--line-soft);border-radius:16px;padding:clamp(16px,2vw,24px);box-shadow:0 8px 28px rgba(0,0,0,.08)}
+.player-shell{display:grid;gap:14px}
+.player-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.player-title{font-size:18px;font-weight:700;line-height:1.4}
+.player-subtitle{font-size:12px;color:var(--muted);margin-top:4px}
+.status-live{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;white-space:nowrap}
+.status-live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.status-live.connected::before{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 15%,transparent)}
+.video-frame{position:relative;background:#05070a;border:1px solid var(--line-soft);border-radius:12px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+.video-frame video{width:100%;height:100%;object-fit:contain;background:#05070a}
+.video-frame video[hidden]{display:none}
+.video-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:10px;color:#e8eef5;pointer-events:none}
+.video-empty .file-icon{font-size:30px;opacity:.9}
+.video-empty b{font-size:15px}
+.video-empty span{max-width:420px;color:#aab7c7;font-size:12px;line-height:1.7}
+.video-empty.hidden{display:none!important}
+.intervention-badge{position:absolute;top:12px;right:12px;z-index:2;display:none;padding:5px 10px;border-radius:99px;background:#251f10;color:#f5d477;border:1px solid #665326;font-size:12px}
+.intervention-badge.show{display:block}
+.player-actions,.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.player-actions{justify-content:space-between}
+button{background:var(--card-hover);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font:inherit;font-size:13px;cursor:pointer}
 button:hover{border-color:var(--accent);color:var(--accent)}
 button.primary{background:var(--accent-grad);border:none;color:var(--on-accent);font-weight:700}
-button.primary:hover{filter:brightness(1.09);color:var(--on-accent)}
-input{background:var(--card-2);border:1px solid var(--line);color:var(--text);border-radius:var(--radius-sm);
-      padding:9px 12px;font-size:13px;outline:none;flex:1;min-width:160px}
-input:focus{border-color:var(--accent)}
-.marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.marks span{font-size:12px;color:var(--chip-warn-txt);border:1px solid var(--chip-warn-brd);border-radius:var(--r-pill);
-            background:var(--chip-warn-bg);padding:2px 10px}
-.sparklive{position:absolute;left:0;right:0;bottom:6px;height:34px;opacity:.85;pointer-events:none}
-.logbox{max-height:230px;overflow-y:auto;font-size:var(--fs-sm);line-height:1.9}
-.logbox .lg{display:flex;gap:8px;padding:5px 8px;border-bottom:1px dashed var(--line)}
+button.primary:hover{filter:brightness(1.07);color:var(--on-accent)}
+.controls{margin-top:10px}
+.controls input[type=text]{flex:1;min-width:180px}
+.file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.toggle-row{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:11px;background:var(--card-2);font-size:13px}
+.toggle-row input{accent-color:var(--accent)}
+.privacy-note{font-size:11.5px;color:var(--dim);line-height:1.6}
+.marks{display:grid;gap:6px;margin-top:10px}
+.marks span{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:9px;background:var(--card-2);padding:8px 10px}
+.logbox{max-height:240px;overflow:auto;font-size:12px;line-height:1.7}
+.logbox .lg{display:flex;gap:9px;padding:8px 2px;border-bottom:1px solid var(--line-soft)}
 .logbox .lg .t{color:var(--dim);flex:none;font-family:var(--mono)}
 .logbox .lg.act{color:var(--chip-warn-txt)}
 .logbox .lg.rec{color:var(--chip-ok-txt)}
-.codebox{position:relative;background:var(--card-2);border:1px solid var(--line);border-radius:var(--radius-sm);
-         padding:12px 12px 8px;margin-top:10px}
-.codebox pre{margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.8;
-             font-family:var(--mono),monospace;color:var(--accent-2)}
-.codebox .copy{position:absolute;top:8px;right:8px;background:var(--card-hover);border:1px solid var(--line);
-               color:var(--muted);border-radius:var(--radius-sm);padding:3px 10px;font-size:11.5px;cursor:pointer}
-.codebox .copy:hover{color:var(--accent);border-color:var(--accent)}
-.kv{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);
-    padding:7px 0;border-bottom:1px dashed var(--line)}
-.kv b{color:var(--text)}
-.note{background:var(--card-2);border-left:3px solid var(--accent);border-radius:var(--radius-sm);padding:10px 14px;
-      font-size:var(--fs-sm);color:var(--text);line-height:1.9;margin-top:14px}
+.codebox{position:relative;background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:14px 12px 10px;margin-top:9px;overflow:auto}
+.codebox pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11.5px;line-height:1.75;font-family:var(--mono),monospace;color:var(--accent-2);padding-right:58px}
+.codebox .copy{position:absolute;top:8px;right:8px;padding:5px 9px;font-size:11.5px}
+.kv{display:flex;justify-content:space-between;gap:16px;font-size:13px;color:var(--muted);padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.kv b{color:var(--text);text-align:right}
+.note{background:var(--card-2);border-left:3px solid var(--accent);border-radius:10px;padding:11px 14px;font-size:12px;color:var(--muted);line-height:1.8;margin-top:12px}
+.section-kicker{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--dim);margin-bottom:7px}
+@media(max-width:560px){.page{padding:18px 12px 40px}.player-head{display:block}.player-actions{align-items:stretch}.player-actions>*{flex:1}.video-frame{border-radius:9px}.controls input[type=text]{min-width:100%}}
 </style>  <script type="module" crossorigin src="/static/app/assets/embed-CFP6UdJv.js"></script>
   <link rel="modulepreload" crossorigin href="/static/app/assets/mpa-C4RnEp32.js">
-<script>(function(){var t=null,q=null;try{t=localStorage.getItem("hm-theme")}catch(e){}try{q=new URLSearchParams(location.search).get("theme");if(q!=="light"&&q!=="dark")q=null}catch(_){}if(q){t=q}else if(t!=="light"&&t!=="dark"){try{t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(_){t="dark"}}document.documentElement.setAttribute("data-theme",t);function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}setMeta(t);})();</script>
-</head><body><header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a href="/m">家长端</a><a class="active" href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><button class="theme-btn" type="button" data-theme-toggle title="切换浅色 / 深色模式" aria-label="切换浅色 / 深色模式"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.1 5.1l1.4 1.4M17.5 17.5l1.4 1.4M18.9 5.1l-1.4 1.4M6.5 17.5l-1.4 1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.7 13.4A8.5 8.5 0 0 1 10.6 3.3 8.5 8.5 0 1 0 20.7 13.4Z"/></svg></button><span class="ver-chip">v1.16.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script>
+<script>(function(){var t=null,q=null;try{t=localStorage.getItem("hm-theme")}catch(e){}try{q=new URLSearchParams(location.search).get("theme");if(q!=="light"&&q!=="dark")q=null}catch(_){}if(q){t=q}else if(t!=="light"&&t!=="dark"){try{t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(_){t="dark"}}document.documentElement.setAttribute("data-theme",t);function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f3f6fa":"#0b1018")}setMeta(t);})();</script>
+</head><body><header class="topbar"><a class="brand" href="/" aria-label="回到仪表盘"><div class="logo"><img src="/static/img/logo.svg" alt="慧眸认知" width="44" height="44"></div><div class="brand-text"><h1>慧眸认知</h1><p>多模态学习状态感知系统</p></div></a><nav class="topnav" aria-label="主导航"><a href="/">仪表盘</a><a href="/evaluation">AI 评价</a><a href="/coach">AI 教练</a><a href="/analytics">学习画像</a><a href="/reports">历史报告</a><a href="/model">模型卡片</a><a href="/group">学习小组</a><a href="/classroom">课堂模式</a><a href="/weekly">周报</a><a href="/screen">数据大屏</a><a href="/m">家长端</a><a class="active" href="/embed">嵌入示例</a><a href="/settings">设置</a><a href="/about">关于</a></nav><div class="top-right"><button class="theme-btn" type="button" data-theme-toggle title="切换浅色 / 深色模式" aria-label="切换浅色 / 深色模式"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.1 5.1l1.4 1.4M17.5 17.5l1.4 1.4M18.9 5.1l-1.4 1.4M6.5 17.5l-1.4 1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.7 13.4A8.5 8.5 0 0 1 10.6 3.3 8.5 8.5 0 1 0 20.7 13.4Z"/></svg></button><span class="ver-chip">v1.17.0</span></div></header><script>(function(){if(window.__hmBeat)return;window.__hmBeat=1;var b=function(){try{navigator.sendBeacon("/api/app-ping")}catch(e){}};setInterval(b,3000);b();try{var p=location.protocol==="https:"?"wss://":"ws://";new WebSocket(p+location.host+"/ws?quiet=1");}catch(e){}})();</script>
 <div id="badgeToast" role="status" aria-live="polite" style="position:fixed;right:20px;top:76px;z-index:100;max-width:340px;padding:12px 16px;border:1px solid var(--ver-brd);border-radius:var(--r-md);background:var(--plate);color:var(--text);box-shadow:var(--shadow-2);opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s;pointer-events:none"></div>
 <div class="page">
-<h1>iframe 嵌入示例 · 第三方网课平台</h1>
-<p class="meta">慧眸认知提供 <code>/widget</code> 状态卡片，任何网课站点一行 iframe 即可接入；
-再通过 <code>/api/live</code> 实现「分心自动暂停、疲劳自动降速」的主动干预闭环。</p>
-
+<header class="page-head">
+  <div><div class="section-kicker">LEARNING PLAYER · LIVE INTEGRATION</div>
+  <h1>真实网课接入示例</h1>
+  <p class="meta">选择本地课程视频，使用原生播放器播放；专注状态读取真实学习会话，不会生成模拟进度或状态。</p></div>
+</header>
 <div class="layout">
-  <section class="card">
-    <h2 style="font-size:15px;margin:0 0 10px">模拟网课播放器</h2>
-    <div class="screen">
-      <div class="play" id="playLayer">
-        <div class="circle" id="playBtn">▶</div>
-        <div class="title">第 3 讲 · 二次函数与图像</div>
-        <div class="desc">数学 · 高一 · 32 分钟</div>
-      </div>
-      <div class="overlay" id="overlay">
-        <div class="big" id="ovTitle">已自动暂停</div>
-        <div class="sm" id="ovSub">检测到注意力下降，已暂停播放</div>
-      </div>
-      <div class="speed" id="speedTag">已降速 0.75x</div>
-      <svg class="sparklive" id="liveSpark" preserveAspectRatio="none" viewBox="0 0 300 34"></svg>
-      <div class="bar"><i id="progress"></i></div>
+  <section class="card player-shell">
+    <div class="player-head"><div><div class="section-kicker">COURSE PLAYER</div>
+      <div class="player-title" id="courseTitle">尚未选择课程</div>
+      <div class="player-subtitle" id="courseMeta">MP4 / WebM · 本地播放</div></div>
+      <span class="status-live" id="liveConnection" role="status">连接中</span>
     </div>
+    <div class="video-frame">
+      <video id="courseVideo" hidden controls playsinline preload="metadata" aria-label="课程视频播放器"></video>
+      <div class="video-empty" id="videoEmpty"><div class="file-icon" aria-hidden="true">▶</div>
+        <b>选择一段课程视频开始学习</b><span>播放、暂停、拖动进度均使用浏览器原生播放器。视频只在本机读取，不会上传到慧眸认知。</span>
+      </div>
+      <div class="intervention-badge" id="interventionBadge" role="status" aria-live="polite"></div>
+    </div>
+    <div class="player-actions">
+      <div class="controls" style="margin:0">
+        <label class="btn primary" for="videoFile">选择本地视频</label>
+        <input class="file-input" type="file" id="videoFile" accept="video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv" aria-label="选择课程视频">
+        <button type="button" id="clearVideo">卸载视频</button>
+      </div>
+      <span class="privacy-note">本地 Blob 播放 · 不上传文件</span>
+    </div>
+    <label class="toggle-row"><input type="checkbox" id="autoIntervention">
+      <span><b>启用实时干预</b> <span class="muted">分心/离开时暂停；疲劳时调至 0.75×</span></span></label>
+    <div class="privacy-note">仅在真实学习会话中生效。分心恢复后不会自动续播，避免打断你的操作；请手动点击播放。</div>
     <div class="controls">
-      <button class="primary" onclick="togglePlay()" id="toggleBtn">暂停</button>
-      <button onclick="trigger('distracted')">模拟分心（1）</button>
-      <button onclick="trigger('fatigued')">模拟疲劳（2）</button>
-      <button onclick="trigger('extra_face')">他人干扰（3）</button>
-      <button onclick="trigger('away')">模拟离开</button>
-      <button onclick="trigger('focused')">恢复正常</button>
+      <input type="text" id="chInput" maxlength="60" placeholder="章节标题（例如：例 3 · 顶点式）" aria-label="章节标题">
+      <button type="button" id="markChapter" class="primary">标记当前章节</button>
+      <button type="button" id="exportChapters">导出 CSV</button>
     </div>
-    <div class="controls" style="margin-top:8px">
-      <input id="chInput" placeholder="章节标题（如：例 3 · 顶点式）">
-      <button onclick="markChapter()">打点本章</button>
-      <button onclick="exportChapters()">导出章节 CSV</button>
-    </div>
-    <div class="marks" id="marks"></div>
-    <div class="desc" id="markTip" style="margin-top:6px">打点后，学习报告「课程低谷定位」会自动把注意力低谷对齐到课程内容。</div>
-    <div class="note">演示：按 <b>1 / 2 / 3 / 4</b> 触发分心/疲劳/干扰/离开，<b>0</b> 恢复正常。播放器监听到状态变化后自动暂停或降速；
-    主动干预 + 番茄钟 + 分心预测，形成「感知 → 决策 → 干预」闭环。</div>
+    <div class="privacy-note" id="markTip" role="status">章节时间取自视频当前播放位置；保存还需要先开始一次学习会话。</div>
+    <div class="privacy-note" id="chapterScope">正在读取章节记录…</div>
+    <div class="marks" id="marks" aria-live="polite"></div>
   </section>
-
   <section class="card">
-    <h2 style="font-size:15px;margin:0 0 10px">嵌入的状态卡片（/widget）</h2>
-    <iframe src="/widget" title="慧眸认知状态卡片"
-      style="width:100%;height:130px;border:0;border-radius:var(--r-md);background:transparent"></iframe>
+    <h2 class="card-title">实时学习状态</h2>
+    <p class="meta">状态来自本机慧眸认知服务的 <code>/api/live</code>，无会话时显示未开始。</p>
+    <iframe src="/widget" title="慧眸认知状态卡片" id="stateWidget" style="width:100%;height:130px;border:0;border-radius:var(--r-md);background:transparent"></iframe>
     <div style="margin-top:12px">
       <div class="kv"><span>会话状态</span><b id="kActive">--</b></div>
       <div class="kv"><span>注意力分数</span><b id="kScore">--</b></div>
       <div class="kv"><span>当前状态</span><b id="kState">--</b></div>
       <div class="kv"><span>未来 15s 分心风险</span><b id="kRisk">--</b></div>
       <div class="kv"><span>表情</span><b id="kExpr">--</b></div>
-      <div class="kv"><span>widget postMessage 桥</span><b id="kBridge">未收到</b></div>
+      <div class="kv"><span>状态卡片通信</span><b id="kBridge">等待连接</b></div>
     </div>
-    <div class="note">嵌入代码：<br><code>&lt;iframe src="http://你的IP:8012/widget"&gt;&lt;/iframe&gt;</code></div>
+    <div class="note" id="sessionHint">开始一次学习会话后，实时指标与章节打点才会进入本次报告。</div>
   </section>
-
   <section class="card">
-    <h2 style="font-size:15px;margin:0 0 10px">接入代码（两步接入任何网课平台）</h2>
-    <p class="meta" style="margin:0">① 一行 iframe 嵌入状态卡片：</p>
-    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codeIframe">&lt;iframe src="http://你的IP:8012/widget" style="width:360px;height:120px;border:0"&gt;&lt;/iframe&gt;</pre></div>
-    <p class="meta" style="margin:12px 0 0">② 轮询 <code>/api/live</code> 实现主动干预（分心暂停 / 疲劳降速）：</p>
-    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codePoll">setInterval(async () => {
+    <h2 class="card-title">接入说明</h2>
+    <p class="meta">将状态卡片嵌入你自己的网课站点：</p>
+    <div class="codebox"><button class="copy" type="button" onclick="copyCode(this)">复制</button><pre>&lt;iframe src="http://你的主机:8012/widget"
+  style="width:360px;height:120px;border:0"
+  title="学习状态"&gt;&lt;/iframe&gt;</pre></div>
+    <p class="meta" style="margin-top:14px">原生 HTMLVideoElement 的主动干预示例：</p>
+    <div class="codebox"><button class="copy" type="button" onclick="copyCode(this)">复制</button><pre>setInterval(async () =&gt; {
   const s = (await (await fetch('/api/live')).json()).session || {};
-  if (s.state === 'distracted') player.pause();   // 分心 → 暂停
-  if (s.state === 'fatigued')   player.rate(0.75); // 疲劳 → 降速
+  if (!s.session_active) return;
+  if (s.state === 'distracted' || s.state === 'away') video.pause();
+  if (s.state === 'fatigued') video.playbackRate = 0.75;
+  if (s.state === 'focused' || s.state === 'normal') video.playbackRate = 1;
 }, 1500);</pre></div>
-    <p class="meta" style="margin:12px 0 0">也可用 WebSocket <code>/ws</code> 推送（10Hz，无需轮询），
-    或监听 <code>postMessage</code>（跨域 iframe 友好，状态卡片每 2 秒向父页面推送）：</p>
-    <div class="codebox"><button class="copy" onclick="copyCode(this)">复制</button><pre id="codeMsg">window.addEventListener('message', e => {
-  if (e.data && e.data.type === 'huimou:state') {
-    console.log('专注分', e.data.score, '状态', e.data.state_label,
-                '风险', e.data.risk, '学习中', e.data.active);
-  }
-});</pre></div>
-    <p class="meta" style="margin:12px 0 0">打点接口 <code>POST /api/session/chapter</code> 可把课程章节与注意力曲线对齐。</p>
+    <p class="meta" style="margin-top:12px">章节打点由 <code>POST /api/session/chapter</code> 与正在进行的会话关联，记录视频秒数和会话时间；不启用摄像头权限。</p>
   </section>
-
   <section class="card">
-    <h2 style="font-size:15px;margin:0 0 10px">干预事件日志 <span class="pill" id="logCount">0</span>
-      <button style="float:right" onclick="document.getElementById('logBox').innerHTML=''">清空</button></h2>
-    <div class="logbox" id="logBox"><div class="lg"><span class="t">--:--:--</span>等待状态变化…（模拟触发 1/2/3/4/0 可看到播放器的自动干预）</div></div>
+    <div class="card-head"><h2 class="card-title">实时事件 <span class="pill" id="logCount">0</span></h2><button type="button" id="clearLog">清空</button></div>
+    <div class="logbox" id="logBox" aria-live="polite"><div class="lg"><span class="t">--:--:--</span>等待真实会话状态…</div></div>
   </section>
 </div>
-
 <script>
-let playing = true, progress = 0, autoPaused = false, speed = 1, wasState = '';
-const overlay = document.getElementById('overlay');
-const speedTag = document.getElementById('speedTag');
-const progressEl = document.getElementById('progress');
-const toggleBtn = document.getElementById('toggleBtn');
-const playLayer = document.getElementById('playLayer');
-
-// ---- 干预事件日志（给集成方看播放器收到什么、何时干预）----
+const video = document.getElementById('courseVideo');
+const fileInput = document.getElementById('videoFile');
+const autoIntervention = document.getElementById('autoIntervention');
+let objectUrl = null;
+let lastState = null;
+let chapters = [];
+let chaptersLoaded = false;
+let chaptersSessionId = null;
+let currentSessionId = null;
+let sessionActive = false;
 let logN = 0;
-function logLine(text, cls){
+
+function fmtTs(seconds){
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function logLine(message, kind = ''){
   const box = document.getElementById('logBox');
-  if (box.firstChild && box.firstChild.textContent.indexOf('等待状态变化') >= 0) box.innerHTML = '';
-  const div = document.createElement('div');
-  div.className = 'lg' + (cls ? ' ' + cls : '');
-  div.innerHTML = '<span class="t">' + new Date().toTimeString().slice(0, 8) + '</span><span>' +
-    String(text).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) + '</span>';
-  box.insertBefore(div, box.firstChild);
-  while (box.children.length > 30) box.removeChild(box.lastChild);
+  if (box.firstElementChild?.textContent.includes('等待真实会话状态')) box.replaceChildren();
+  const row = document.createElement('div');
+  row.className = 'lg' + (kind ? ' ' + kind : '');
+  const time = document.createElement('span');
+  time.className = 't';
+  time.textContent = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+  const text = document.createElement('span');
+  text.textContent = message;
+  row.append(time, text);
+  box.prepend(row);
+  while (box.children.length > 30) box.lastElementChild.remove();
   document.getElementById('logCount').textContent = ++logN;
 }
-
-// ---- 播放器底部实时注意力曲线 ----
-const sparkData = [];
-function drawSpark(){
-  const svg = document.getElementById('liveSpark');
-  if (sparkData.length < 2){ svg.innerHTML = ''; return; }
-  const n = sparkData.length;
-  const pts = sparkData.map((v, i) =>
-    (300 * i / (n - 1)).toFixed(1) + ',' + (32 - Math.max(0, Math.min(100, v)) / 100 * 30).toFixed(1));
-  svg.innerHTML = '<polygon points="0,34 ' + pts.join(' ') + ' 300,34" style="fill:var(--ver-bg)"/>' +
-    '<polyline points="' + pts.join(' ') + '" fill="none" style="stroke:var(--accent)" stroke-width="1.6"/>';
-}
-
-function copyCode(btn){
-  const pre = btn.parentElement.querySelector('pre');
-  const txt = pre.textContent;
-  const done = () => { btn.textContent = '已复制'; setTimeout(() => btn.textContent = '复制', 1500); };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(txt).then(done).catch(() => {});
+function copyCode(button){
+  const value = button.parentElement.querySelector('pre').textContent;
+  const done = () => { button.textContent = '已复制'; setTimeout(() => button.textContent = '复制', 1400); };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(value).then(done).catch(() => {});
   } else {
-    const ta = document.createElement('textarea');
-    ta.value = txt; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) {}
-    ta.remove();
+    const field = document.createElement('textarea');
+    field.value = value; field.style.position = 'fixed'; field.style.opacity = '0';
+    document.body.append(field); field.select();
+    try { if (document.execCommand('copy')) done(); } catch (_) {}
+    field.remove();
   }
 }
-
-function setPlaying(v){
-  playing = v;
-  toggleBtn.textContent = v ? '暂停' : '播放';
-  playLayer.querySelector('.circle').textContent = v ? '❚❚' : '▶';
-  if(v){ overlay.style.display = 'none'; autoPaused = false; }
-}
-function togglePlay(){ setPlaying(!playing); }
-
-setInterval(() => {
-  if (playing) {
-    progress = (progress + 0.08 * speed) % 100;
-    progressEl.style.width = progress + '%';
+function loadVideo(file){
+  if (!file) return;
+  if (!file.type.startsWith('video/') && !/\.(mp4|webm|ogv)$/i.test(file.name)) {
+    document.getElementById('markTip').textContent = '请选择浏览器支持的视频文件（MP4 / WebM / Ogg）。'; return;
   }
-}, 900);
-
-async function trigger(kind){
-  try{
-    await fetch('/api/demo/trigger', {method:'POST',
-      headers:{'Content-Type':'application/json'}, body: JSON.stringify({kind})});
-  }catch(e){}
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = URL.createObjectURL(file);
+  video.hidden = false; video.src = objectUrl; video.load();
+  document.getElementById('courseTitle').textContent = file.name;
+  document.getElementById('courseMeta').textContent = `${(file.size / 1024 / 1024).toFixed(1)} MB · ${file.type || 'video'} · 本地播放`;
+  document.getElementById('videoEmpty').classList.add('hidden');
+  document.getElementById('markTip').textContent = '视频已在本机加载。点击播放后可拖动进度、标记章节。';
+  logLine('已加载本地课程视频：' + file.name, 'rec');
 }
+fileInput.addEventListener('change', () => loadVideo(fileInput.files?.[0]));
+document.getElementById('clearVideo').addEventListener('click', () => {
+  video.pause(); video.removeAttribute('src'); video.load(); video.hidden = true;
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = null; fileInput.value = '';
+  document.getElementById('courseTitle').textContent = '尚未选择课程';
+  document.getElementById('courseMeta').textContent = 'MP4 / WebM · 本地播放';
+  document.getElementById('videoEmpty').classList.remove('hidden'); logLine('已卸载课程视频');
+});
+video.addEventListener('error', () => {
+  document.getElementById('markTip').textContent = '浏览器无法解码该视频。请尝试 MP4（H.264）或 WebM 格式。';
+  document.getElementById('videoEmpty').classList.remove('hidden');
+});
+video.addEventListener('loadedmetadata', () => {
+  document.getElementById('videoEmpty').classList.add('hidden');
+  document.getElementById('courseMeta').textContent = `${fmtTs(video.duration)} · ${video.videoWidth}×${video.videoHeight} · 本地播放`;
+});
+video.addEventListener('play', () => logLine('开始播放：' + fmtTs(video.currentTime)));
+video.addEventListener('pause', () => { if (video.currentSrc) logLine('暂停于 ' + fmtTs(video.currentTime)); });
+video.addEventListener('ratechange', () => {
+  const badge = document.getElementById('interventionBadge');
+  if (video.playbackRate === .75) { badge.textContent = '疲劳提示 · 0.75×'; badge.classList.add('show'); }
+  else if (!autoIntervention.checked || lastState === 'focused') badge.classList.remove('show');
+});
+window.addEventListener('beforeunload', () => { if (objectUrl) URL.revokeObjectURL(objectUrl); });
 
 async function poll(){
+  const connection = document.getElementById('liveConnection');
   try{
-    const h = await (await fetch('/api/live')).json();
-    const s = h.session || {};
-    const st = s.state || 'unknown';
-    const f = s.forecast || {}, e = s.expression || {};
+    const response = await fetch('/api/live', {cache:'no-store'});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const {session: s = {}} = await response.json();
+    sessionActive = Boolean(s.session_active);
+    currentSessionId = s.session_id || null;
+    connection.textContent = s.session_active ? '会话进行中' : '服务已连接 · 会话未开始';
+    connection.classList.add('connected');
     document.getElementById('kActive').textContent = s.session_active ? '学习中' : '未开始';
-    document.getElementById('kScore').textContent = Math.round(s.score||0) + ' 分';
+    document.getElementById('kScore').textContent = Number.isFinite(Number(s.score)) ? Math.round(s.score) + ' 分' : '--';
     document.getElementById('kState').textContent = s.state_label || '--';
-    document.getElementById('kRisk').textContent = f.risk!=null ? Math.round(f.risk*100)+'%' : '--';
-    document.getElementById('kExpr').textContent = e.label_cn || '--';
-
-    // 播放器底部实时注意力曲线（最近 60 个采样 ≈ 90 秒）
-    if (s.session_active) {
-      sparkData.push(s.score || 0);
-      if (sparkData.length > 60) sparkData.shift();
-      drawSpark();
-    }
-
-    if(st !== wasState && s.session_active){
-      wasState = st;
-      if(st === 'distracted' || st === 'away'){
-        if(playing){ autoPaused = true; }
-        setPlaying(false);
-        overlay.style.display = 'flex';
-        overlay.querySelector('.big').textContent = st === 'away' ? '已自动暂停（暂时离开）' : '已自动暂停';
-        overlay.querySelector('.sm').textContent = st === 'away'
-          ? '检测到暂时离开，暂停播放等待回来'
-          : '检测到注意力下降，已暂停播放并提醒';
-        speedTag.style.display = 'none'; speed = 1;
-        logLine(st === 'away'
-          ? '状态 → 暂时离开：player.pause()（回来后自动恢复）'
-          : '状态 → 分心：player.pause() 并提醒学生', 'act');
-      } else if(st === 'fatigued'){
-        speed = 0.75;
-        speedTag.style.display = 'block';
-        speedTag.textContent = '已降速 0.75x';
-        if(!playing) setPlaying(true);
-        logLine('状态 → 疲劳：player.rate(0.75) 降速播放', 'act');
-      } else if(st === 'focused'){
-        const resumed = autoPaused;
-        speed = 1; speedTag.style.display = 'none';
-        if(resumed){ setPlaying(true); autoPaused = false; }
-        logLine('状态 → 恢复专注：player.rate(1)' + (resumed ? '，恢复播放' : '，继续正常播放'), 'rec');
-      } else {
-        logLine('状态 → ' + (s.state_label || st), '');
-      }
-    }
-  }catch(e){}
+    const risk = s.forecast?.risk;
+    document.getElementById('kRisk').textContent = risk != null ? Math.round(risk * 100) + '%' : '--';
+    document.getElementById('kExpr').textContent = s.expression?.label_cn || '--';
+    document.getElementById('sessionHint').textContent = s.session_active
+      ? '正在记录本次会话。章节标记会按视频秒数与会话时钟对齐。'
+      : '开始一次学习会话后，实时指标与章节打点才会进入本次报告。';
+    if (!chaptersLoaded || (sessionActive && currentSessionId !== chaptersSessionId)) loadChapters();
+    document.getElementById('chapterScope').textContent = chapters.length
+      ? (sessionActive && chaptersSessionId === currentSessionId ? '当前进行中的学习会话' : '最近一次学习会话记录 · 只读')
+      : '当前会话尚无章节标记';
+    if (autoIntervention.checked && s.session_active && s.state !== lastState) applyIntervention(s.state, s.state_label);
+    lastState = s.state;
+  }catch(_){
+    connection.textContent = '服务不可用'; connection.classList.remove('connected');
+    document.getElementById('kActive').textContent = '离线';
+    for (const id of ['kScore','kState','kRisk','kExpr']) document.getElementById(id).textContent = '--';
+  }
 }
-poll(); setInterval(poll, 1500);
-
-// 新获得成就时展示轻提示；首次加载只记下当前已解锁项，避免历史成就重复弹出。
-let seenBadgeIds = null;
-let badgeToastTimer = null;
-async function pollAchievementBadges(){
-  try{
-    const r = await fetch('/api/achievements');
-    if(!r.ok) return;
-    const data = await r.json();
-    const earned = (data.badges || []).filter(b => b.earned);
-    const ids = new Set(earned.map(b => b.id));
-    for(const b of earned){
-      if(seenBadgeIds === null || seenBadgeIds.has(b.id)) continue;
-      const el = document.getElementById('badgeToast');
-      el.textContent = '🏅 成就解锁：' + b.name + ' · ' + b.desc;
-      el.style.opacity = '1'; el.style.transform = 'translateY(0)';
-      clearTimeout(badgeToastTimer);
-      badgeToastTimer = setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(-8px)'; }, 6000);
-    }
-    seenBadgeIds = ids;
-  }catch(e){}
+function applyIntervention(state, label){
+  const badge = document.getElementById('interventionBadge');
+  if (state === 'distracted' || state === 'away'){
+    const wasPlaying = !video.paused;
+    video.pause(); video.playbackRate = 1;
+    badge.textContent = '已暂停 · ' + (label || '注意力状态变化'); badge.classList.add('show');
+    if (wasPlaying) logLine('实时干预：' + (label || state) + '，播放器已暂停', 'act');
+  } else if (state === 'fatigued'){
+    video.playbackRate = .75;
+    logLine('实时干预：' + (label || state) + '，播放速度调整为 0.75×', 'act');
+  } else if (state === 'focused' || state === 'normal'){
+    video.playbackRate = 1; badge.classList.remove('show');
+    logLine('实时状态恢复正常，播放速度恢复为 1×；未自动续播', 'rec');
+  }
 }
-pollAchievementBadges(); setInterval(pollAchievementBadges, 30000);
-
-// 数字键快捷演示：输入框/可编辑区内打字或带修饰键时一律不拦截
-function inEditable(el){
-  if(!el) return false;
-  const tag = (el.tagName || '').toUpperCase();
-  if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  return !!(el.isContentEditable || el.closest && el.closest('[contenteditable="true"]'));
-}
-document.addEventListener('keydown', ev => {
-  if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if(inEditable(ev.target)) return;
-  const map = {'1':'distracted','2':'fatigued','3':'extra_face','4':'away','0':'focused'};
-  if(map[ev.key]) trigger(map[ev.key]);
+autoIntervention.addEventListener('change', () => {
+  if (!autoIntervention.checked){
+    video.playbackRate = 1; document.getElementById('interventionBadge').classList.remove('show');
+    logLine('已关闭实时干预；播放器恢复 1×');
+  } else { lastState = null; logLine('已启用实时干预；仅使用真实学习会话状态', 'rec'); poll(); }
 });
-
-const COURSE_S = 32 * 60;
-let chapters = [];
-function fmtTs(s){ s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); }
-function escHtml(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]); }
 function renderMarks(){
-  document.getElementById('marks').innerHTML = chapters.map((c, i) =>
-    `<span>${i+1}. 会话 ${fmtTs(c.t)} 《${escHtml(c.title)}》 · 视频 ${fmtTs(c.course_pos || 0)}</span>`
-  ).join('');
+  const marks = document.getElementById('marks'); marks.replaceChildren();
+  chapters.forEach((chapter, index) => {
+    const row = document.createElement('span');
+    row.textContent = `${index + 1}. ${fmtTs(chapter.course_pos)} · ${chapter.title} · 会话 ${fmtTs(chapter.t)}`;
+    marks.append(row);
+  });
+}
+async function loadChapters(){
+  chaptersLoaded = true;
+  try{ const response = await fetch('/api/session/chapters', {cache:'no-store'});
+    if (!response.ok) return;
+    const result = await response.json(); chapters = result.chapters || [];
+    chaptersSessionId = result.session_id || null;
+    renderMarks();
+    document.getElementById('chapterScope').textContent = chapters.length
+      ? (sessionActive && chaptersSessionId === currentSessionId ? '当前进行中的学习会话' : '最近一次学习会话记录 · 只读')
+      : '当前会话尚无章节标记';
+  }catch(_){}
 }
 async function markChapter(){
-  const inp = document.getElementById('chInput');
-  const tip = document.getElementById('markTip');
-  const title = inp.value.trim() || ('第 ' + (chapters.length + 1) + ' 课');
-  const course_pos = Math.round(progress / 100 * COURSE_S);
+  const input = document.getElementById('chInput');
+  const title = input.value.trim() || `第 ${chapters.length + 1} 章`;
+  if (!video.currentSrc){ document.getElementById('markTip').textContent = '请先选择并加载课程视频。'; return; }
+  if (!Number.isFinite(video.currentTime)){ document.getElementById('markTip').textContent = '视频尚未就绪，请稍后再试。'; return; }
   try{
-    const r = await fetch('/api/session/chapter', {method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({title: title, course_pos: course_pos})});
-    const d = await r.json();
-    if(r.status !== 200){
-      tip.textContent = '打点失败：' + (d.detail || '请先开始一次学习会话');
-      return;
-    }
-    chapters.push({t: d.t, title: d.title, course_pos: d.course_pos});
-    renderMarks();
-    inp.value = '';
-    tip.textContent = '已打点：' + d.title + '（会话 ' + fmtTs(d.t) + ' / 视频 ' + fmtTs(d.course_pos || 0) + '）';
-  }catch(e){ tip.textContent = '无法连接本地服务（慧眸认知未启动？）'; }
+    const response = await fetch('/api/session/chapter', {method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({title, course_pos:video.currentTime})});
+    const result = await response.json(); if (!response.ok) throw new Error(result.detail || '打点失败');
+    chapters.push({t:result.t,title:result.title,course_pos:result.course_pos}); renderMarks(); input.value = '';
+    document.getElementById('markTip').textContent = `已标记 ${result.title} · 视频 ${fmtTs(result.course_pos)} · 会话 ${fmtTs(result.t)}`;
+    logLine('章节已标记：' + result.title + ' · ' + fmtTs(result.course_pos), 'rec');
+  }catch(error){ document.getElementById('markTip').textContent = error.message || '打点失败，请检查学习会话。'; }
 }
-document.getElementById('chInput').addEventListener('keydown', ev => {
-  // 输入法组词中的回车不提交；带修饰键（如 Ctrl+Enter 换行）也不提交
-  if(ev.isComposing || ev.keyCode === 229) return;
-  if(ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  if(ev.key !== 'Enter') return;
-  if(ev.target !== ev.currentTarget) return;
-  ev.preventDefault();
-  markChapter();
+document.getElementById('markChapter').addEventListener('click', markChapter);
+document.getElementById('chInput').addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey || event.key !== 'Enter') return;
+  event.preventDefault(); markChapter();
 });
-
 function exportChapters(){
-  if (!chapters.length){ alert('还没有章节打点，先打点本章。'); return; }
-  const lines = ['序号,会话时间(秒),会话时间,视频时间(秒),视频时间,章节标题'];
-  chapters.forEach((c, i) => {
-    lines.push([i + 1, Math.round(c.t), fmtTs(c.t), Math.round(c.course_pos || 0),
-      fmtTs(c.course_pos || 0), '"' + String(c.title).replace(/"/g, '""') + '"'].join(','));
-  });
-  const blob = new Blob(['\ufeff' + lines.join('\n')], {type: 'text/csv;charset=utf-8'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = '章节打点_' + new Date().toISOString().slice(0, 10) + '.csv';
-  a.click();
-  URL.revokeObjectURL(a.href);
+  if (!chapters.length){ document.getElementById('markTip').textContent = '当前会话没有可导出的章节标记。'; return; }
+  const quote = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+  const rows = [['序号','会话时间(秒)','会话时间','视频时间(秒)','视频时间','章节标题'], ...chapters.map((c,i)=>
+    [i+1,Math.round(c.t),fmtTs(c.t),Math.round(c.course_pos),fmtTs(c.course_pos),quote(c.title)])];
+  const blob = new Blob(['\ufeff' + rows.map(row=>row.join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob), link = document.createElement('a');
+  link.href = url; link.download = '课程章节_' + new Date().toISOString().slice(0,10) + '.csv'; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-
-// postMessage 桥监听：widget 每 2 秒推一次状态（跨域 iframe 同样有效）
-window.addEventListener('message', e => {
-  const d = e.data;
-  if (!d || d.type !== 'huimou:state') return;
-  const el = document.getElementById('kBridge');
-  el.textContent = '收到：' + d.score + ' 分 · ' + (d.state_label || d.state) +
-    (d.risk != null ? ' · 风险 ' + Math.round(d.risk * 100) + '%' : '');
-  logLine('postMessage 收到状态：' + d.score + ' 分 / ' + (d.state_label || d.state) +
-    (d.risk != null ? ' / 风险 ' + Math.round(d.risk * 100) + '%' : ''), 'rec');
+document.getElementById('exportChapters').addEventListener('click', exportChapters);
+document.getElementById('clearLog').addEventListener('click', () => {
+  document.getElementById('logBox').replaceChildren(); logN=0; document.getElementById('logCount').textContent='0';
 });
+window.addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== document.getElementById('stateWidget').contentWindow) return;
+  const data = event.data; if (!data || data.type !== 'huimou:state') return;
+  document.getElementById('kBridge').textContent = `${data.score} 分 · ${data.state_label || data.state}`;
+});
+poll(); setInterval(poll, 1500);
 </script>
 </div>
 <div id="app" style="display:contents"></div>
-<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f5f6f8":"#09090b")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});function hmNavCenter(){var nv=document.querySelector(".topnav");if(!nv)return;var ac=nv.querySelector("a.active");if(ac&&nv.scrollWidth>nv.clientWidth){nv.scrollLeft=Math.max(0,ac.offsetLeft-nv.clientWidth/2+ac.offsetWidth/2)}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",hmNavCenter)}else{hmNavCenter()}})();</script>
+<script>(function(){function setMeta(t){var m=document.querySelector("meta[name=\"theme-color\"]");if(!m){m=document.createElement("meta");m.setAttribute("name","theme-color");(document.head||document.documentElement).appendChild(m)}m.setAttribute("content",t==="light"?"#f3f6fa":"#0b1018")}function set(t){var h=document.documentElement;h.setAttribute("data-theme",t);try{localStorage.setItem("hm-theme",t)}catch(e){}setMeta(t);document.dispatchEvent(new CustomEvent("hm-theme",{detail:t}))}document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("[data-theme-toggle]"):null;if(!b)return;set(document.documentElement.getAttribute("data-theme")==="light"?"dark":"light")});function hmNavCenter(){var nv=document.querySelector(".topnav");if(!nv)return;var ac=nv.querySelector("a.active");if(ac&&nv.scrollWidth>nv.clientWidth){var l=ac.offsetLeft,r=l+ac.offsetWidth,s=nv.scrollLeft;if(l<s)nv.scrollLeft=l;else if(r>s+nv.clientWidth)nv.scrollLeft=r-nv.clientWidth}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",hmNavCenter)}else{hmNavCenter()}})();</script>
 </body></html>
