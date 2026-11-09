@@ -99,6 +99,35 @@ const cmpHtml = (data, tName, tArch) => {
     + '下游阈值规则（预警事件、自适应番茄钟）才可互换使用。</p>'
 }
 
+const distractionHtml = (data) => {
+  const stats = data.human_labels || {}
+  const byLabel = stats.by_label || {}
+  const distracted = Math.max(0, Number(byLabel.distracted) || 0)
+  const notDistracted = Math.max(0, Number(byLabel.not_distracted) || 0)
+  const total = Math.max(0, Number(stats.total) || 0)
+  const canTrain = total >= 5 && distracted > 0 && notDistracted > 0
+  return `<section class="expr-workbench" aria-labelledby="distractionWorkbenchTitle">
+  <div class="expr-workbench-head"><div>
+    <h3 id="distractionWorkbenchTitle">把分心判断也标起来</h3>
+    <p>对最近一个完整的 15 秒段点一次“有/没有分心”。系统自动绑定它之前 30 秒的特征；同一段重复点会修正原标签，不会重复造样本。</p>
+  </div></div>
+  <div class="expr-label-options" role="group" aria-label="校正刚过去15秒是否分心">
+    <button type="button" class="expr-label-btn" data-distraction-label="distracted">刚才有分心</button>
+    <button type="button" class="expr-label-btn" data-distraction-label="not_distracted">刚才没有分心</button>
+  </div>
+  <div class="expr-label-counts" aria-label="分心人工标签数量">
+    <span class="expr-count">有分心 <b id="distractionCountPositive">${distracted}</b></span>
+    <span class="expr-count">没有分心 <b id="distractionCountNegative">${notDistracted}</b></span>
+    <span class="expr-count">已标注 <b id="distractionCountTotal">${total}</b></span>
+  </div>
+  <div class="expr-workbench-actions">
+    <button type="button" class="btn" id="distractionTrainBtn" ${canTrain ? '' : 'disabled'}>用校正样本训练分心模型</button>
+  </div>
+  <p class="expr-privacy-note">只保存 10 维窗口特征、60×8 时序特征和标签，不保存截图/视频。人工校正训练的是分心时序模型，不会混入表情分类。</p>
+  <p class="expr-workbench-status" id="distractionWorkbenchStatus" role="status" aria-live="polite">等待真实摄像头学习会话；至少 5 条且“有/没有分心”都出现后可手动训练。</p>
+</section>`
+}
+
 const ehHtml = (data) => {
   const eh = data.expression_head || {}
   const labels = ['neutral', 'thinking', 'confused', 'bored', 'happy']
@@ -170,8 +199,7 @@ const ehHtml = (data) => {
 <section class="expr-workbench" aria-labelledby="exprWorkbenchTitle">
   <div class="expr-workbench-head">
     <div><h3 id="exprWorkbenchTitle">学习时采一帧，人工校正表情</h3>
-      <p>采集当前摄像头画面，选择你认为最贴近的表情，再保存为人工样本。</p></div>
-    <button type="button" class="btn primary" id="exprCaptureBtn">采集当前画面</button>
+      <p>直接点一个表情标签：一次点击同时采集当前有效画面、保存对应面部特征与人工标签。</p></div>
   </div>
   <div class="expr-workbench-grid">
     <figure class="expr-preview" id="exprPreview">
@@ -180,11 +208,10 @@ const ehHtml = (data) => {
       <figcaption id="exprFrameMeta">尚未采集画面</figcaption>
     </figure>
     <div class="expr-label-panel">
-      <p class="expr-label-title">这帧最接近哪种表情？</p>
+      <p class="expr-label-title">这帧最接近哪种表情？点一下就提交</p>
       <div class="expr-label-options" role="group" aria-label="选择表情标签">${labelButtons}</div>
       <div class="expr-label-counts" aria-label="各类别人工标注数量">${labelCounts}</div>
       <div class="expr-workbench-actions">
-        <button type="button" class="btn primary" id="exprSaveBtn" disabled>保存这条标注</button>
         <button type="button" class="btn" id="exprTrainBtn" ${canTrainFromHuman ? '' : 'disabled'}>用人工样本训练</button>
       </div>
       <p class="expr-train-hint">已标注 <span id="exprHumanCount">${humanCount}</span> 条；至少 5 条且覆盖 2 类后可训练。建议每类积累更多样本。</p>
@@ -196,7 +223,7 @@ const ehHtml = (data) => {
 </section>
 <div class="kpis" style="margin:12px 0">
   <div class="kpi"><div class="v">${sourceLabel}</div>
-    <div class="l">当前权重训练来源</div><div class="s">未接入外部公开数据集</div></div>
+    <div class="l">当前权重训练来源</div><div class="s">线上权重未加载公开集候选</div></div>
   <div class="kpi"><div class="v">${eh.samples ?? 0}</div>
     <div class="l">样本库条数</div><div class="s">其中人工标注 ${eh.human ?? 0} 条</div></div>
   <div class="kpi"><div class="v">${vaAcc}</div>
@@ -208,17 +235,15 @@ ${ehTable}
 }
 
 function bindExpressionWorkbench(eh) {
-  const captureBtn = q('exprCaptureBtn')
-  const saveBtn = q('exprSaveBtn')
+  const labelButtons = [...document.querySelectorAll('[data-expr-label]')]
   const trainBtn = q('exprTrainBtn')
   const status = q('exprWorkbenchStatus')
   const image = q('exprPreviewImage')
   const empty = q('exprPreviewEmpty')
   const frameMeta = q('exprFrameMeta')
-  if (!captureBtn || !saveBtn || !trainBtn || !status || !image || !empty || !frameMeta) return
+  if (!labelButtons.length || !trainBtn || !status || !image || !empty || !frameMeta) return
 
-  let sampleId = ''
-  let selectedLabel = ''
+  let busy = false
   const humanByLabel = { ...(eh.human_by_label || {}) }
   const labelCn = { neutral: '中性', thinking: '思索', confused: '困惑', bored: '无聊', happy: '愉悦' }
   const setStatus = (message, error = false) => {
@@ -228,80 +253,41 @@ function bindExpressionWorkbench(eh) {
   const canTrain = () => Object.values(humanByLabel).filter((n) => Number(n) > 0).length >= 2
     && Object.values(humanByLabel).reduce((sum, n) => sum + (Number(n) || 0), 0) >= 5
   const updateActions = () => {
-    saveBtn.disabled = !sampleId || !selectedLabel
-    trainBtn.disabled = !canTrain()
+    labelButtons.forEach((button) => { button.disabled = busy })
+    trainBtn.disabled = busy || !canTrain()
     q('exprHumanCount').textContent = String(Object.values(humanByLabel)
       .reduce((sum, n) => sum + (Number(n) || 0), 0))
   }
 
-  document.querySelectorAll('[data-expr-label]').forEach((button) => {
-    button.addEventListener('click', () => {
-      selectedLabel = button.dataset.exprLabel || ''
-      document.querySelectorAll('[data-expr-label]').forEach((candidate) => {
-        const active = candidate === button
-        candidate.setAttribute('aria-pressed', String(active))
-        candidate.classList.toggle('is-selected', active)
-      })
+  labelButtons.forEach((button) => {
+    button.addEventListener('click', async () => {
+      if (busy) return
+      const label = button.dataset.exprLabel || ''
+      busy = true
+      setStatus('正在一次完成画面采集和标注…')
       updateActions()
-      setStatus(sampleId ? '已选标签；确认截图无误后保存。' : '已选标签，请先采集当前画面。')
+      try {
+        const response = await fetch('/api/expression/label-current', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label }), cache: 'no-store',
+        })
+        const result = await response.json()
+        if (!response.ok || !result.ok) throw new Error(result.detail || result.message || `HTTP ${response.status}`)
+        humanByLabel[label] = (Number(humanByLabel[label]) || 0) + 1
+        const count = q(`exprCount_${label}`)
+        if (count) count.textContent = String(humanByLabel[label])
+        image.src = result.image
+        image.hidden = false
+        empty.hidden = true
+        frameMeta.textContent = `画面序号 ${result.frame_seq} · ${labelCn[label]} · 特征滞后 ${result.feature_age_s}s`
+        setStatus(`已记为“${labelCn[label]}”。截图只临时预览，未写入磁盘。`)
+      } catch (error) {
+        setStatus(error.message || '标注失败，请检查摄像头后重试。', true)
+      } finally {
+        busy = false
+        updateActions()
+      }
     })
-  })
-
-  captureBtn.addEventListener('click', async () => {
-    captureBtn.disabled = true
-    setStatus('正在读取摄像头画面与对应的人脸特征…')
-    try {
-      const response = await fetch('/api/expression/capture', { method: 'POST', cache: 'no-store' })
-      const result = await response.json()
-      if (!response.ok || !result.ok) throw new Error(result.detail || result.error || `HTTP ${response.status}`)
-      sampleId = result.sample_id
-      selectedLabel = ''
-      document.querySelectorAll('[data-expr-label]').forEach((button) => {
-        button.setAttribute('aria-pressed', 'false')
-        button.classList.remove('is-selected')
-      })
-      image.src = result.image
-      image.hidden = false
-      empty.hidden = true
-      frameMeta.textContent = `画面序号 ${result.frame_seq} · 对应特征滞后 ${result.feature_age_s}s`
-      updateActions()
-      setStatus('画面已采集。请选择你实际看到的表情；不确定时不要提交。')
-    } catch (error) {
-      sampleId = ''
-      updateActions()
-      setStatus(error.message || '采集失败，请检查摄像头后重试。', true)
-    } finally {
-      captureBtn.disabled = false
-    }
-  })
-
-  saveBtn.addEventListener('click', async () => {
-    if (!sampleId || !selectedLabel) return
-    saveBtn.disabled = true
-    try {
-      const response = await fetch('/api/expression/label', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: selectedLabel, sample_id: sampleId }),
-      })
-      const result = await response.json()
-      if (!response.ok || !result.ok) throw new Error(result.detail || result.message || `HTTP ${response.status}`)
-      const labeled = selectedLabel
-      humanByLabel[labeled] = (Number(humanByLabel[labeled]) || 0) + 1
-      const count = q(`exprCount_${labeled}`)
-      if (count) count.textContent = String(humanByLabel[labeled])
-      sampleId = ''
-      selectedLabel = ''
-      document.querySelectorAll('[data-expr-label]').forEach((button) => {
-        button.setAttribute('aria-pressed', 'false')
-        button.classList.remove('is-selected')
-      })
-      frameMeta.textContent += ' · 已标注'
-      updateActions()
-      setStatus(`已保存为“${labelCn[labeled]}”。原图未保存，人工样本已加入本地样本库。`)
-    } catch (error) {
-      updateActions()
-      setStatus(error.message || '保存失败，请重新采集后再试。', true)
-    }
   })
 
   trainBtn.addEventListener('click', async () => {
@@ -339,6 +325,77 @@ function bindExpressionWorkbench(eh) {
   })
 
   updateActions()
+}
+
+function bindDistractionWorkbench(data) {
+  const buttons = [...document.querySelectorAll('[data-distraction-label]')]
+  const trainBtn = q('distractionTrainBtn')
+  const status = q('distractionWorkbenchStatus')
+  if (!buttons.length || !trainBtn || !status) return
+  let stats = { ...(data.human_labels || {}) }
+  let busy = false
+  const labelsCn = { distracted: '有分心', not_distracted: '没有分心' }
+  const updateCounts = () => {
+    const by = stats.by_label || {}
+    const positive = Number(by.distracted) || 0
+    const negative = Number(by.not_distracted) || 0
+    q('distractionCountPositive').textContent = String(positive)
+    q('distractionCountNegative').textContent = String(negative)
+    q('distractionCountTotal').textContent = String(Number(stats.total) || 0)
+    buttons.forEach((button) => { button.disabled = busy })
+    trainBtn.disabled = busy || Number(stats.total) < 5 || positive < 1 || negative < 1
+  }
+  const setStatus = (message, error = false) => {
+    status.textContent = message
+    status.classList.toggle('is-error', error)
+  }
+  buttons.forEach((button) => {
+    button.addEventListener('click', async () => {
+      if (busy) return
+      const label = button.dataset.distractionLabel || ''
+      busy = true
+      updateCounts()
+      setStatus('正在绑定最近 30 秒特征与刚过去 15 秒的判断…')
+      try {
+        const response = await fetch('/api/distraction/label-current', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label }), cache: 'no-store',
+        })
+        const result = await response.json()
+        if (!response.ok || !result.ok) throw new Error(result.detail || `HTTP ${response.status}`)
+        stats = result.stats || stats
+        const interval = `${result.target_start_s}–${result.target_end_s}s`
+        setStatus(result.replaced
+          ? `${interval} 的标签已修正为“${labelsCn[label]}”。`
+          : `${interval} 已标为“${labelsCn[label]}”；只保存数值特征，不保存视频。`)
+      } catch (error) {
+        setStatus(error.message || '校正失败；需要真实摄像头学习会话。', true)
+      } finally {
+        busy = false
+        updateCounts()
+      }
+    })
+  })
+  trainBtn.addEventListener('click', async () => {
+    if (busy || trainBtn.disabled) return
+    busy = true
+    updateCounts()
+    setStatus('正在用 SQLite 会话标签与人工校正样本重训分心模型…')
+    try {
+      const response = await fetch('/api/distraction/train', { method: 'POST', cache: 'no-store' })
+      const result = await response.json()
+      if (!response.ok || !result.ok) throw new Error(result.detail || `HTTP ${response.status}`)
+      await loadCard()
+      const refreshed = q('distractionWorkbenchStatus')
+      if (refreshed) refreshed.textContent = `训练完成：共用 ${result.meta.samples} 个有效窗口，其中人工标签 ${result.meta.human_labels?.total ?? 0} 条。`
+    } catch (error) {
+      setStatus(error.message || '训练失败，请继续积累样本后重试。', true)
+    } finally {
+      busy = false
+      updateCounts()
+    }
+  })
+  updateCounts()
 }
 
 const render = (data) => {
@@ -461,6 +518,8 @@ const render = (data) => {
   sbox()
 
   // 工作原理
+  q('feedbackHost').innerHTML = distractionHtml(data)
+  bindDistractionWorkbench(data)
   q('ehHost').innerHTML = ehHtml(data)
   bindExpressionWorkbench(data.expression_head || {})
   q('mWindow').textContent = String(data.window_s ?? '--')

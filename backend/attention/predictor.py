@@ -175,19 +175,31 @@ class DistractionPredictor:
         """用历史会话记录训练（后台线程调用；失败静默保持旧模型）。"""
         # 用独立训练锁原子抢占；self.training 仅用于 UI 状态，不能承担并发互斥。
         if not self._training_lock.acquire(blocking=False):
-            return
+            return {"ok": False, "reason": "training_in_progress"}
         with self._lock:
             self.training = True
+        result = {"ok": False, "reason": "insufficient_samples", "samples": 0}
         try:
             samples = self._collect_samples(store)
+            result["samples"] = len(samples)
+            result["human_labels"] = self._manual_label_stats()
             if len(samples) >= self.cfg.predict_min_samples:
-                self._fit(samples)
+                if self._fit(samples):
+                    result.update({"ok": True, "reason": "trained"})
+                else:
+                    result["reason"] = "training_split_has_one_class"
         except Exception:
-            pass
+            result["reason"] = "training_failed"
         finally:
             with self._lock:
                 self.training = False
             self._training_lock.release()
+        return result
+
+    @staticmethod
+    def _manual_label_stats():
+        from backend.attention.manual_labels import DistractionLabelStore
+        return DistractionLabelStore().stats()
 
     def _collect_samples(self, store):
         """滑动窗口构造样本。窗口/未来标签长度由配置的 15s horizon 决定。
@@ -220,6 +232,20 @@ class DistractionPredictor:
                 if series is None:
                     continue
                 samples.append((x, y, series, (started, start)))
+        # One-click corrections label the 15-second outcome that follows the
+        # stored 30-second feature window. They share the same target contract
+        # as the SQLite-derived samples and retain session/time order for purge.
+        try:
+            from backend.attention.manual_labels import DistractionLabelStore
+            manual_rows = DistractionLabelStore().load()
+            for row in manual_rows:
+                y = 1.0 if row["label"] == "distracted" else 0.0
+                series = np.asarray(row["series"], dtype=np.float64)
+                if series.shape == (temporal.SERIES_LEN, temporal.SERIES_DIM):
+                    samples.append((row["x"], y, series,
+                                    (row["started_at"], row["start_index"])))
+        except Exception:
+            pass
         return samples
 
     def _temporal_split(self, ordered, cut):
@@ -242,7 +268,7 @@ class DistractionPredictor:
         tr, _te = self._temporal_split(ordered, cut)
         # 单类训练段只会拟合先验，不能作为可泛化的预测模型。
         if len(tr) < 2 or len({sample[1] for sample in tr}) < 2:
-            return
+            return False
         n_feat = len(FEATURES)
         # 标准化参数仅由训练段估计。
         mean = [sum(x[i] for x, _y, _s, _o in tr) / len(tr) for i in range(n_feat)]
@@ -298,6 +324,7 @@ class DistractionPredictor:
         with contextlib.suppress(Exception):
             self._fit_temporal(samples)
         self._save()
+        return True
 
     # ------------------------------------------------------------------
     def _logistic_probs(self, xs):
@@ -492,6 +519,7 @@ class DistractionPredictor:
             "warn_threshold": float(self.cfg.predict_risk_warn),
             "high_threshold": float(self.cfg.predict_risk_high),
             "min_samples": int(self.cfg.predict_min_samples),
+            "human_labels": self._manual_label_stats(),
             "features": feats,
             # ---- 双模型选型（v1.4 新增，不影响上面任何既有字段）----
             "active_arch": comparison.get("active") if comparison else self.active_arch,
