@@ -58,6 +58,7 @@ class ExpressionAnalyzer:
         self.head_store = None      # 在线样本库（SampleStore）
         self._head_loaded = False
         self._last_feat = None      # 最近一帧的 12 维特征（人工标注用）
+        self._last_feat_ts = None  # 与最近特征对应的 pipeline 单调时钟时间
         self._last_sample_ts = 0.0  # 上次采样时刻（节流用）
 
     # ------------------------------------------------------------------
@@ -96,7 +97,10 @@ class ExpressionAnalyzer:
             "samples": 0,
             "human": 0,
             "by_label": {},
+            "human_by_label": {},
             "val_acc": None,
+            "real_eval": None,
+            "distill_eval": None,
             "per_class": {},
             "trained_at": None,
             "confusion": None,
@@ -107,12 +111,15 @@ class ExpressionAnalyzer:
                 st["samples"] = s.get("total", 0)
                 st["human"] = s.get("human", 0)
                 st["by_label"] = s.get("by_label", {})
+                st["human_by_label"] = s.get("human_by_label", {})
             except Exception:
                 pass
         if self.head is not None:
             m = self.head.meta or {}
             st["source"] = m.get("source", "")
             st["val_acc"] = m.get("val_acc")
+            st["real_eval"] = m.get("real_eval")
+            st["distill_eval"] = m.get("distill_eval")
             st["per_class"] = m.get("per_class") or {}
             st["trained_at"] = m.get("trained_at")
             st["confusion"] = m.get("confusion")
@@ -173,18 +180,19 @@ class ExpressionAnalyzer:
         self.smile += alpha * (raw[2] - self.smile)
         # 分类头融合：规则结果与自训练分类头各占 50%（head 缺失时保持纯规则）
         if blendshapes:
-            self._fuse_head(blendshapes)
+            self._fuse_head(blendshapes, ts=ts)
         self.label = self._label()
         return self.confusion, self.boredom, self.smile, self.label
 
     # ------------------------------------------------------------------
-    def _fuse_head(self, bs):
+    def _fuse_head(self, bs, ts=None):
         """把分类头输出与规则结果各 50% 融合；任何异常静默回退。"""
         try:
             feat = head_mod.extract_features(bs)
         except Exception:
             return
         self._last_feat = feat
+        self._last_feat_ts = float(ts) if ts is not None else None
         self._ensure_head()
         if self.head is None:
             return
@@ -227,16 +235,21 @@ class ExpressionAnalyzer:
             return False
 
     # ------------------------------------------------------------------
-    def log_human_label(self, label):
-        """人工标注：把最近一帧特征按用户指定标签写入样本库（权重 3）。"""
+    def log_human_label(self, label, features=None):
+        """人工标注：把指定帧（或最近一帧）特征写入样本库（权重 3）。"""
         if label not in head_mod.LABELS:
             raise ValueError("非法表情标签: %r（可选: %s）"
                              % (label, "/".join(head_mod.LABELS)))
         self._ensure_head()
-        if self.head_store is None or not self._last_feat:
+        source = features if features is not None else self._last_feat
+        if self.head_store is None or not source:
             return False
         try:
-            self.head_store.append(self._last_feat, label, 3.0, "human", int(time.time()))
+            feat = [float(v) for v in source]
+            if (len(feat) != len(head_mod.FEATURE_KEYS)
+                    or not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in feat)):
+                return False
+            self.head_store.append(feat, label, 3.0, "human", int(time.time()))
             return True
         except Exception:
             return False

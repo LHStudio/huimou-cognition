@@ -352,6 +352,7 @@ class SampleStore:
     def stats(self):
         """返回 {"total": 总数, "by_label": 各类别计数, "human": 人工标注数}。"""
         by_label = dict.fromkeys(LABELS, 0)
+        human_by_label = dict.fromkeys(LABELS, 0)
         total = 0
         human = 0
         for rec in self.load():
@@ -359,7 +360,9 @@ class SampleStore:
             by_label[rec["label"]] += 1
             if rec["src"] == "human":
                 human += 1
-        return {"total": total, "by_label": by_label, "human": human}
+                human_by_label[rec["label"]] += 1
+        return {"total": total, "by_label": by_label, "human": human,
+                "human_by_label": human_by_label}
 
 
 # ------------------------------------------------------------------

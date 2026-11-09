@@ -101,11 +101,25 @@ const cmpHtml = (data, tName, tArch) => {
 
 const ehHtml = (data) => {
   const eh = data.expression_head || {}
-  const labels = eh.labels || ['neutral', 'thinking', 'confused', 'bored', 'happy']
+  const labels = ['neutral', 'thinking', 'confused', 'bored', 'happy']
   const ehCn = { neutral: '中性', thinking: '思索', confused: '困惑', bored: '无聊', happy: '愉悦' }
+  const humanByLabel = eh.human_by_label || {}
+  const humanCount = Math.max(0, Number(eh.human) || 0)
+  const coveredLabels = labels.filter((label) => Number(humanByLabel[label]) > 0).length
+  const canTrainFromHuman = humanCount >= 5 && coveredLabels >= 2
+  const sourceCode = String(eh.source || '')
+  const sourceLabel = ({ distill: '规则蒸馏冷启动', mixed: '规则蒸馏 + 本地样本', samples: '本地样本' })[sourceCode]
+    || (sourceCode ? '本地权重' : '尚无训练权重')
+  const labelButtons = labels.map((label) => `<button type="button" class="expr-label-btn"
+      data-expr-label="${label}" aria-pressed="false">${ehCn[label] ?? label}</button>`).join('')
+  const labelCounts = labels.map((label) => `<span class="expr-count">${ehCn[label] ?? label}
+      <b id="exprCount_${label}">${Math.max(0, Number(humanByLabel[label]) || 0)}</b></span>`).join('')
   const realEval = eh.real_eval || {}
   const disEval = eh.distill_eval || {}
-  const cm = realEval.confusion ?? eh.confusion
+  const realCm = realEval.confusion || null
+  const distillCm = disEval.confusion || eh.confusion || null
+  const cm = realCm || distillCm
+  const cmTitle = realCm ? '本地样本标签 / 预测' : '蒸馏合成标签 / 预测'
 
   let ehRows = ''
   if (cm) {
@@ -119,7 +133,7 @@ const ehHtml = (data) => {
   let ehTable
   if (ehRows) {
     const ths = labels.map((n) => `<th>${ehCn[n] ?? n}</th>`).join('')
-    ehTable = `<table class="cmp"><thead><tr><th>真实 / 预测</th>${ths}</tr></thead><tbody>${ehRows}</tbody></table>`
+    ehTable = `<table class="cmp"><thead><tr><th>${cmTitle}</th>${ths}</tr></thead><tbody>${ehRows}</tbody></table>`
     // 混淆矩阵 → 各类别 精确率/召回率/F1（行=真实，列=预测）
     const nCls = labels.length
     const colSums = new Array(nCls).fill(0.0)
@@ -146,23 +160,185 @@ const ehHtml = (data) => {
   } else {
     ehTable = "<p class='hint'>混淆矩阵：尚未积累真实样本（摄像头模式使用一段时间后自动出现）。</p>"
   }
-  const vaAcc = isNum(eh.val_acc) ? pct1(eh.val_acc) : '--'
+  const displayAcc = realEval.accuracy ?? disEval.accuracy ?? eh.val_acc
+  const vaAcc = isNum(displayAcc) ? pct1(displayAcc) : '--'
+  const accuracyLabel = realCm ? '本地样本留出准确率' : distillCm ? '蒸馏自洽准确率' : '留出集准确率'
   const disAcc = isNum(disEval.accuracy) ? pct1(disEval.accuracy) : '--'
   return `<p class="hint">表情识别采用「规则公式 + 自训练分类头」双路融合（各占 50%）：
 规则公式保证可解释与开箱即用，分类头从 12 维 blendshape 特征上学习，
 支持规则采样与人工标注的增量训练。</p>
+<section class="expr-workbench" aria-labelledby="exprWorkbenchTitle">
+  <div class="expr-workbench-head">
+    <div><h3 id="exprWorkbenchTitle">学习时采一帧，人工校正表情</h3>
+      <p>采集当前摄像头画面，选择你认为最贴近的表情，再保存为人工样本。</p></div>
+    <button type="button" class="btn primary" id="exprCaptureBtn">采集当前画面</button>
+  </div>
+  <div class="expr-workbench-grid">
+    <figure class="expr-preview" id="exprPreview">
+      <div class="expr-preview-empty" id="exprPreviewEmpty">摄像头画面采集后会临时显示在这里</div>
+      <img id="exprPreviewImage" alt="待人工标注的当前摄像头画面" hidden>
+      <figcaption id="exprFrameMeta">尚未采集画面</figcaption>
+    </figure>
+    <div class="expr-label-panel">
+      <p class="expr-label-title">这帧最接近哪种表情？</p>
+      <div class="expr-label-options" role="group" aria-label="选择表情标签">${labelButtons}</div>
+      <div class="expr-label-counts" aria-label="各类别人工标注数量">${labelCounts}</div>
+      <div class="expr-workbench-actions">
+        <button type="button" class="btn primary" id="exprSaveBtn" disabled>保存这条标注</button>
+        <button type="button" class="btn" id="exprTrainBtn" ${canTrainFromHuman ? '' : 'disabled'}>用人工样本训练</button>
+      </div>
+      <p class="expr-train-hint">已标注 <span id="exprHumanCount">${humanCount}</span> 条；至少 5 条且覆盖 2 类后可训练。建议每类积累更多样本。</p>
+      <p class="expr-privacy-note">图片只在本机页面临时预览，不会保存截图；写入样本库的只有 12 维面部动作系数与所选标签。
+        这是表情分类训练，不会改变分心时序预测模型。</p>
+      <p class="expr-workbench-status" id="exprWorkbenchStatus" role="status" aria-live="polite">准备就绪</p>
+    </div>
+  </div>
+</section>
 <div class="kpis" style="margin:12px 0">
-  <div class="kpi"><div class="v">${eh.source ?? '未训练'}</div>
-    <div class="l">分类头来源</div><div class="s">蒸馏 / 在线 / 人工</div></div>
+  <div class="kpi"><div class="v">${sourceLabel}</div>
+    <div class="l">当前权重训练来源</div><div class="s">未接入外部公开数据集</div></div>
   <div class="kpi"><div class="v">${eh.samples ?? 0}</div>
     <div class="l">样本库条数</div><div class="s">其中人工标注 ${eh.human ?? 0} 条</div></div>
   <div class="kpi"><div class="v">${vaAcc}</div>
-    <div class="l">留出集准确率</div><div class="s">真实样本优先，缺失时为蒸馏自洽性</div></div>
+    <div class="l">${accuracyLabel}</div><div class="s">${realCm ? `${realEval.n ?? 0} 条本地留出样本` : '只说明能复现规则，不代表真实泛化'}</div></div>
 </div>
 ${ehTable}
-<p class="legend">说明：蒸馏样本上的留出集准确率 ${disAcc}
-反映的是「网络能否复现规则口径」的自洽性检查；真实泛化能力以真实采集/人工标注样本的
-混淆矩阵为准（行=真实表情，列=模型预测，对角线为正确）。</p>`
+<p class="legend">数据来源：冷启动样本由项目内置表情规则生成并自动打标，不是开源数据集；运行中还会写入本地规则样本，人工标签权重为 3（规则样本权重为 1）。
+蒸馏留出准确率 ${disAcc} 只反映模型复现规则的自洽性，不等于真实识别效果；本地留出集也可能含规则生成的伪标签，人工标注数量见上方。</p>`
+}
+
+function bindExpressionWorkbench(eh) {
+  const captureBtn = q('exprCaptureBtn')
+  const saveBtn = q('exprSaveBtn')
+  const trainBtn = q('exprTrainBtn')
+  const status = q('exprWorkbenchStatus')
+  const image = q('exprPreviewImage')
+  const empty = q('exprPreviewEmpty')
+  const frameMeta = q('exprFrameMeta')
+  if (!captureBtn || !saveBtn || !trainBtn || !status || !image || !empty || !frameMeta) return
+
+  let sampleId = ''
+  let selectedLabel = ''
+  const humanByLabel = { ...(eh.human_by_label || {}) }
+  const labelCn = { neutral: '中性', thinking: '思索', confused: '困惑', bored: '无聊', happy: '愉悦' }
+  const setStatus = (message, error = false) => {
+    status.textContent = message
+    status.classList.toggle('is-error', error)
+  }
+  const canTrain = () => Object.values(humanByLabel).filter((n) => Number(n) > 0).length >= 2
+    && Object.values(humanByLabel).reduce((sum, n) => sum + (Number(n) || 0), 0) >= 5
+  const updateActions = () => {
+    saveBtn.disabled = !sampleId || !selectedLabel
+    trainBtn.disabled = !canTrain()
+    q('exprHumanCount').textContent = String(Object.values(humanByLabel)
+      .reduce((sum, n) => sum + (Number(n) || 0), 0))
+  }
+
+  document.querySelectorAll('[data-expr-label]').forEach((button) => {
+    button.addEventListener('click', () => {
+      selectedLabel = button.dataset.exprLabel || ''
+      document.querySelectorAll('[data-expr-label]').forEach((candidate) => {
+        const active = candidate === button
+        candidate.setAttribute('aria-pressed', String(active))
+        candidate.classList.toggle('is-selected', active)
+      })
+      updateActions()
+      setStatus(sampleId ? '已选标签；确认截图无误后保存。' : '已选标签，请先采集当前画面。')
+    })
+  })
+
+  captureBtn.addEventListener('click', async () => {
+    captureBtn.disabled = true
+    setStatus('正在读取摄像头画面与对应的人脸特征…')
+    try {
+      const response = await fetch('/api/expression/capture', { method: 'POST', cache: 'no-store' })
+      const result = await response.json()
+      if (!response.ok || !result.ok) throw new Error(result.detail || result.error || `HTTP ${response.status}`)
+      sampleId = result.sample_id
+      selectedLabel = ''
+      document.querySelectorAll('[data-expr-label]').forEach((button) => {
+        button.setAttribute('aria-pressed', 'false')
+        button.classList.remove('is-selected')
+      })
+      image.src = result.image
+      image.hidden = false
+      empty.hidden = true
+      frameMeta.textContent = `画面序号 ${result.frame_seq} · 对应特征滞后 ${result.feature_age_s}s`
+      updateActions()
+      setStatus('画面已采集。请选择你实际看到的表情；不确定时不要提交。')
+    } catch (error) {
+      sampleId = ''
+      updateActions()
+      setStatus(error.message || '采集失败，请检查摄像头后重试。', true)
+    } finally {
+      captureBtn.disabled = false
+    }
+  })
+
+  saveBtn.addEventListener('click', async () => {
+    if (!sampleId || !selectedLabel) return
+    saveBtn.disabled = true
+    try {
+      const response = await fetch('/api/expression/label', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: selectedLabel, sample_id: sampleId }),
+      })
+      const result = await response.json()
+      if (!response.ok || !result.ok) throw new Error(result.detail || result.message || `HTTP ${response.status}`)
+      const labeled = selectedLabel
+      humanByLabel[labeled] = (Number(humanByLabel[labeled]) || 0) + 1
+      const count = q(`exprCount_${labeled}`)
+      if (count) count.textContent = String(humanByLabel[labeled])
+      sampleId = ''
+      selectedLabel = ''
+      document.querySelectorAll('[data-expr-label]').forEach((button) => {
+        button.setAttribute('aria-pressed', 'false')
+        button.classList.remove('is-selected')
+      })
+      frameMeta.textContent += ' · 已标注'
+      updateActions()
+      setStatus(`已保存为“${labelCn[labeled]}”。原图未保存，人工样本已加入本地样本库。`)
+    } catch (error) {
+      updateActions()
+      setStatus(error.message || '保存失败，请重新采集后再试。', true)
+    }
+  })
+
+  trainBtn.addEventListener('click', async () => {
+    if (!canTrain()) return
+    const retainedImage = image.src
+    const retainedMeta = frameMeta.textContent
+    trainBtn.disabled = true
+    setStatus('正在用蒸馏样本、在线规则样本和人工样本重训表情分类头…')
+    try {
+      const response = await fetch('/api/expression/train', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ require_human: true }),
+      })
+      const result = await response.json()
+      if (!response.ok || !result.ok) throw new Error(result.detail || result.error || `HTTP ${response.status}`)
+      await loadCard()
+      const latestImage = q('exprPreviewImage')
+      const latestMeta = q('exprFrameMeta')
+      if (retainedImage && latestImage && latestMeta) {
+        latestImage.src = retainedImage
+        latestImage.hidden = false
+        q('exprPreviewEmpty').hidden = true
+        latestMeta.textContent = retainedMeta
+      }
+      const realEval = result.meta?.real_eval
+      const realResult = realEval && Number.isFinite(Number(realEval.accuracy))
+        ? `真实样本留出准确率 ${(Number(realEval.accuracy) * 100).toFixed(1)}%`
+        : '真实样本留出集尚无足够数据'
+      const latestStatus = q('exprWorkbenchStatus')
+      if (latestStatus) latestStatus.textContent = `训练完成：纳入 ${result.meta?.human_samples ?? 0} 条人工样本；${realResult}。`
+    } catch (error) {
+      trainBtn.disabled = !canTrain()
+      setStatus(error.message || '训练失败，请稍后重试。', true)
+    }
+  })
+
+  updateActions()
 }
 
 const render = (data) => {
@@ -286,6 +462,7 @@ const render = (data) => {
 
   // 工作原理
   q('ehHost').innerHTML = ehHtml(data)
+  bindExpressionWorkbench(data.expression_head || {})
   q('mWindow').textContent = String(data.window_s ?? '--')
   q('mHorizon').textContent = String(hz)
   q('mInterval').textContent = fmtG(numOr(data.interval_s, 2.0))

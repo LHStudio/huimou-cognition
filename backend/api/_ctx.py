@@ -79,6 +79,7 @@ class AppContext:
                     "ready": bool(meta), "source": meta.get("source", ""),
                     "samples": stats.get("total", 0), "human": stats.get("human", 0),
                     "by_label": stats.get("by_label", {}),
+                    "human_by_label": stats.get("human_by_label", {}),
                     "val_acc": meta.get("val_acc"), "per_class": meta.get("per_class") or {},
                     "confusion": meta.get("confusion"), "labels": list(head_mod.LABELS),
                     "real_eval": meta.get("real_eval"),

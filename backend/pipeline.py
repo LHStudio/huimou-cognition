@@ -22,6 +22,7 @@ class Pipeline:
         self._restart_lock = threading.Lock()
         self._jpeg = None
         self._seq = 0
+        self._expression_capture = None  # 同一分析帧的临时 JPEG + blendshape 特征
         self._stop = threading.Event()
         self._thread = None
 
@@ -82,6 +83,8 @@ class Pipeline:
             self.frames_total = 0
             self.last_frame_ts = 0.0
             self.analyzer = None
+            with self._lock:
+                self._expression_capture = None
             self._last_fa = None
             self._last_pts = None
             self._last_extras = []
@@ -221,10 +224,12 @@ class Pipeline:
                 self.clock = now - t0
                 fa = None
                 face_pts = []
+                analyzed_this_frame = False
                 if analyzer is not None and frame_i % self.eff_skip == 0:
                     try:
                         _t_proc = time.monotonic()
                         fa, pts, extras = analyzer.process(frame, self.clock)
+                        analyzed_this_frame = True
                         # 分析耗时 EMA（ms/次）：跳帧自适应的输入信号
                         self._proc_ms_ema = (self._proc_ms_ema * 0.9
                                              + (time.monotonic() - _t_proc) * 1000.0 * 0.1)
@@ -270,7 +275,23 @@ class Pipeline:
                         overlay.apply_privacy(frame, face_pts, self.privacy_style)
                     overlay.draw_privacy_badge(frame, self.privacy_style)
 
+                previous_seq = self.get_jpeg()[1]
                 self._encode(frame, cv2)
+                if analyzed_this_frame and analyzer is not None:
+                    expr = getattr(analyzer, "expr", None)
+                    features = getattr(expr, "_last_feat", None) if expr is not None else None
+                    feature_ts = getattr(expr, "_last_feat_ts", None) if expr is not None else None
+                    jpeg, jpeg_seq = self.get_jpeg()
+                    if (features and feature_ts is not None and float(feature_ts) == float(self.clock)
+                            and jpeg is not None
+                            and jpeg_seq != previous_seq):
+                        with self._lock:
+                            self._expression_capture = {
+                                "jpeg": jpeg, "seq": int(jpeg_seq),
+                                "frame_seq": int(self.frames_total),
+                                "features": list(features), "feature_ts": float(feature_ts),
+                                "captured_at": float(self.last_frame_ts),
+                            }
                 frame_i += 1
 
                 # 每 2 秒评估一次跳帧步长。判据 = 分析占用的 CPU 份额
@@ -364,6 +385,12 @@ class Pipeline:
     def get_jpeg(self):
         with self._lock:
             return self._jpeg, self._seq
+
+    def get_expression_capture(self):
+        """返回最近一次成功分析帧的配对画面/特征副本；原图仅驻留内存。"""
+        with self._lock:
+            sample = self._expression_capture
+            return dict(sample) if sample is not None else None
 
     # ------------------------------------------------------------------
     def begin_calibration(self):
