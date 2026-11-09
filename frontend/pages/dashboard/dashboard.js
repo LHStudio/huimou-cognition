@@ -66,6 +66,8 @@ import './charts.js';
   let startInFlight = false;   // 会话启动请求在途标志（防连点）
   let lastCalibActive = false;
   let lastT = 0;
+  let chartSessionId = null;
+  let chartHydrating = false;
   let eventTotal = 0;
   let extraTotal = 0;
   let bannerTimer = null;
@@ -350,6 +352,11 @@ import './charts.js';
   function handleMetrics(m) {
     const prevActive = sessionActive;
     sessionActive = !!m.session_active;
+    if (sessionActive && m.session_id && m.session_id !== chartSessionId) {
+      resetCharts();
+      chartSessionId = m.session_id;
+      hydrateLiveCharts(m.session_id);
+    }
     // 会话可能由其他端（手机/另一标签页）发起或结束：按钮状态必须跟随 WS 广播同步，
     // 否则本页按钮会卡死在错误的可用态
     if (sessionActive !== prevActive) {
@@ -572,7 +579,8 @@ import './charts.js';
 
     // 图表（push 返回是否有新数据：无新点不重绘，省掉 10Hz 空转）
     const t = m.t || 0;
-    if (sessionActive && !prevActive) resetCharts();   // 新会话可能由其他端发起，本页需自行重置
+    // Charts belong to the backend session, not to this disposable page.
+    // A newly observed session is handled above; revisiting /model never clears it.
     let chartDirty = false;
     if (t >= lastT - 1) {
       if (attChart.push(t, m.score || 0, m.state || "normal")) chartDirty = true;
@@ -649,6 +657,29 @@ import './charts.js';
     els.reportBanner.classList.add("hidden");
   }
 
+  async function hydrateLiveCharts(expectedSessionId) {
+    if (chartHydrating) return;
+    chartHydrating = true;
+    try {
+      const res = await fetch("/api/session/live-series?window_s=600", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (expectedSessionId && data.session_id !== expectedSessionId) return;
+      const points = Array.isArray(data.points) ? data.points : [];
+      attChart.data = points.map((p) => ({ t: Number(p.t), score: Number(p.score), state: p.state || "normal" }));
+      timeline.data = points.reduce((out, p) => {
+        const t = Number(p.t), state = p.state || "normal", last = out[out.length - 1];
+        if (!last || last.state !== state) out.push({ t, state });
+        return out;
+      }, []);
+      lastT = Number(data.elapsed) || (points.length ? points[points.length - 1].t : 0);
+      chartSessionId = data.session_id || expectedSessionId || chartSessionId;
+      attChart.draw();
+      timeline.draw();
+    } catch (e) { /* WS will continue appending; retain any existing chart points. */ }
+    finally { chartHydrating = false; }
+  }
+
   async function startSession(withPlan) {
     if (startInFlight) return;   // 请求在途时忽略连点/S 键连按，避免重复 POST
     startInFlight = true;
@@ -691,6 +722,7 @@ import './charts.js';
         } catch (e) { /* 番茄钟失败不影响会话 */ }
       }
       resetCharts();
+      chartSessionId = data.id || null;
       els.btnStart.disabled = true;
       els.btnStartPlan.disabled = true;
       els.btnStop.disabled = false;

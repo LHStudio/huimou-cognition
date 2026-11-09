@@ -120,6 +120,7 @@ class ExpressionAnalyzer:
             st["val_acc"] = m.get("val_acc")
             st["real_eval"] = m.get("real_eval")
             st["distill_eval"] = m.get("distill_eval")
+            st["human_eval"] = m.get("human_eval")
             st["per_class"] = m.get("per_class") or {}
             st["trained_at"] = m.get("trained_at")
             st["confusion"] = m.get("confusion")

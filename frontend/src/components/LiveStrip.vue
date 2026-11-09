@@ -79,7 +79,7 @@ const tip = computed(() => {
   if (broken.value) return '实时数据不可用（后端未启动或网络异常），正在低频重试'
   if (!active.value) return '开始会话后这里显示实时注意力分数与分心预警'
   const parts = [`分数 ${scoreText.value}`, stateLabel.value]
-  if (risk.value != null) parts.push(`30 秒分心风险 ${Math.round(risk.value * 100)}%${leadText.value ? `（提前 ${leadText.value}）` : ''}`)
+  if (risk.value != null) parts.push(`未来 15 秒分心风险 ${Math.round(risk.value * 100)}%（基于最近 30 秒特征）`)
   const p = snap.value.pomodoro
   if (p && p.active) parts.push(`番茄：${p.phase || ''} ${p.left_mmss || p.mmss || ''}`)
   return parts.join(' · ')

@@ -476,6 +476,7 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
     """
     X, y, sw = [], [], []
     real_pos = []
+    human_pos = []
     used_distill = False
     used_store = False
     if use_distill:
@@ -487,7 +488,10 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
             used_distill = True
     if store is not None:
         for rec in store.load():
-            real_pos.append(len(X))
+            pos = len(X)
+            real_pos.append(pos)
+            if rec.get("src") == "human":
+                human_pos.append(pos)
             X.append(rec["x"])
             y.append(rec["label"])
             sw.append(_SRC_WEIGHTS.get(rec["src"], 1.0))
@@ -501,6 +505,8 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
     real_set = set(real_pos)
     distill_eval = _confusion_subset(head, X, y, [i for i in val_idx if i not in real_set])
     real_eval = _confusion_subset(head, X, y, [i for i in val_idx if i in real_set])
+    human_set = set(human_pos)
+    human_eval = _confusion_subset(head, X, y, [i for i in val_idx if i in human_set])
     if used_distill and used_store:
         source = "mixed"
     elif used_distill:
@@ -518,6 +524,9 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
         "confusion": metrics["confusion"],
         "distill_eval": distill_eval,
         "real_eval": real_eval,
+        # Actual holdout labels are separated from the much larger rule-labeled
+        # local stream; otherwise a mixed accuracy can hide human-label regressions.
+        "human_eval": human_eval,
         "trained_at": int(time.time()),
         "feature_keys": list(FEATURE_KEYS),
         "labels": list(LABELS),

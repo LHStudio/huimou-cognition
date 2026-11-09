@@ -144,11 +144,14 @@ const ehHtml = (data) => {
   const labelCounts = labels.map((label) => `<span class="expr-count">${ehCn[label] ?? label}
       <b id="exprCount_${label}">${Math.max(0, Number(humanByLabel[label]) || 0)}</b></span>`).join('')
   const realEval = eh.real_eval || {}
+  const humanEval = eh.human_eval || {}
   const disEval = eh.distill_eval || {}
-  const realCm = realEval.confusion || null
+  const hasHumanEval = Number(humanEval.n) >= 10 && Array.isArray(humanEval.confusion)
+  const visibleEval = hasHumanEval ? humanEval : realEval
+  const realCm = visibleEval.confusion || null
   const distillCm = disEval.confusion || eh.confusion || null
   const cm = realCm || distillCm
-  const cmTitle = realCm ? '本地样本标签 / 预测' : '蒸馏合成标签 / 预测'
+  const cmTitle = hasHumanEval ? '人工留出标签 / 预测' : (realCm ? '本地混合标签 / 预测' : '蒸馏合成标签 / 预测')
 
   let ehRows = ''
   if (cm) {
@@ -189,9 +192,15 @@ const ehHtml = (data) => {
   } else {
     ehTable = "<p class='hint'>混淆矩阵：尚未积累真实样本（摄像头模式使用一段时间后自动出现）。</p>"
   }
-  const displayAcc = realEval.accuracy ?? disEval.accuracy ?? eh.val_acc
+  const displayAcc = visibleEval.accuracy ?? disEval.accuracy ?? eh.val_acc
   const vaAcc = isNum(displayAcc) ? pct1(displayAcc) : '--'
-  const accuracyLabel = realCm ? '本地样本留出准确率' : distillCm ? '蒸馏自洽准确率' : '留出集准确率'
+  const accuracyLabel = hasHumanEval ? '人工标签留出准确率' : realCm ? '本地混合留出准确率' : distillCm ? '蒸馏自洽准确率' : '留出集准确率'
+  const evalRows = (visibleEval.confusion || []).map((row) => row.reduce((sum, value) => sum + (Number(value) || 0), 0))
+  const evalN = evalRows.reduce((sum, value) => sum + value, 0)
+  const majorityBaseline = evalN ? Math.max(...evalRows) / evalN : null
+  const evaluationCaution = realCm && !hasHumanEval
+    ? `<p class="hint" style="color:var(--warn)">⚠ 当前 ${visibleEval.n ?? evalN} 条准确率留出样本混合了自动规则标签与人工标签，不是纯人工测试集。多数类基线 ${majorityBaseline == null ? '--' : pct1(majorityBaseline)}；人工标签留出仅 ${humanEval.n ?? 0} 条（至少 10 条后单独显示），不要把这个混合准确率当成真实泛化准确率。</p>`
+    : ''
   const disAcc = isNum(disEval.accuracy) ? pct1(disEval.accuracy) : '--'
   return `<p class="hint">表情识别采用「规则公式 + 自训练分类头」双路融合（各占 50%）：
 规则公式保证可解释与开箱即用，分类头从 12 维 blendshape 特征上学习，
@@ -227,9 +236,9 @@ const ehHtml = (data) => {
   <div class="kpi"><div class="v">${eh.samples ?? 0}</div>
     <div class="l">样本库条数</div><div class="s">其中人工标注 ${eh.human ?? 0} 条</div></div>
   <div class="kpi"><div class="v">${vaAcc}</div>
-    <div class="l">${accuracyLabel}</div><div class="s">${realCm ? `${realEval.n ?? 0} 条本地留出样本` : '只说明能复现规则，不代表真实泛化'}</div></div>
+    <div class="l">${accuracyLabel}</div><div class="s">${realCm ? `${visibleEval.n ?? 0} 条留出样本 · 多数类基线 ${majorityBaseline == null ? '--' : pct1(majorityBaseline)}` : '只说明能复现规则，不代表真实泛化'}</div></div>
 </div>
-${ehTable}
+${evaluationCaution}${ehTable}
 <p class="legend">数据来源：冷启动样本由项目内置表情规则生成并自动打标，不是开源数据集；运行中还会写入本地规则样本，人工标签权重为 3（规则样本权重为 1）。
 蒸馏留出准确率 ${disAcc} 只反映模型复现规则的自洽性，不等于真实识别效果；本地留出集也可能含规则生成的伪标签，人工标注数量见上方。</p>`
 }
@@ -292,10 +301,15 @@ function bindExpressionWorkbench(eh) {
 
   trainBtn.addEventListener('click', async () => {
     if (!canTrain()) return
+    busy = true
+    updateActions()
     const retainedImage = image.src
     const retainedMeta = frameMeta.textContent
-    trainBtn.disabled = true
-    setStatus('正在用蒸馏样本、在线规则样本和人工样本重训表情分类头…')
+    const startedAt = Date.now()
+    setStatus('模型计算中：正在用蒸馏、在线规则与人工样本训练。')
+    const progressTimer = setInterval(() => {
+      setStatus(`模型计算中，已用 ${Math.floor((Date.now() - startedAt) / 1000)} 秒；完成后会自动更新模型卡片。`)
+    }, 1000)
     try {
       const response = await fetch('/api/expression/train', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -312,15 +326,19 @@ function bindExpressionWorkbench(eh) {
         q('exprPreviewEmpty').hidden = true
         latestMeta.textContent = retainedMeta
       }
+      const humanEval = result.meta?.human_eval
       const realEval = result.meta?.real_eval
-      const realResult = realEval && Number.isFinite(Number(realEval.accuracy))
-        ? `真实样本留出准确率 ${(Number(realEval.accuracy) * 100).toFixed(1)}%`
-        : '真实样本留出集尚无足够数据'
+      const realResult = humanEval && Number(humanEval.n) >= 10 && Number.isFinite(Number(humanEval.accuracy))
+        ? `人工标注留出准确率 ${(Number(humanEval.accuracy) * 100).toFixed(1)}%（${humanEval.n} 条）`
+        : `人工标注留出样本不足 10 条；混合规则/人工留出 ${(Number(realEval?.accuracy || 0) * 100).toFixed(1)}%（${realEval?.n || 0} 条，仅供参考）`
       const latestStatus = q('exprWorkbenchStatus')
       if (latestStatus) latestStatus.textContent = `训练完成：纳入 ${result.meta?.human_samples ?? 0} 条人工样本；${realResult}。`
     } catch (error) {
-      trainBtn.disabled = !canTrain()
       setStatus(error.message || '训练失败，请稍后重试。', true)
+    } finally {
+      clearInterval(progressTimer)
+      busy = false
+      updateActions()
     }
   })
 
@@ -380,7 +398,11 @@ function bindDistractionWorkbench(data) {
     if (busy || trainBtn.disabled) return
     busy = true
     updateCounts()
-    setStatus('正在用 SQLite 会话标签与人工校正样本重训分心模型…')
+    const startedAt = Date.now()
+    setStatus('模型计算中：正在用会话标签与人工校正样本重训分心模型。')
+    const progressTimer = setInterval(() => {
+      setStatus(`模型计算中，已用 ${Math.floor((Date.now() - startedAt) / 1000)} 秒；完成后会自动更新模型卡片。`)
+    }, 1000)
     try {
       const response = await fetch('/api/distraction/train', { method: 'POST', cache: 'no-store' })
       const result = await response.json()
@@ -391,6 +413,7 @@ function bindDistractionWorkbench(data) {
     } catch (error) {
       setStatus(error.message || '训练失败，请继续积累样本后重试。', true)
     } finally {
+      clearInterval(progressTimer)
       busy = false
       updateCounts()
     }

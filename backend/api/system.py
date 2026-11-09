@@ -82,6 +82,34 @@ def register(ctx: "AppContext") -> APIRouter:
         """
         return {"session": manager.snapshot()}
 
+    @router.get("/api/session/live-series")
+    async def session_live_series(window_s: int = 600):
+        """Return the current session's recent score/state samples for chart rehydration.
+
+        The session manager records continuously in the backend. The dashboard is
+        intentionally disposable: navigating to another page must not reset the
+        live 10-minute chart when the user returns.
+        """
+        window_s = max(30, min(600, int(window_s)))
+        with manager._lock:
+            active = bool(manager.active)
+            session_id = manager.session_id
+            rows = list(manager.records)
+        elapsed = (float(rows[-1].get("t", 0.0)) if rows and not active
+                   else float(manager.snapshot().get("t") or 0.0))
+        cutoff = elapsed - window_s
+        points = [
+            {"t": float(row.get("t", 0.0)), "score": float(row.get("score", 0.0)),
+             "state": str(row.get("state") or "normal")}
+            for row in rows if float(row.get("t", 0.0)) >= cutoff
+        ]
+        # At most 1,200 points (2 Hz × 10 minutes) need to cross the wire.
+        if len(points) > 1200:
+            stride = (len(points) - 1) / 1199
+            points = [points[round(i * stride)] for i in range(1200)]
+        return {"active": active, "session_id": session_id, "elapsed": elapsed,
+                "points": points}
+
     @router.post("/api/app-ping")
     async def app_ping():
         """桌面应用心跳：页面存活期间每 3 秒上报一次（sendBeacon）。"""

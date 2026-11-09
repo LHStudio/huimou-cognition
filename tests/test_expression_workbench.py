@@ -147,6 +147,8 @@ def test_manual_samples_are_included_in_real_classifier_training(tmp_path, monke
     assert meta["human_samples"] == 10
     assert meta["real_samples"] == 10
     assert meta["distill_eval"] is not None
+    assert "human_eval" in meta
+    assert meta["human_eval"] is None or meta["human_eval"]["n"] <= meta["human_samples"]
     assert (tmp_path / "head.json").is_file()
 
 
