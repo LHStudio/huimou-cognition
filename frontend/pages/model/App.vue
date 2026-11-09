@@ -200,7 +200,9 @@ const ehHtml = (data) => {
   const majorityBaseline = evalN ? Math.max(...evalRows) / evalN : null
   const evaluationCaution = realCm && !hasHumanEval
     ? `<p class="hint" style="color:var(--warn)">⚠ 当前 ${visibleEval.n ?? evalN} 条准确率留出样本混合了自动规则标签与人工标签，不是纯人工测试集。多数类基线 ${majorityBaseline == null ? '--' : pct1(majorityBaseline)}；人工标签留出仅 ${humanEval.n ?? 0} 条（至少 10 条后单独显示），不要把这个混合准确率当成真实泛化准确率。</p>`
-    : ''
+    : (hasHumanEval
+        ? '<p class="hint">人工标签留出已单独统计，但当前仍按样本随机切分、未按录制场次隔离；请把它作为方向性信号，不等同于跨场次/跨人泛化。</p>'
+        : '')
   const disAcc = isNum(disEval.accuracy) ? pct1(disEval.accuracy) : '--'
   return `<p class="hint">表情识别采用「规则公式 + 自训练分类头」双路融合（各占 50%）：
 规则公式保证可解释与开箱即用，分类头从 12 维 blendshape 特征上学习，
