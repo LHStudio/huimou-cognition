@@ -74,6 +74,32 @@
 .expr-workbench-status { min-height:24px; margin:10px 0 0; color:var(--ok); font-size:var(--fs-sm); line-height:1.6; }
 .expr-workbench-status.is-error { color:var(--alert); }
 @media (max-width:760px) { .expr-workbench-grid { grid-template-columns:1fr; } }
+/* ---- 两列布局：左=分心标注，右=表情标注；统计评估一律放下方通栏合览 ---- */
+.model-cols { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(380px,.92fr); gap:16px; align-items:start; margin-top:16px; }
+.model-col { min-width:0; display:flex; flex-direction:column; gap:16px; }
+.col-head { padding:2px 2px 0; }
+.col-head h2 { margin:0; font-size:18px; color:var(--text); }
+.col-head p { margin:4px 0 0; color:var(--muted); font-size:var(--fs-sm); line-height:1.7; }
+.merged-head { margin:26px 2px 0; }
+.model-col .expr-workbench-grid { grid-template-columns:1fr; }
+.model-col .expr-preview img { max-height:300px; }
+@media (max-width:1180px) { .model-cols { grid-template-columns:1fr; } }
+/* ---- 顶部训练进度条 ---- */
+.train-card .tp-row { padding:12px 0 10px; border-top:1px solid var(--line-soft); }
+.train-card .tp-row:first-of-type { border-top:none; }
+.tp-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+.tp-name { font-weight:650; font-size:var(--fs-base); color:var(--text); }
+.tp-chip { padding:3px 10px; border:1px solid var(--line); border-radius:999px; background:var(--card-2); color:var(--muted); font-size:12px; white-space:nowrap; }
+.tp-chip.is-busy { color:var(--info); border-color:var(--info); }
+.tp-chip.is-done { color:var(--ok); border-color:var(--ok); }
+.tp-chip.is-error { color:var(--alert); border-color:var(--alert); }
+.tp-track { position:relative; height:12px; background:var(--card-2); border:1px solid var(--line); border-radius:999px; overflow:hidden; }
+.tp-fill { display:block; height:100%; width:0%; background:var(--accent-2); border-radius:999px; transition:width .4s ease; }
+.tp-fill.is-busy { background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.22) 0 10px,transparent 10px 20px); animation:tp-stripes .9s linear infinite; }
+.tp-fill.is-done { background:var(--ok); }
+.tp-fill.is-error { background:var(--alert); }
+@keyframes tp-stripes { to { background-position:28px 0; } }
+.tp-text { margin:7px 0 0; color:var(--muted); font-size:var(--fs-sm); line-height:1.6; font-variant-numeric:tabular-nums; }
 @media (max-width:560px) { .expr-workbench { padding:13px; } .expr-workbench-head { display:block; }
   .expr-workbench-head .btn { margin-top:12px; width:100%; } .expr-label-options { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 </style></head><body>
@@ -81,14 +107,52 @@
 <div class="page">
 <div class="page-head">
   <div><h1>分心预测模型卡片</h1>
-  <p class="meta">逻辑回归（基线）+ 时序模型（1D-CNN / LSTM 同接口可选，自研纯 NumPy，零额外依赖）·
-  特征权重、训练样本量、双模型回测对比与近 7 天预警回测</p></div>
+  <p class="meta">顶部 = 模型卡片与训练进度；中部左右两列 = 数据标注（左：分心标注，右：表情标注）；
+  底部两大通栏合览 = 表情模型评估（训练来源、留出指标、混淆矩阵）与模型分析与预警原理（双模型对比、特征权重、回测、沙盒、原理）。统计已从右列剥离，不再挤在两列里。</p></div>
 </div>
 <div class="card" id="loadErr" style="display:none">
   <p style="color:var(--chip-alert-txt);margin:0" id="loadErrMsg">加载失败</p>
   <p style="margin:8px 0 0"><button type="button" class="btn sm" id="loadRetry">重试</button></p>
 </div>
 <div class="kpis" id="kpisHost"></div>
+<section class="card train-card" aria-labelledby="trainCardTitle">
+<h2 id="trainCardTitle">训练进度</h2>
+<p class="hint" style="margin-bottom:4px">两套模型各自训练好了没有，看这张卡：条纹流动 = 正在训练；满格 ✔ = 已训练完成（附完成时间与结果）；未满格 = 尚未训练，显示样本积累进度。</p>
+<div class="tp-row">
+  <div class="tp-head"><span class="tp-name">分心预测模型 · 由左列「分心标注」校正 · 分析见底部合览</span><span class="tp-chip" id="tpChipDistraction">加载中…</span></div>
+  <div class="tp-track"><i class="tp-fill" id="tpFillDistraction"></i></div>
+  <p class="tp-text" id="tpTextDistraction">正在读取模型卡片…</p>
+</div>
+<div class="tp-row">
+  <div class="tp-head"><span class="tp-name">表情分类模型 · 驱动右列「表情标注」</span><span class="tp-chip" id="tpChipExpression">加载中…</span></div>
+  <div class="tp-track"><i class="tp-fill" id="tpFillExpression"></i></div>
+  <p class="tp-text" id="tpTextExpression">正在读取模型卡片…</p>
+</div>
+<p class="legend">两套模型彼此独立：分心模型回答「接下来会不会分心」，表情模型回答「这一刻是什么表情」。两者的准确率口径不同（训练集回放 vs 留出集），数值不可互相比大小。</p>
+</section>
+<div class="model-cols">
+<div class="model-col">
+<div class="col-head"><h2>分心标注 · 人工校正分心判断</h2>
+<p>对最近一个完整 15 秒段点「有 / 没有分心」，系统自动绑定它之前 30 秒的特征，用于校正分心预测模型（分析见底部合览）。点训练后页首进度条实时流动。</p></div>
+<section class="card"><h2>分心标注工作台</h2>
+<div id="feedbackHost"></div>
+</section>
+</div>
+<div class="model-col">
+<div class="col-head"><h2>表情标注 · 自训练分类头</h2>
+<p>点一个表情标签即同时采帧与人工打标，用于训练表情分类模型（规则 + 神经网络双路融合）。点训练后页首进度条实时流动。</p></div>
+<section class="card"><h2>表情标注工作台</h2>
+<div id="ehHost"></div>
+</section>
+</div>
+</div>
+<div class="col-head merged-head"><h2>表情模型评估（合览）</h2>
+<p>原「表情标注工作台」底下的统计整块移出右列，改为通栏展示：当前权重训练来源、本地样本库、留出准确率、宏平均 F1、混淆矩阵与逐类 Precision/Recall/F1，以及公开集与口径说明。这里全部属于表情分类模型，与下面「模型分析与预警原理（合览）」的分心预测模型彼此独立。</p></div>
+<section class="card"><h2>表情分类头 · 训练来源与留出评估</h2>
+<div id="ehStatsHost"></div>
+</section>
+<div class="col-head merged-head"><h2>模型分析与预警原理（合览）</h2>
+<p>以下均属分心预测模型：双模型选型对比、特征权重、近 7 天预警回测、实时推理沙盒与工作原理。本块的 KPI 与各准确率若未特别注明，均指这套模型；上方「表情模型评估（合览）」的准确率属于另一套模型，两者口径不同，不可直接比大小。</p></div>
 <section class="card"><h2>双模型选型对比（逻辑回归 vs 时序模型）</h2>
 <div id="cmpHost"></div>
 </section>
@@ -103,12 +167,6 @@
 <div class="tip" id="btTip">回测口径与在线预警完全一致：滑窗提前 <span id="horizonA">15</span> 秒推理，
 风险 ≥ <span id="thrA">65</span>% 记一次预警；
 预警后 <span id="horizonB">15</span> 秒内出现「分心状态」记一次命中。</div>
-</section>
-<section class="card"><h2>人工校正分心判断</h2>
-<div id="feedbackHost"></div>
-</section>
-<section class="card"><h2>表情自训练分类头（规则 + 神经网络双路融合）</h2>
-<div id="ehHost"></div>
 </section>
 <section class="card"><h2>实时推理沙盒（拖动滑杆，看模型如何判定风险）</h2>
 <p class="hint">滑杆为<b>标准化特征值</b>（0=个人历史平均水平，正=比平时更糟）。风险由当前在线模型的
@@ -131,7 +189,6 @@ w·x + b 经 sigmoid 计算，与真实推理同公式 —— 直观理解「哪
 并在时间切分上与逻辑回归做回测对比；<br>
 ④ 推理：每 <span id="mInterval">--</span> 秒一次，风险超阈值即触发实时预警事件，并写入学习报告。</p>
 </section>
-</div>
 <div id="app" style="display:contents"></div>
 <script type="module" src="./main.js"></script>
 </body></html>

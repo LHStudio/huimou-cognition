@@ -99,8 +99,19 @@ class ExpressionAnalyzer:
             "by_label": {},
             "human_by_label": {},
             "val_acc": None,
+            "balanced_acc": None,
+            "macro_f1": None,
+            "majority_baseline": None,
             "real_eval": None,
             "distill_eval": None,
+            "human_eval": None,
+            "public_eval": None,
+            "public_samples": 0,
+            "public_train_clips": 0,
+            "public_dataset": "",
+            "rule_dropped": 0,
+            "rule_cap_per_class": None,
+            "epochs": None,
             "per_class": {},
             "trained_at": None,
             "confusion": None,
@@ -118,9 +129,19 @@ class ExpressionAnalyzer:
             m = self.head.meta or {}
             st["source"] = m.get("source", "")
             st["val_acc"] = m.get("val_acc")
+            st["balanced_acc"] = m.get("balanced_acc")
+            st["macro_f1"] = m.get("macro_f1")
+            st["majority_baseline"] = m.get("majority_baseline")
             st["real_eval"] = m.get("real_eval")
             st["distill_eval"] = m.get("distill_eval")
             st["human_eval"] = m.get("human_eval")
+            st["public_eval"] = m.get("public_eval")
+            st["public_samples"] = m.get("public_samples") or 0
+            st["public_train_clips"] = m.get("public_train_clips") or 0
+            st["public_dataset"] = m.get("public_dataset") or ""
+            st["rule_dropped"] = m.get("rule_dropped") or 0
+            st["rule_cap_per_class"] = m.get("rule_cap_per_class")
+            st["epochs"] = m.get("epochs")
             st["per_class"] = m.get("per_class") or {}
             st["trained_at"] = m.get("trained_at")
             st["confusion"] = m.get("confusion")

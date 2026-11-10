@@ -51,3 +51,9 @@ data/plan.json
 # AI 教练工作台前端工程（构建产物 static/coach/ 入库，node_modules 不入库）
 frontend/node_modules/
 frontend/.vite/
+
+# 本地运行态 / 会话态 / 评审快照（不入库）
+.omd/
+data/distraction_labels.jsonl
+data/settings.json.lock
+review-artifacts/

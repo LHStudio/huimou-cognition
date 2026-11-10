@@ -75,15 +75,20 @@ class AppContext:
             except Exception:
                 meta = {}
             stats = head_mod.SampleStore().stats()
-            return {"enabled": bool(getattr(self.cfg, "expression_head_enabled", True)),
-                    "ready": bool(meta), "source": meta.get("source", ""),
-                    "samples": stats.get("total", 0), "human": stats.get("human", 0),
-                    "by_label": stats.get("by_label", {}),
-                    "human_by_label": stats.get("human_by_label", {}),
-                    "val_acc": meta.get("val_acc"), "per_class": meta.get("per_class") or {},
-                    "confusion": meta.get("confusion"), "labels": list(head_mod.LABELS),
-                    "real_eval": meta.get("real_eval"),
-                    "distill_eval": meta.get("distill_eval"),
-                    "note": "演示模式无摄像头：不采样、不做人工标注，已训练权重仍可查看"}
+            fields = ("val_acc", "balanced_acc", "macro_f1", "majority_baseline",
+                      "per_class", "confusion", "real_eval", "distill_eval", "human_eval",
+                      "public_eval", "public_samples", "public_train_clips",
+                      "public_dataset", "rule_dropped", "rule_cap_per_class",
+                      "epochs", "human_samples", "real_samples", "trained_at")
+            out = {"enabled": bool(getattr(self.cfg, "expression_head_enabled", True)),
+                   "ready": bool(meta), "source": meta.get("source", ""),
+                   "samples": stats.get("total", 0), "human": stats.get("human", 0),
+                   "by_label": stats.get("by_label", {}),
+                   "human_by_label": stats.get("human_by_label", {}),
+                   "labels": list(head_mod.LABELS),
+                   "note": "演示模式无摄像头：不采样、不做人工标注，已训练权重仍可查看"}
+            for key in fields:
+                out[key] = meta.get(key, ({} if key == "per_class" else None))
+            return out
         except Exception:
             return {}

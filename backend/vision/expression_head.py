@@ -81,6 +81,62 @@ def _default_data_dir():
 
 HEAD_PATH = _default_data_dir() / "expression_head.json"       # 训练好的分类头权重
 SAMPLES_PATH = _default_data_dir() / "expression_samples.jsonl"  # 在线/人工样本库
+PUBLIC_PATH = _default_data_dir() / "expression_public.jsonl"   # 公开集（非商用研究用）
+
+# 公开集 7 类基本情绪 -> 本项目 5 类学习状态（弱监督映射，置信度低于人工标注）。
+# 数据集：myned-ai/audio2face-mediapipe-arkit-teacher（CC-BY-NC-4.0，非商用）。
+# 低唤醒负性 -> bored；高唤醒/睁眼 -> thinking；皱眉/皱鼻负性 -> confused。
+# 之前把 surprised/angry/fear/disgust 全塞进 confused，导致公开集里 confused 占
+# 57.7%、thinking 为 0 类，反而加剧类别失衡；拆成两组后 5 类都有外部样本。
+PUBLIC_EMOTION_IDS = ("neutral", "happy", "sad", "surprised", "angry", "fear", "disgust")
+PUBLIC_EMOTION_MAP = {
+    "neutral": "neutral", "happy": "happy", "sad": "bored",
+    "surprised": "thinking", "fear": "thinking",
+    "angry": "confused", "disgust": "confused",
+}
+RULE_CAP_PER_CLASS = 800   # 规则伪标注按类封顶，压制 neutral 多数类淹没少数类
+
+
+# ------------------------------------------------------------------
+# 评估指标（单一 accuracy 会被多数类刷高，必须同时看平衡准确率与宏 F1）
+# ------------------------------------------------------------------
+def _classification_metrics(pred, true, n_cls=len(LABELS), labels=LABELS):
+    """混淆矩阵 + accuracy / balanced_acc / macro_f1 / majority_baseline / per_class。
+
+    balanced_acc 对全部 n_cls 类取召回率均值（无样本的类记 0），因此少数类
+    全错会把分数真实拉下来；majority_baseline 是「永远猜最大类」的对照线。
+    """
+    cm = [[0] * n_cls for _ in range(n_cls)]
+    for t, q in zip(np.asarray(true).tolist(), np.asarray(pred).tolist()):
+        cm[int(t)][int(q)] += 1
+    total = sum(sum(r) for r in cm)
+    if not total:
+        return None
+    row_sums = [sum(r) for r in cm]
+    col_sums = [sum(cm[i][j] for i in range(n_cls)) for j in range(n_cls)]
+    recalls, f1s, per_class = [], [], {}
+    for k in range(n_cls):
+        tp = cm[k][k]
+        rec = tp / row_sums[k] if row_sums[k] else 0.0
+        prec = tp / col_sums[k] if col_sums[k] else 0.0
+        f1 = (2.0 * prec * rec / (prec + rec)) if prec + rec > 0 else 0.0
+        recalls.append(rec)
+        f1s.append(f1)
+        if row_sums[k]:
+            per_class[labels[k]] = {
+                "n": row_sums[k], "acc": round(rec, 4),
+                "precision": round(prec, 4), "f1": round(f1, 4),
+            }
+    acc = sum(cm[k][k] for k in range(n_cls)) / total
+    return {
+        "n": total,
+        "accuracy": round(acc, 4),
+        "balanced_acc": round(sum(recalls) / len(recalls), 4),
+        "macro_f1": round(sum(f1s) / len(f1s), 4),
+        "majority_baseline": round(max(row_sums) / total, 4),
+        "per_class": per_class,
+        "confusion": cm,
+    }
 
 
 # ------------------------------------------------------------------
@@ -116,6 +172,10 @@ class ExpressionHead:
     def __init__(self, seed=20261020):
         self._init_params(np.random.default_rng(seed))
         self.meta = {}
+        # 输入标准化参数：只从训练池拟合；旧权重文件没有这对字段时保持 None，
+        # 预测行为与旧版完全一致（保证重训前后在同一批数据上公平对比）。
+        self.mu = None
+        self.sigma = None
 
     def _init_params(self, rng):
         self.W1 = rng.normal(0.0, np.sqrt(2.0 / self.IN_DIM), (self.IN_DIM, self.HID))
@@ -123,9 +183,15 @@ class ExpressionHead:
         self.W2 = rng.normal(0.0, np.sqrt(2.0 / self.HID), (self.HID, self.OUT_DIM))
         self.b2 = np.zeros(self.OUT_DIM)
 
+    def _norm(self, X):
+        if self.mu is None or self.sigma is None:
+            return X
+        return (X - self.mu) / self.sigma
+
     # ---------------- 前向 ----------------
     def _forward(self, X):
-        z1 = X @ self.W1 + self.b1
+        # 权重按标准化后的输入训练；旧权重 mu/sigma=None 时 _norm 原样返回，行为不变。
+        z1 = self._norm(X) @ self.W1 + self.b1
         h = np.tanh(z1)
         z2 = h @ self.W2 + self.b2
         z2 = z2 - z2.max(axis=1, keepdims=True)
@@ -155,14 +221,18 @@ class ExpressionHead:
                 float(p[i_bd]), float(p[i_hp]))
 
     # ---------------- 训练 ----------------
-    def fit(self, X, y, sw=None, epochs=200, lr=0.005, seed=20261020, val_split=0.25):
+    def fit(self, X, y, sw=None, epochs=200, lr=0.005, seed=20261020,
+            val_split=0.25, holdout_idx=None, early_stop=True, patience=25):
         """全批量 Adam 训练，返回验证指标 dict。
 
         X: N x 12 特征；y: LABELS 中的标签字符串；sw: 样本权重（None 则全 1）。
         损失 = 交叉熵 + 标签平滑 0.05，按 类别权重 x 样本权重 加权。
-        验证集按类别分层随机切分（val_split 比例），用于 val_acc / 混淆矩阵。
-        返回 {val_acc, confusion(5x5, 行=真实/列=预测), train_samples,
-              per_class, epochs, trained_s}。
+        holdout_idx: 外部留出集下标（公开集 test / 人工留出），这些样本既不进训练
+                     也不进随机验证切分，只用于 train() 里计算纯留出评估。
+        early_stop: 以验证集的 balanced_acc + macro_f1（而不是被多数类刷高的
+                    accuracy）做早停，并回滚到历史最优权重，避免过拟合伪标签。
+        返回 {val_acc, balanced_acc, macro_f1, majority_baseline, confusion,
+              train_samples, per_class, epochs, trained_s, val_idx, holdout_idx}。
         """
         t0 = time.perf_counter()
         X = np.asarray(X, dtype=np.float64)
@@ -175,10 +245,16 @@ class ExpressionHead:
         rng = np.random.default_rng(seed)
         self._init_params(rng)
 
+        # 外部留出集（纯人工 / 公开集 test）完全隔离，不参与训练与随机切分
+        holdout = np.array(sorted({int(i) for i in (holdout_idx or [])
+                                   if 0 <= int(i) < n}), dtype=np.int64)
+        holdout_set = set(holdout.tolist())
+        pool = np.array([i for i in range(n) if i not in holdout_set], dtype=np.int64)
+
         # 分层随机切分验证集（每个类别按比例取验证样本，至少留 1 条训练）
         tr, va = [], []
         for k in range(self.OUT_DIM):
-            idx = np.where(y_idx == k)[0]
+            idx = pool[np.where(y_idx[pool] == k)[0]]
             rng.shuffle(idx)
             n_va = int(round(len(idx) * val_split))
             n_va = max(0, min(len(idx) - 1, n_va)) if len(idx) >= 2 else 0
@@ -186,6 +262,13 @@ class ExpressionHead:
             tr.extend(idx[n_va:].tolist())
         tr = np.array(sorted(tr), dtype=np.int64)
         va = np.array(sorted(va), dtype=np.int64)
+
+        # 输入标准化：只用训练池拟合（不碰验证集与外部留出），std 下限防恒 0 维度。
+        # 公开集与规则原型的特征尺度差异大，标准化后 Adam 更易收敛；旧权重无此
+        # 参数时 _norm 原样返回，同一批留出数据上的前后对比才公平。
+        Xtr = X[tr]
+        self.mu = Xtr.mean(axis=0)
+        self.sigma = np.maximum(Xtr.std(axis=0), 1e-3)
 
         # 类别权重：逆频率归一化（缺失类别权重置 0，不会参与目标）
         counts = np.bincount(y_idx[tr], minlength=self.OUT_DIM).astype(np.float64)
@@ -201,66 +284,83 @@ class ExpressionHead:
 
         params = [self.W1, self.b1, self.W2, self.b2]
         opt = _Adam(params, lr=lr)
-        Xt = X[tr]
-        for _ in range(int(epochs)):
+        Xt = X[tr]                 # 前向用原始 X（_forward 内部标准化）
+        Xtn = self._norm(Xt)       # dW1 的梯度输入必须与前向一致
+        yv = y_idx[va]
+        best_snapshot, best_score, bad, used_epochs = None, -1.0, 0, 0
+        for ep in range(int(epochs)):
             h, p = self._forward(Xt)
             dz2 = (p - T) * (w / w_sum)[:, None]           # 加权交叉熵梯度
             dW2 = h.T @ dz2
             db2 = dz2.sum(axis=0)
             dh = dz2 @ self.W2.T
             dz1 = dh * (1.0 - h * h)                       # tanh 导数
-            dW1 = Xt.T @ dz1
+            dW1 = Xtn.T @ dz1
             db1 = dz1.sum(axis=0)
             opt.step([dW1, db1, dW2, db2])
+            used_epochs = ep + 1
+            if early_stop and len(va):
+                _, pv = self._forward(X[va])
+                m = _classification_metrics(pv.argmax(axis=1), yv)
+                score = (m or {}).get("balanced_acc", 0.0) + (m or {}).get("macro_f1", 0.0)
+                if score > best_score + 1e-4:
+                    best_score, bad = score, 0
+                    best_snapshot = [q.copy() for q in params]
+                else:
+                    bad += 1
+                    if bad >= int(patience) and ep >= 39:
+                        break
+        if best_snapshot is not None:
+            for q, snap in zip(params, best_snapshot):
+                q[...] = snap   # 原地回滚（_Adam 仍持有同一批数组引用）
 
-        # 验证集评估
-        confusion = [[0] * self.OUT_DIM for _ in range(self.OUT_DIM)]
-        val_acc = None
-        if len(va):
-            _, pv = self._forward(X[va])
-            pred = pv.argmax(axis=1)
-            true = y_idx[va]
-            for t, q in zip(true.tolist(), pred.tolist()):
-                confusion[int(t)][int(q)] += 1
-            val_acc = round(float((pred == true).mean()), 4)
-        per_class = {}
-        for k, name in enumerate(LABELS):
-            row = confusion[k]
-            tot = sum(row)
-            if tot:
-                per_class[name] = {"n": tot, "acc": round(row[k] / tot, 4)}
-
+        # 验证集评估：accuracy 之外补齐平衡准确率 / 宏 F1 / 多数类基线
+        val_metrics = _classification_metrics(
+            self._forward(X[va])[1].argmax(axis=1), yv) if len(va) else None
+        confusion = (val_metrics or {}).get("confusion") or [
+            [0] * self.OUT_DIM for _ in range(self.OUT_DIM)]
         metrics = {
-            "val_acc": val_acc,
+            "val_acc": (val_metrics or {}).get("accuracy"),
+            "balanced_acc": (val_metrics or {}).get("balanced_acc"),
+            "macro_f1": (val_metrics or {}).get("macro_f1"),
+            "majority_baseline": (val_metrics or {}).get("majority_baseline"),
             "confusion": confusion,
             "train_samples": int(n_tr),
-            "per_class": per_class,
-            "epochs": int(epochs),
+            "per_class": (val_metrics or {}).get("per_class") or {},
+            "epochs": int(used_epochs),
             "trained_s": round(time.perf_counter() - t0, 3),
             "val_idx": va.tolist(),
+            "holdout_idx": holdout.tolist(),
         }
         self.meta = dict(metrics)
         return metrics
 
     # ---------------- 序列化 ----------------
     def to_json(self):
-        """导出为可 JSON 序列化的 dict（权重 + meta）。"""
-        return {
+        """导出为可 JSON 序列化的 dict（权重 + 标准化参数 + meta）。"""
+        out = {
             "w1": self.W1.tolist(),
             "b1": self.b1.tolist(),
             "w2": self.W2.tolist(),
             "b2": self.b2.tolist(),
             "meta": self.meta,
         }
+        if self.mu is not None and self.sigma is not None:
+            out["mu"] = np.asarray(self.mu).tolist()
+            out["sigma"] = np.asarray(self.sigma).tolist()
+        return out
 
     @classmethod
     def from_json(cls, d):
-        """从 to_json() 的 dict 还原（权重形状以数据为准）。"""
+        """从 to_json() 的 dict 还原（旧权重无 mu/sigma 时保持 None，行为向后兼容）。"""
         head = cls()
         head.W1 = np.asarray(d["w1"], dtype=np.float64)
         head.b1 = np.asarray(d["b1"], dtype=np.float64)
         head.W2 = np.asarray(d["w2"], dtype=np.float64)
         head.b2 = np.asarray(d["b2"], dtype=np.float64)
+        if d.get("mu") is not None and d.get("sigma") is not None:
+            head.mu = np.asarray(d["mu"], dtype=np.float64)
+            head.sigma = np.asarray(d["sigma"], dtype=np.float64)
         head.meta = dict(d.get("meta") or {})
         return head
 
@@ -450,44 +550,112 @@ _SRC_WEIGHTS = {"human": 3.0, "rule": 1.0, "distill": 0.6}
 
 
 def _confusion_subset(head, X, y, idxs, labels=LABELS):
-    """在给定样本子集上计算混淆矩阵（行=真实，列=预测）与准确率。"""
+    """在给定样本子集上计算混淆矩阵与 accuracy / balanced_acc / macro_f1。"""
     if not len(idxs):
         return None
     Xa = np.asarray([X[i] for i in idxs], dtype=np.float64)
-    ya = [y[i] for i in idxs]
+    y_idx = [labels.index(str(y[i])) for i in idxs]
     pred = head.predict_proba(Xa).argmax(axis=1)
-    cm = [[0] * len(labels) for _ in labels]
-    correct = 0
-    for t, p in zip(ya, pred.tolist()):
-        cm[labels.index(str(t))][int(p)] += 1
-        if labels.index(str(t)) == int(p):
-            correct += 1
-    return {"n": len(idxs), "accuracy": round(correct / len(idxs), 4), "confusion": cm}
+    m = _classification_metrics(pred, y_idx, n_cls=len(labels), labels=labels)
+    if m is None:
+        return None
+    m["labels"] = list(labels)
+    return m
 
 
-def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=20261020):
-    """汇总蒸馏样本与样本库（rule/human）训练分类头，写回 HEAD_PATH。
+def load_public(path=None):
+    """读取公开集 JSONL（弱监督情绪标签 -> 本项目 5 类），坏行容错跳过。
 
-    总样本量 >= min_samples 才训练；成功返回 meta dict，样本不足返回 None。
-
-    meta 中同时给出两组验证结果，便于区分"规则自洽性"与"真实泛化能力"：
-        distill  蒸馏样本上的留出集结果（验证网络能复现规则口径）
-        real     真实采集样本（规则采样 + 人工标注）上的留出集结果
+    每行含 x[12]、emotion、split、clip_id。emotion 既接受字符串（HF rows API
+    返回的 emotion_label），也接受 0..6 的整数 id。映射见 PUBLIC_EMOTION_MAP。
     """
-    X, y, sw = [], [], []
-    real_pos = []
-    human_pos = []
-    used_distill = False
-    used_store = False
+    p = Path(path) if path is not None else Path(PUBLIC_PATH)
+    out = []
+    try:
+        with open(p, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                    x = [float(v) for v in rec["x"]]
+                    if len(x) != len(FEATURE_KEYS):
+                        continue
+                    emo = rec.get("emotion", rec.get("emotion_label"))
+                    if isinstance(emo, bool):
+                        continue
+                    if isinstance(emo, int):
+                        emo = PUBLIC_EMOTION_IDS[emo] if 0 <= emo < len(PUBLIC_EMOTION_IDS) else str(emo)
+                    elif isinstance(emo, str) and emo.strip().isdigit():
+                        j = int(emo.strip())
+                        emo = PUBLIC_EMOTION_IDS[j] if 0 <= j < len(PUBLIC_EMOTION_IDS) else emo
+                    label = PUBLIC_EMOTION_MAP.get(str(emo).strip().lower())
+                    if label not in LABELS:
+                        continue
+                    out.append({
+                        "x": x,
+                        "label": label,
+                        "emotion": str(emo),
+                        "split": str(rec.get("split") or ""),
+                        "clip_id": str(rec.get("clip_id") or rec.get("source") or len(out)),
+                    })
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return out
+
+
+def _capped_local_records(records, cap=RULE_CAP_PER_CLASS):
+    """规则伪标注按类封顶（保留每类最新的 cap 条），人工标注全部保留。
+
+    旧版 27655 条 neutral 规则样本由同一套规则自生成，会把少数类淹没；
+    封顶后既减少循环自证，也让类别逆频率权重真正起作用。
+    """
+    humans, rules = [], []
+    for rec in records:
+        (humans if rec.get("src") == "human" else rules).append(rec)
+    kept, per_class = [], {}
+    for rec in reversed(rules):
+        l = rec["label"]
+        if per_class.get(l, 0) >= int(cap):
+            continue
+        per_class[l] = per_class.get(l, 0) + 1
+        kept.append(rec)
+    kept.reverse()
+    return humans + kept, len(rules) - len(kept)
+
+
+def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=20261020,
+          use_public=True, public_path=None):
+    """汇总蒸馏 + 本地样本 + 公开集（非商用研究用）训练分类头，写回 HEAD_PATH。
+
+    三组评估口径（都给出 accuracy / balanced_acc / macro_f1 / 多数类基线）：
+        distill_eval  蒸馏样本随机留出 —— 只说明能复现规则口径
+        real_eval     本地样本随机留出（含规则伪标签，旧口径，用于前后 ablation）
+        human_eval    纯人工标注分层留出，训练期完全隔离 —— 最可信的本地信号
+        public_eval   公开集 validation/test 全部留出 —— 跨人跨场次的外部信号
+
+    store=None 时不加载任何外部样本（单测用来验证纯蒸馏冷启动）。
+    """
+    X, y, sw, tags = [], [], [], []
+    real_pos, human_pos, public_pos = [], [], []
+    used_distill = used_store = used_public = False
+    rule_dropped = 0
+
     if use_distill:
         dx, dy = bootstrap_distill()
         if dy:
             X.extend(dx)
             y.extend(dy)
             sw.extend([_SRC_WEIGHTS["distill"]] * len(dy))
+            tags.extend(["distill"] * len(dy))
             used_distill = True
+
     if store is not None:
-        for rec in store.load():
+        local, rule_dropped = _capped_local_records(store.load())
+        for rec in local:
             pos = len(X)
             real_pos.append(pos)
             if rec.get("src") == "human":
@@ -495,38 +663,87 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
             X.append(rec["x"])
             y.append(rec["label"])
             sw.append(_SRC_WEIGHTS.get(rec["src"], 1.0))
+            tags.append(rec["src"])
             used_store = True
+
+    # 公开集：train split 每个 clip 只取 1 帧进训练池（避免同 clip 近重复帧
+    # 在训练/验证间泄漏）；validation/test 全部作为外部留出集。
+    public_holdout = []
+    human_holdout = []
+    public_clip_seen = set()
+    if use_public and store is not None:
+        for rec in load_public(public_path):
+            is_holdout = rec["split"] != "train"
+            if not is_holdout:
+                if rec["clip_id"] in public_clip_seen:
+                    continue
+                public_clip_seen.add(rec["clip_id"])
+            pos = len(X)
+            X.append(rec["x"])
+            y.append(rec["label"])
+            sw.append(1.2)          # 弱监督代理标签，权重高于蒸馏但低于人工
+            tags.append("public")
+            public_pos.append(pos)
+            if is_holdout:
+                public_holdout.append(pos)
+            used_public = True
+
     if len(X) < int(min_samples):
         return None
 
+    # 纯人工标注分层留出（每类最多 20%，至少 1 条；样本数少时全部保留作评估）
+    rng = np.random.default_rng(seed)
+    by_label = {}
+    for pos in human_pos:
+        by_label.setdefault(y[pos], []).append(pos)
+    for label, idxs in by_label.items():
+        idxs = sorted(idxs)
+        rng.shuffle(idxs)
+        n_keep = min(len(idxs), max(1, int(round(len(idxs) * 0.2))))
+        human_holdout.extend(idxs[:n_keep])
+    holdout_idx = sorted(set(public_holdout) | set(human_holdout))
+
     head = ExpressionHead(seed=seed)
-    metrics = head.fit(X, y, sw, epochs=epochs, seed=seed)
+    metrics = head.fit(X, y, sw, epochs=epochs, seed=seed, holdout_idx=holdout_idx)
     val_idx = list(metrics.get("val_idx") or [])
-    real_set = set(real_pos)
-    distill_eval = _confusion_subset(head, X, y, [i for i in val_idx if i not in real_set])
-    real_eval = _confusion_subset(head, X, y, [i for i in val_idx if i in real_set])
-    human_set = set(human_pos)
-    human_eval = _confusion_subset(head, X, y, [i for i in val_idx if i in human_set])
-    if used_distill and used_store:
+    distill_eval = _confusion_subset(
+        head, X, y, [i for i in val_idx if tags[i] == "distill"])
+    real_eval = _confusion_subset(
+        head, X, y, [i for i in val_idx if tags[i] in ("rule", "human")])
+    human_eval = _confusion_subset(head, X, y, human_holdout)
+    public_eval = _confusion_subset(head, X, y, public_holdout)
+
+    if used_distill and (used_store or used_public):
         source = "mixed"
     elif used_distill:
         source = "distill"
+    elif used_public:
+        source = "public"
     else:
         source = "samples"
     meta = {
         "source": source,
         "samples": len(X),
         "real_samples": len(real_pos),
-        "human_samples": sum(1 for r in (store.load() if store is not None else [])
-                             if r.get("src") == "human"),
+        "human_samples": len(human_pos),
+        "public_samples": len(public_pos),
+        "public_train_clips": len(public_clip_seen),
+        "rule_dropped": rule_dropped,
+        "rule_cap_per_class": RULE_CAP_PER_CLASS,
+        "public_dataset": "myned-ai/audio2face-mediapipe-arkit-teacher (CC-BY-NC-4.0)",
         "per_class": metrics["per_class"],
         "val_acc": metrics["val_acc"],
+        "balanced_acc": metrics["balanced_acc"],
+        "macro_f1": metrics["macro_f1"],
+        "majority_baseline": metrics["majority_baseline"],
         "confusion": metrics["confusion"],
+        "epochs": metrics["epochs"],
         "distill_eval": distill_eval,
         "real_eval": real_eval,
-        # Actual holdout labels are separated from the much larger rule-labeled
-        # local stream; otherwise a mixed accuracy can hide human-label regressions.
+        # 纯人工标注留出：训练期完全隔离，n>=10 时前端单列展示
         "human_eval": human_eval,
+        # 公开集外部留出：跨人跨场次，含弱监督代理标签
+        "public_eval": public_eval,
         "trained_at": int(time.time()),
         "feature_keys": list(FEATURE_KEYS),
         "labels": list(LABELS),

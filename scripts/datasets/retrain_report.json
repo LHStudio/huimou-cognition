@@ -1,0 +1,437 @@
+{
+  "generated_at": 1794295982,
+  "public_dataset": "myned-ai/audio2face-mediapipe-arkit-teacher (CC-BY-NC-4.0)",
+  "public_samples": 778,
+  "public_train_clips": 98,
+  "public_holdout_frames": 680,
+  "rule_cap_per_class": 800,
+  "rule_dropped": 26964,
+  "baseline": {
+    "reported_val_acc": 0.6455,
+    "real_eval_ablation": {
+      "n": 7007,
+      "accuracy": 0.6384,
+      "balanced_acc": 0.5719,
+      "macro_f1": 0.3614,
+      "majority_baseline": 0.9559
+    },
+    "public_eval_external": {
+      "n": 680,
+      "accuracy": 0.2632,
+      "balanced_acc": 0.2892,
+      "macro_f1": 0.2562,
+      "majority_baseline": 0.2897,
+      "per_class": {
+        "neutral": {
+          "n": 95,
+          "acc": 0.4105,
+          "precision": 0.1322,
+          "f1": 0.2
+        },
+        "thinking": {
+          "n": 195,
+          "acc": 0.1487,
+          "precision": 0.1895,
+          "f1": 0.1667
+        },
+        "confused": {
+          "n": 197,
+          "acc": 0.2437,
+          "precision": 0.6,
+          "f1": 0.3466
+        },
+        "bored": {
+          "n": 95,
+          "acc": 0.0105,
+          "precision": 0.04,
+          "f1": 0.0167
+        },
+        "happy": {
+          "n": 98,
+          "acc": 0.6327,
+          "precision": 0.4882,
+          "f1": 0.5511
+        }
+      },
+      "confusion": [
+        [
+          39,
+          29,
+          19,
+          3,
+          5
+        ],
+        [
+          139,
+          29,
+          6,
+          5,
+          16
+        ],
+        [
+          39,
+          66,
+          48,
+          10,
+          34
+        ],
+        [
+          59,
+          19,
+          6,
+          1,
+          10
+        ],
+        [
+          19,
+          10,
+          1,
+          6,
+          62
+        ]
+      ]
+    }
+  },
+  "new": {
+    "source": "mixed",
+    "samples": 3992,
+    "real_samples": 1914,
+    "human_samples": 286,
+    "epochs": 124,
+    "val_acc": 0.8575,
+    "balanced_acc": 0.8624,
+    "macro_f1": 0.8315,
+    "majority_baseline": 0.3415,
+    "human_eval": {
+      "n": 58,
+      "accuracy": 0.5862,
+      "balanced_acc": 0.5925,
+      "macro_f1": 0.5903,
+      "majority_baseline": 0.2931,
+      "per_class": {
+        "neutral": {
+          "n": 9,
+          "acc": 0.6667,
+          "precision": 0.4,
+          "f1": 0.5
+        },
+        "thinking": {
+          "n": 14,
+          "acc": 0.7143,
+          "precision": 0.5556,
+          "f1": 0.625
+        },
+        "confused": {
+          "n": 17,
+          "acc": 0.4706,
+          "precision": 0.6667,
+          "f1": 0.5517
+        },
+        "bored": {
+          "n": 9,
+          "acc": 0.3333,
+          "precision": 0.5,
+          "f1": 0.4
+        },
+        "happy": {
+          "n": 9,
+          "acc": 0.7778,
+          "precision": 1.0,
+          "f1": 0.875
+        }
+      },
+      "confusion": [
+        [
+          6,
+          1,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          10,
+          2,
+          0,
+          0
+        ],
+        [
+          2,
+          4,
+          8,
+          3,
+          0
+        ],
+        [
+          5,
+          1,
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          7
+        ]
+      ],
+      "labels": [
+        "neutral",
+        "thinking",
+        "confused",
+        "bored",
+        "happy"
+      ]
+    },
+    "public_eval": {
+      "n": 680,
+      "accuracy": 0.3412,
+      "balanced_acc": 0.34,
+      "macro_f1": 0.3154,
+      "majority_baseline": 0.2897,
+      "per_class": {
+        "neutral": {
+          "n": 95,
+          "acc": 0.3684,
+          "precision": 0.1411,
+          "f1": 0.2041
+        },
+        "thinking": {
+          "n": 195,
+          "acc": 0.2462,
+          "precision": 0.381,
+          "f1": 0.2991
+        },
+        "confused": {
+          "n": 197,
+          "acc": 0.4315,
+          "precision": 0.5822,
+          "f1": 0.4956
+        },
+        "bored": {
+          "n": 95,
+          "acc": 0.0211,
+          "precision": 0.0645,
+          "f1": 0.0317
+        },
+        "happy": {
+          "n": 98,
+          "acc": 0.6327,
+          "precision": 0.4806,
+          "f1": 0.5463
+        }
+      },
+      "confusion": [
+        [
+          35,
+          20,
+          27,
+          5,
+          8
+        ],
+        [
+          102,
+          48,
+          13,
+          8,
+          24
+        ],
+        [
+          38,
+          36,
+          85,
+          10,
+          28
+        ],
+        [
+          55,
+          16,
+          15,
+          2,
+          7
+        ],
+        [
+          18,
+          6,
+          6,
+          6,
+          62
+        ]
+      ],
+      "labels": [
+        "neutral",
+        "thinking",
+        "confused",
+        "bored",
+        "happy"
+      ]
+    },
+    "real_eval_ablation": {
+      "n": 461,
+      "accuracy": 0.8134,
+      "balanced_acc": 0.6022,
+      "macro_f1": 0.509,
+      "majority_baseline": 0.4555,
+      "per_class": {
+        "neutral": {
+          "n": 210,
+          "acc": 0.7095,
+          "precision": 0.949,
+          "f1": 0.812
+        },
+        "thinking": {
+          "n": 11,
+          "acc": 0.6364,
+          "precision": 0.1842,
+          "f1": 0.2857
+        },
+        "confused": {
+          "n": 27,
+          "acc": 0.7037,
+          "precision": 0.3519,
+          "f1": 0.4691
+        },
+        "bored": {
+          "n": 5,
+          "acc": 0.0,
+          "precision": 0.0,
+          "f1": 0.0
+        },
+        "happy": {
+          "n": 208,
+          "acc": 0.9615,
+          "precision": 0.995,
+          "f1": 0.978
+        }
+      },
+      "confusion": [
+        [
+          149,
+          27,
+          26,
+          8,
+          0
+        ],
+        [
+          1,
+          7,
+          2,
+          0,
+          1
+        ],
+        [
+          3,
+          3,
+          19,
+          2,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          6,
+          1,
+          200
+        ]
+      ],
+      "labels": [
+        "neutral",
+        "thinking",
+        "confused",
+        "bored",
+        "happy"
+      ]
+    },
+    "public_eval_external": {
+      "n": 680,
+      "accuracy": 0.3412,
+      "balanced_acc": 0.34,
+      "macro_f1": 0.3154,
+      "majority_baseline": 0.2897,
+      "per_class": {
+        "neutral": {
+          "n": 95,
+          "acc": 0.3684,
+          "precision": 0.1411,
+          "f1": 0.2041
+        },
+        "thinking": {
+          "n": 195,
+          "acc": 0.2462,
+          "precision": 0.381,
+          "f1": 0.2991
+        },
+        "confused": {
+          "n": 197,
+          "acc": 0.4315,
+          "precision": 0.5822,
+          "f1": 0.4956
+        },
+        "bored": {
+          "n": 95,
+          "acc": 0.0211,
+          "precision": 0.0645,
+          "f1": 0.0317
+        },
+        "happy": {
+          "n": 98,
+          "acc": 0.6327,
+          "precision": 0.4806,
+          "f1": 0.5463
+        }
+      },
+      "confusion": [
+        [
+          35,
+          20,
+          27,
+          5,
+          8
+        ],
+        [
+          102,
+          48,
+          13,
+          8,
+          24
+        ],
+        [
+          38,
+          36,
+          85,
+          10,
+          28
+        ],
+        [
+          55,
+          16,
+          15,
+          2,
+          7
+        ],
+        [
+          18,
+          6,
+          6,
+          6,
+          62
+        ]
+      ]
+    }
+  },
+  "external_delta": {
+    "accuracy": 0.078,
+    "balanced_acc": 0.0508,
+    "macro_f1": 0.0592
+  },
+  "elapsed_s": 0.97
+}

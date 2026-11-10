@@ -34,6 +34,93 @@ const numOr = (v, dflt) => {
 
 const q = (id) => document.getElementById(id)
 
+// ---- 页首「训练进度」卡：两套模型各一行 ----
+// 状态机：idle(样本积累进度) / busy(条纹流动+已用秒数) / done(满格✔+结果) / error(红条)
+const tpState = {}
+function tpSet(model, state, chipText, text, pct) {
+  const fill = q(`tpFill${model}`)
+  const chip = q(`tpChip${model}`)
+  const txt = q(`tpText${model}`)
+  if (!fill || !chip || !txt) return
+  if (tpState[model]?.timer) { clearInterval(tpState[model].timer); tpState[model].timer = null }
+  const suffix = state === 'busy' ? ' is-busy' : state === 'done' ? ' is-done' : state === 'error' ? ' is-error' : ''
+  fill.className = `tp-fill${suffix}`
+  chip.className = `tp-chip${suffix}`
+  chip.textContent = chipText
+  txt.textContent = text
+  fill.style.width = `${Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1)}%`
+  tpState[model] = { state }
+}
+function tpBusy(model, name) {
+  const startedAt = Date.now()
+  tpSet(model, 'busy', '训练中', `${name}正在训练，已用 0 秒…`, 8)
+  const timer = setInterval(() => {
+    const sec = Math.floor((Date.now() - startedAt) / 1000)
+    // 后端是一次性 POST、没有百分比回报，用渐近动画：随时间逼近 95%，绝不假装完成
+    const pct = 95 * (1 - Math.exp(-sec / 25))
+    const fill = q(`tpFill${model}`)
+    const txt = q(`tpText${model}`)
+    if (fill) fill.style.width = `${pct.toFixed(1)}%`
+    if (txt) txt.textContent = `${name}正在训练，已用 ${sec} 秒；完成后此条自动满格并显示结果，请勿关闭页面。`
+  }, 500)
+  tpState[model] = { state: 'busy', timer }
+}
+function tpDone(model, text) {
+  const d = new Date()
+  tpSet(model, 'done', `✔ 训练完成 ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`, text, 100)
+}
+function tpError(model, text) {
+  tpSet(model, 'error', '✖ 训练失败', text, 100)
+}
+
+// 每次模型卡片刷新后同步两条进度行的“静息态”（不打断进行中的 busy 动画）
+function renderTrainRows(data) {
+  // -- 分心预测模型行 --
+  if (tpState.Distraction?.state !== 'busy') {
+    const nSamples = Math.trunc(toNum(data.samples))
+    const minN = Math.trunc(numOr(data.min_samples, 60))
+    if (data.training) {
+      tpSet('Distraction', 'busy', '后台自动重训中', '会话结束后自动增量重训进行中；本页面会自动刷新到训练完成。', 60)
+    } else if (data.trained) {
+      tpSet('Distraction', 'done', '✔ 已训练',
+        `更新于 ${data.updated_at ? fmtTsLocal(data.updated_at) : '--'} · 训练样本 ${nSamples} 条 · `
+        + `训练集准确率 ${isNum(data.accuracy) ? pct1(data.accuracy) : '--'}（分心模型口径，不与表情识别率比较）`, 100)
+    } else {
+      tpSet('Distraction', 'idle', '样本积累中',
+        `样本进度 ${nSamples} / ${minN} 条；攒够后会话结束自动增量训练，当前条显示积累进度。`,
+        minN > 0 ? (nSamples / minN) * 100 : 0)
+    }
+  }
+  // -- 表情分类模型行 --
+  if (tpState.Expression?.state !== 'busy') {
+    const eh = data.expression_head || {}
+    const byLabel = eh.human_by_label || {}
+    const humanCount = Object.values(byLabel).reduce((s, n) => s + (Number(n) || 0), 0)
+    const covered = Object.values(byLabel).filter((n) => Number(n) > 0).length
+    const trained = Boolean(eh.source) || isNum(eh.val_acc)
+    if (trained) {
+      const humanEval = eh.human_eval || {}
+      const publicEval = eh.public_eval || {}
+      const showAcc = Number(humanEval.n) >= 10 && isNum(humanEval.accuracy) ? humanEval
+        : (Number(publicEval.n) >= 10 && isNum(publicEval.accuracy) ? publicEval : null)
+      const accTxt = showAcc ? pct1(showAcc.accuracy) : (isNum(eh.val_acc) ? pct1(eh.val_acc) : '--')
+      const accSrc = showAcc ? (showAcc === humanEval ? '人工留出' : '公开集外部留出') : '随机验证集'
+      // 宏平均 F1 必须与准确率来自同一评估集，避免同页两个「宏平均 F1」打架
+      const f1Val = showAcc ? showAcc.macro_f1 : eh.macro_f1
+      const f1Txt = isNum(f1Val) ? pct1(f1Val) : '--'
+      const srcLabel = ({ distill: '规则蒸馏冷启动', mixed: '规则蒸馏 + 本地样本 + 公开集', public: '公开集 + 本地样本', samples: '本地样本' })[String(eh.source || '')]
+        || (eh.source ? '本地权重' : '--')
+      tpSet('Expression', 'done', '✔ 已训练',
+        `权重来源：${srcLabel} · 人工标注 ${humanCount} 条 · ${accSrc}：准确率 ${accTxt} / 宏平均 F1 ${f1Txt}（表情模型口径，不与分心模型准确率比较）`, 100)
+    } else {
+      const gatePct = (Math.min(humanCount, 5) / 5) * 50 + (Math.min(covered, 2) / 2) * 50
+      tpSet('Expression', 'idle', '未训练（样本不足）',
+        `人工标注 ${humanCount}/5 条 · 覆盖表情 ${covered}/2 类；满足后点右列「用人工样本训练」，当前条显示训练门槛进度。`,
+        gatePct)
+    }
+  }
+}
+
 const fmtTsLocal = (sec) => {
   const d = new Date(Number(sec) * 1000)
   if (Number.isNaN(d.getTime())) return '--'
@@ -128,7 +215,7 @@ const distractionHtml = (data) => {
 </section>`
 }
 
-const ehHtml = (data) => {
+const ehParts = (data) => {
   const eh = data.expression_head || {}
   const labels = ['neutral', 'thinking', 'confused', 'bored', 'happy']
   const ehCn = { neutral: '中性', thinking: '思索', confused: '困惑', bored: '无聊', happy: '愉悦' }
@@ -137,7 +224,7 @@ const ehHtml = (data) => {
   const coveredLabels = labels.filter((label) => Number(humanByLabel[label]) > 0).length
   const canTrainFromHuman = humanCount >= 5 && coveredLabels >= 2
   const sourceCode = String(eh.source || '')
-  const sourceLabel = ({ distill: '规则蒸馏冷启动', mixed: '规则蒸馏 + 本地样本', samples: '本地样本' })[sourceCode]
+  const sourceLabel = ({ distill: '规则蒸馏冷启动', mixed: '规则蒸馏 + 本地样本 + 公开集', public: '公开集 + 本地样本', samples: '本地样本' })[sourceCode]
     || (sourceCode ? '本地权重' : '尚无训练权重')
   const labelButtons = labels.map((label) => `<button type="button" class="expr-label-btn"
       data-expr-label="${label}" aria-pressed="false">${ehCn[label] ?? label}</button>`).join('')
@@ -145,13 +232,21 @@ const ehHtml = (data) => {
       <b id="exprCount_${label}">${Math.max(0, Number(humanByLabel[label]) || 0)}</b></span>`).join('')
   const realEval = eh.real_eval || {}
   const humanEval = eh.human_eval || {}
+  const publicEval = eh.public_eval || {}
   const disEval = eh.distill_eval || {}
   const hasHumanEval = Number(humanEval.n) >= 10 && Array.isArray(humanEval.confusion)
-  const visibleEval = hasHumanEval ? humanEval : realEval
+  const hasPublicEval = Number(publicEval.n) >= 10 && Array.isArray(publicEval.confusion)
+  // 评估口径优先级：纯人工留出 > 公开集外部留出 > 本地混合留出（旧口径）> 蒸馏自洽
+  const evalTier = hasHumanEval ? 'human'
+    : hasPublicEval ? 'public'
+      : (Array.isArray(realEval.confusion) ? 'real' : 'distill')
+  const visibleEval = ({ human: humanEval, public: publicEval, real: realEval, distill: disEval })[evalTier]
   const realCm = visibleEval.confusion || null
   const distillCm = disEval.confusion || eh.confusion || null
   const cm = realCm || distillCm
-  const cmTitle = hasHumanEval ? '人工留出标签 / 预测' : (realCm ? '本地混合标签 / 预测' : '蒸馏合成标签 / 预测')
+  const cmTitle = ({ human: '纯人工留出标签 / 预测',
+    public: '公开集外部留出 / 预测（弱监督代理标签）',
+    real: '本地混合标签 / 预测', distill: '蒸馏合成标签 / 预测' })[evalTier]
 
   let ehRows = ''
   if (cm) {
@@ -192,19 +287,33 @@ const ehHtml = (data) => {
   } else {
     ehTable = "<p class='hint'>混淆矩阵：尚未积累真实样本（摄像头模式使用一段时间后自动出现）。</p>"
   }
+  const p1 = (v) => (isNum(v) ? pct1(v) : '--')
   const displayAcc = visibleEval.accuracy ?? disEval.accuracy ?? eh.val_acc
-  const vaAcc = isNum(displayAcc) ? pct1(displayAcc) : '--'
-  const accuracyLabel = hasHumanEval ? '人工标签留出准确率' : realCm ? '本地混合留出准确率' : distillCm ? '蒸馏自洽准确率' : '留出集准确率'
+  const vaAcc = p1(displayAcc)
+  const evalName = ({ human: '纯人工标注留出', public: '公开集外部留出',
+    real: '本地混合留出', distill: '蒸馏自洽留出' })[evalTier]
+  const accuracyLabel = `表情模型 · ${evalName}准确率`
   const evalRows = (visibleEval.confusion || []).map((row) => row.reduce((sum, value) => sum + (Number(value) || 0), 0))
   const evalN = evalRows.reduce((sum, value) => sum + value, 0)
-  const majorityBaseline = evalN ? Math.max(...evalRows) / evalN : null
-  const evaluationCaution = realCm && !hasHumanEval
-    ? `<p class="hint" style="color:var(--warn)">⚠ 当前 ${visibleEval.n ?? evalN} 条准确率留出样本混合了自动规则标签与人工标签，不是纯人工测试集。多数类基线 ${majorityBaseline == null ? '--' : pct1(majorityBaseline)}；人工标签留出仅 ${humanEval.n ?? 0} 条（至少 10 条后单独显示），不要把这个混合准确率当成真实泛化准确率。</p>`
-    : (hasHumanEval
-        ? '<p class="hint">人工标签留出已单独统计，但当前仍按样本随机切分、未按录制场次隔离；请把它作为方向性信号，不等同于跨场次/跨人泛化。</p>'
-        : '')
+  const pickNum = (...vs) => {
+    for (const v of vs) if (isNum(v)) return Number(v)
+    return null
+  }
+  const majorityBaseline = pickNum(visibleEval.majority_baseline) ?? (evalN ? Math.max(...evalRows) / evalN : null)
+  const macroF1 = pickNum(visibleEval.macro_f1, eh.macro_f1)
+  const balancedAcc = pickNum(visibleEval.balanced_acc, eh.balanced_acc)
+  const qualityLabel = `表情模型 · 宏平均 F1（五类均衡）`
+  const qualityVal = p1(macroF1)
+  const qualitySub = `${evalName} ${visibleEval.n ?? evalN} 条 · 平衡准确率 ${p1(balancedAcc)}`
+  const evaluationCaution = evalTier === 'real'
+    ? `<p class="hint" style="color:var(--warn)">⚠ 当前 ${visibleEval.n ?? evalN} 条留出样本混合了自动规则伪标签与人工标签，不是纯人工测试集。多数类基线 ${p1(majorityBaseline)}；纯人工留出 ${humanEval.n ?? 0} 条、公开集外部留出 ${publicEval.n ?? 0} 条。不要把这个混合准确率当成真实泛化准确率。</p>`
+    : (evalTier === 'public'
+      ? '<p class="hint">公开集为 CREMA-D / SAVEE / RAVDESS 等演员表演片段的 MediaPipe 52 维 blendshape 序列，7 类基本情绪按弱监督规则映射到本项目的 5 类学习状态（不是人工标注的「困惑/无聊/思索」）。它按场次/演员整体留出，可作为跨人泛化的方向性信号，标签本身仍有噪声。</p>'
+      : (evalTier === 'human'
+        ? '<p class="hint">纯人工标注按类分层留出、训练期完全隔离，是当前最可信的本地信号；但它仍来自同一批录制会话，不等同于跨人泛化。</p>'
+        : '<p class="hint">蒸馏留出只说明模型能复现内置规则，不代表真实识别效果。</p>'))
   const disAcc = isNum(disEval.accuracy) ? pct1(disEval.accuracy) : '--'
-  return `<p class="hint">表情识别采用「规则公式 + 自训练分类头」双路融合（各占 50%）：
+  const workbench = `<p class="hint">表情识别采用「规则公式 + 自训练分类头」双路融合（各占 50%）：
 规则公式保证可解释与开箱即用，分类头从 12 维 blendshape 特征上学习，
 支持规则采样与人工标注的增量训练。</p>
 <section class="expr-workbench" aria-labelledby="exprWorkbenchTitle">
@@ -231,19 +340,29 @@ const ehHtml = (data) => {
       <p class="expr-workbench-status" id="exprWorkbenchStatus" role="status" aria-live="polite">准备就绪</p>
     </div>
   </div>
-</section>
-<div class="kpis" style="margin:12px 0">
+</section>`
+  const stats = `<div class="kpis" style="margin:12px 0">
   <div class="kpi"><div class="v">${sourceLabel}</div>
-    <div class="l">当前权重训练来源</div><div class="s">线上权重未加载公开集候选</div></div>
+    <div class="l">当前权重训练来源</div><div class="s">${eh.public_samples ? `含公开集 ${eh.public_samples} 帧 · ${eh.public_train_clips ?? 0} 段训练片段` : '尚未加载公开集样本'}</div></div>
   <div class="kpi"><div class="v">${eh.samples ?? 0}</div>
-    <div class="l">样本库条数</div><div class="s">其中人工标注 ${eh.human ?? 0} 条</div></div>
+    <div class="l">本地样本库条数</div><div class="s">人工标注 ${eh.human ?? 0} 条 · 规则伪标注按类封顶 ${eh.rule_cap_per_class ?? 800} 条（丢弃 ${eh.rule_dropped ?? 0}）</div></div>
   <div class="kpi"><div class="v">${vaAcc}</div>
-    <div class="l">${accuracyLabel}</div><div class="s">${realCm ? `${visibleEval.n ?? 0} 条留出样本 · 多数类基线 ${majorityBaseline == null ? '--' : pct1(majorityBaseline)}` : '只说明能复现规则，不代表真实泛化'}</div></div>
+    <div class="l">${accuracyLabel}</div><div class="s">${visibleEval.n ?? evalN} 条留出 · 多数类基线 ${p1(majorityBaseline)}</div></div>
+  <div class="kpi"><div class="v">${qualityVal}</div>
+    <div class="l">${qualityLabel}</div><div class="s">${qualitySub}</div></div>
 </div>
 ${evaluationCaution}${ehTable}
-<p class="legend">数据来源：冷启动样本由项目内置表情规则生成并自动打标，不是开源数据集；运行中还会写入本地规则样本，人工标签权重为 3（规则样本权重为 1）。
-蒸馏留出准确率 ${disAcc} 只反映模型复现规则的自洽性，不等于真实识别效果；本地留出集也可能含规则生成的伪标签，人工标注数量见上方。</p>`
+<p class="legend">数据来源：冷启动样本由项目内置表情规则生成并自动打标；运行中还会写入本地规则样本（按类封顶，避免同一套规则自证），人工标签权重为 3、规则样本权重为 1。
+本次训练另接入公开数据集 <b>${eh.public_dataset || 'myned-ai/audio2face-mediapipe-arkit-teacher（CC-BY-NC-4.0，非商用）'}</b> 的 MediaPipe 52 维 blendshape 序列，经同一 12 维特征抽取后作为弱监督代理标签，权重 1.2；公开集 validation/test 分卷按场次/演员整体留出，只用于外部评估，不参与训练与随机验证切分。
+蒸馏留出准确率 ${disAcc} 只反映模型复现规则的自洽性，不等于真实识别效果；<b>单一 accuracy 会被 neutral 多数类刷高</b>，所以本卡片同时给出宏平均 F1 与平衡准确率。<br>
+<b>关于「识别率对不上」：</b>页首 KPI 的「分心模型 · 训练集准确率」属于底部「模型分析合览」的分心预测模型（训练集回放口径），
+这里的「${accuracyLabel}」属于本通栏「表情模型评估（合览）」的表情分类模型（留出集口径）。两套模型、两种口径，表情这里数值更低是正常现象，二者不可直接比较；
+想看表情模型的真实水平，优先看纯人工标注留出（≥10 条后自动单列）与公开集外部留出，并以宏平均 F1 / 平衡准确率为主要质量指标。</p>`
+  return { workbench, stats }
 }
+
+const ehWorkbenchHtml = (data) => ehParts(data).workbench
+const ehStatsHtml = (data) => ehParts(data).stats
 
 function bindExpressionWorkbench(eh) {
   const labelButtons = [...document.querySelectorAll('[data-expr-label]')]
@@ -305,6 +424,7 @@ function bindExpressionWorkbench(eh) {
     if (!canTrain()) return
     busy = true
     updateActions()
+    tpBusy('Expression', '表情分类模型')
     const retainedImage = image.src
     const retainedMeta = frameMeta.textContent
     const startedAt = Date.now()
@@ -329,14 +449,23 @@ function bindExpressionWorkbench(eh) {
         latestMeta.textContent = retainedMeta
       }
       const humanEval = result.meta?.human_eval
+      const publicEval = result.meta?.public_eval
       const realEval = result.meta?.real_eval
-      const realResult = humanEval && Number(humanEval.n) >= 10 && Number.isFinite(Number(humanEval.accuracy))
-        ? `人工标注留出准确率 ${(Number(humanEval.accuracy) * 100).toFixed(1)}%（${humanEval.n} 条）`
-        : `人工标注留出样本不足 10 条；混合规则/人工留出 ${(Number(realEval?.accuracy || 0) * 100).toFixed(1)}%（${realEval?.n || 0} 条，仅供参考）`
+      const showAcc = humanEval && Number(humanEval.n) >= 10 && Number.isFinite(Number(humanEval.accuracy)) ? humanEval
+        : (publicEval && Number(publicEval.n) >= 10 && Number.isFinite(Number(publicEval.accuracy)) ? publicEval : null)
+      const accName = showAcc ? (showAcc === humanEval ? '人工标注' : '公开集外部') : '本地混合规则/人工'
+      const fallbackEval = showAcc || realEval || {}
+      // 准确率与宏平均 F1 必须取自同一评估集，避免同页/同句两个口径打架
+      const f1Val = Number.isFinite(Number(fallbackEval.macro_f1)) ? (Number(fallbackEval.macro_f1) * 100).toFixed(1) + '%' : '--'
+      const realResult = `${accName}留出：准确率 ${(Number(fallbackEval.accuracy || 0) * 100).toFixed(1)}%（${fallbackEval.n || 0} 条）`
+        + ` / 宏平均 F1 ${f1Val}`
+        + (showAcc ? '' : '；纯人工/公开集留出样本不足 10 条，仅供参考')
       const latestStatus = q('exprWorkbenchStatus')
-      if (latestStatus) latestStatus.textContent = `训练完成：纳入 ${result.meta?.human_samples ?? 0} 条人工样本；${realResult}。`
+      if (latestStatus) latestStatus.textContent = `训练完成：纳入 ${result.meta?.human_samples ?? 0} 条人工样本、${result.meta?.public_samples ?? 0} 帧公开集；${realResult}。`
+      tpDone('Expression', `纳入 ${result.meta?.human_samples ?? 0} 条人工样本 · ${result.meta?.public_samples ?? 0} 帧公开集 · ${realResult}。下方模型卡片已同步刷新。`)
     } catch (error) {
       setStatus(error.message || '训练失败，请稍后重试。', true)
+      tpError('Expression', error.message || '训练失败，请稍后重试。')
     } finally {
       clearInterval(progressTimer)
       busy = false
@@ -400,6 +529,7 @@ function bindDistractionWorkbench(data) {
     if (busy || trainBtn.disabled) return
     busy = true
     updateCounts()
+    tpBusy('Distraction', '分心预测模型')
     const startedAt = Date.now()
     setStatus('模型计算中：正在用会话标签与人工校正样本重训分心模型。')
     const progressTimer = setInterval(() => {
@@ -412,8 +542,10 @@ function bindDistractionWorkbench(data) {
       await loadCard()
       const refreshed = q('distractionWorkbenchStatus')
       if (refreshed) refreshed.textContent = `训练完成：共用 ${result.meta.samples} 个有效窗口，其中人工标签 ${result.meta.human_labels?.total ?? 0} 条。`
+      tpDone('Distraction', `共用 ${result.meta.samples} 个有效窗口训练，其中人工校正标签 ${result.meta.human_labels?.total ?? 0} 条。底部模型分析合览已同步刷新。`)
     } catch (error) {
       setStatus(error.message || '训练失败，请继续积累样本后重试。', true)
+      tpError('Distraction', error.message || '训练失败，请继续积累样本后重试。')
     } finally {
       clearInterval(progressTimer)
       busy = false
@@ -439,14 +571,14 @@ const render = (data) => {
   const posRate = isNum(data.pos_rate) ? pct0(data.pos_rate) : '--'
   q('kpisHost').innerHTML = [
     `<div class="kpi"><div class="v" style="font-size:19px">${srcLabel}</div>`
-      + `<div class="l">模型来源</div><div class="s">更新于 ${updatedTxt}</div></div>`,
+      + `<div class="l">分心模型 · 来源</div><div class="s">更新于 ${updatedTxt}</div></div>`,
     `<div class="kpi"><div class="v">${data.samples ?? 0}</div>`
-      + `<div class="l">训练样本数</div><div class="s">窗口 ${data.window_s}s · `
+      + `<div class="l">分心模型 · 训练样本数</div><div class="s">窗口 ${data.window_s}s · `
       + `正样本率 ${posRate}</div></div>`,
     `<div class="kpi"><div class="v">${accTxt}</div>`
-      + '<div class="l">训练集准确率</div><div class="s">训练后回放参考值</div></div>',
+      + '<div class="l">分心模型 · 训练集准确率</div><div class="s">训练后回放参考值 · 与表情识别率是两套模型，不可直接比较</div></div>',
     `<div class="kpi"><div class="v">${hitTxt}</div>`
-      + '<div class="l">近 7 天事件召回率</div><div class="s">'
+      + '<div class="l">分心模型 · 近 7 天事件召回率</div><div class="s">'
       + `${bt.hits ?? 0}/${bt.events ?? 0} 个分心事件被提前预警</div></div>`,
     `<div class="kpi"><div class="v">${pct0(warnThr)}</div>`
       + `<div class="l">预警风险阈值</div><div class="s">提前 ${hz} 秒预警</div></div>`,
@@ -545,14 +677,19 @@ const render = (data) => {
   // 工作原理
   q('feedbackHost').innerHTML = distractionHtml(data)
   bindDistractionWorkbench(data)
-  q('ehHost').innerHTML = ehHtml(data)
+  q('ehHost').innerHTML = ehWorkbenchHtml(data)
+  q('ehStatsHost').innerHTML = ehStatsHtml(data)
   bindExpressionWorkbench(data.expression_head || {})
   q('mWindow').textContent = String(data.window_s ?? '--')
   q('mHorizon').textContent = String(hz)
   q('mInterval').textContent = fmtG(numOr(data.interval_s, 2.0))
+
+  // 页首训练进度行（静息态同步；不打断点击训练触发的 busy 动画）
+  renderTrainRows(data)
 }
 
 // 失败不再静默：骨架占位之外给出可见错误与重试入口
+let trainPollTimer = null
 async function loadCard() {
   const box = document.getElementById('loadErr')
   try {
@@ -561,6 +698,10 @@ async function loadCard() {
     const data = await r.json()
     if (!data || typeof data !== 'object') throw new Error('返回格式异常')
     render(data)
+    // 后台自动重训中：每 5 秒轮询一次，直到 training 结束（进度条随刷新变为 ✔ 已训练）
+    if (data.training && !trainPollTimer) {
+      trainPollTimer = setTimeout(() => { trainPollTimer = null; loadCard() }, 5000)
+    }
     if (box) box.style.display = 'none'
   } catch (e) {
     if (!box) return
