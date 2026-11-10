@@ -218,6 +218,41 @@ def _probe_huimou(port, host="127.0.0.1"):
         return False
 
 
+def _probe_health_mode(port, host="127.0.0.1"):
+    """查占用端口的慧眸实例运行模式：True=演示 / False=摄像头 / None=探测失败。
+
+    用于识别「验证用 --demo 实例残留顶着默认端口、正常启动却被浏览器劫持成
+    演示数据流」。token 鉴权开启时 /api/health 可能 401，此时保守返回 None。
+    """
+    try:
+        import urllib.request
+        with urllib.request.urlopen("http://%s:%d/api/health" % (host, port), timeout=3) as resp:
+            if resp.status != 200:
+                return None
+            data = json.loads(resp.read().decode("utf-8", "ignore"))
+        if isinstance(data, dict) and "demo" in data:
+            return bool(data["demo"])
+    except Exception:
+        pass
+    return None
+
+
+def _stale_replace_reason(restart, old_demo, want_demo):
+    """是否自动替换端口上的旧慧眸实例：返回原因字符串，None=不替换。
+
+    restart：用户显式 --restart；old_demo：旧实例模式（True/False/None=未知）；
+    want_demo：本次启动是否演示模式。模式不一致时自动替换，避免残留演示实例
+    把正常启动的浏览器劫持成「演示模式 · 模拟数据流」，无需手动加 --restart。
+    """
+    if restart:
+        return "--restart"
+    if old_demo is not None and bool(old_demo) != bool(want_demo):
+        old_name = "演示模式" if old_demo else "摄像头模式"
+        new_name = "演示模式" if want_demo else "摄像头模式"
+        return "模式不一致（旧实例%s / 本次%s）" % (old_name, new_name)
+    return None
+
+
 def _is_huimou_instance(info, port):
     """只认自家 run.py 实例，避免误杀无关程序。
 
@@ -301,8 +336,12 @@ def main():
             if owner.get("started"):
                 detail = (detail + " | 启动于 " + owner["started"]).strip(" |")
             print(f"       占用进程: PID {owner['pid']}" + (f" · {detail}" if detail else ""))
-        if args.restart and owner and _is_huimou_instance(owner, cfg.port):
-            print(f"       --restart：正在停止旧的慧眸进程 PID {owner['pid']} ...")
+        # 旧实例若是遗留的演示模式而本次要正常启动（或反之），直接自动替换，
+        # 否则浏览器会被旧实例劫持成「演示模式 · 模拟数据流」。
+        old_demo = _probe_health_mode(cfg.port)
+        reason = _stale_replace_reason(args.restart, old_demo, cfg.demo) if owner else None
+        if reason and owner and _is_huimou_instance(owner, cfg.port):
+            print(f"       {reason}：正在停止旧的慧眸进程 PID {owner['pid']} ...")
             _terminate(owner["pid"])
             if _wait_port_free(cfg.host, cfg.port):
                 print("       端口已释放，继续启动。\n")
@@ -313,7 +352,7 @@ def main():
             if owner:
                 print(f"       停止命令: {_kill_hint(owner['pid'])}")
             print(f"       关闭旧进程后重试，或换端口启动：python run.py --port {cfg.port + 1}")
-            if not (args.restart and owner):
+            if not args.restart:
                 print("       或加 --restart 让程序自动停止旧的慧眸实例后重启")
             sys.exit(1)
 
