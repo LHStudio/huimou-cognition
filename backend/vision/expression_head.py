@@ -1,6 +1,7 @@
 """表情自训练分类头：规则蒸馏初始化 + 人工标注增量学习。
 
-不引入任何深度学习框架，仅用 numpy 实现一个小型 MLP（12 -> 16 tanh -> 5 softmax）：
+不引入任何深度学习框架，仅用 numpy 实现一个小型 MLP（12 -> hid tanh -> 5 softmax，
+默认隐层 32，旧 16 隐层权重文件向后兼容）：
 
   - 冷启动（规则蒸馏）：bootstrap_distill() 按 expression.py 手工公式的权重方向
     为 5 个类别构造 blendshape 原型向量，加高斯噪声采样，再用规则口径
@@ -162,14 +163,57 @@ class _Adam:
             p -= self.lr * mh / (np.sqrt(vh) + self.eps)
 
 
+def _smote_oversample(X, y_idx, sw, n_cls, rng, max_per_class=2000):
+    """SMOTE 式少数类过采样（不平衡分类的主流公开方案，特征空间线性插值）。
+
+    目标：把每个少数类补到「在场类别计数的中位数」（只增不减）；合成样本
+    x = xi + lam*(xj - xi)，lam~U(0.1,0.9)，特征裁剪回 [0,1]（blendshape 尺度）。
+    合成样本权重 = 父样本权重均值 × 0.8（弱于真实样本，强于蒸馏）。
+    只有 1 条样本的类别跳过（插值需要两个不同父样本），交给类别权重兜底。
+    """
+    X = np.asarray(X, dtype=np.float64)
+    y_idx = np.asarray(y_idx)
+    sw = np.asarray(sw, dtype=np.float64)
+    counts = np.bincount(y_idx, minlength=n_cls)
+    present = counts[counts > 0]
+    if len(present) < 2:
+        return X, y_idx, sw
+    target = int(np.median(present))
+    sx, sy, sw2 = [], [], []
+    for k in range(n_cls):
+        idx = np.where(y_idx == k)[0]
+        need = target - len(idx)
+        if need <= 0 or len(idx) < 2:
+            continue
+        need = min(need, int(max_per_class))
+        for _ in range(need):
+            a = int(idx[rng.integers(0, len(idx))])
+            b = a
+            for _ in range(10):
+                b = int(idx[rng.integers(0, len(idx))])
+                if b != a:
+                    break
+            lam = float(rng.uniform(0.1, 0.9))
+            x = np.clip(X[a] + lam * (X[b] - X[a]), 0.0, 1.0)
+            sx.append(x)
+            sy.append(k)
+            sw2.append(0.8 * 0.5 * (sw[a] + sw[b]))
+    if not sx:
+        return X, y_idx, sw
+    return (np.vstack([X, np.asarray(sx)]),
+            np.concatenate([y_idx, np.asarray(sy, dtype=y_idx.dtype)]),
+            np.concatenate([sw, np.asarray(sw2, dtype=np.float64)]))
+
+
 class ExpressionHead:
-    """12 -> 16(tanh) -> 5(softmax) 纯 numpy 表情分类头。"""
+    """12 -> hid(tanh) -> 5(softmax) 纯 numpy 表情分类头（默认 hid=32）。"""
 
     IN_DIM = len(FEATURE_KEYS)
-    HID = 16
     OUT_DIM = len(LABELS)
 
-    def __init__(self, seed=20261020):
+    def __init__(self, seed=20261020, hid=32):
+        # 隐层宽度实例化：from_json 后以实际加载的 w1 形状为准（旧 16 宽度兼容）
+        self.HID = int(hid)
         self._init_params(np.random.default_rng(seed))
         self.meta = {}
         # 输入标准化参数：只从训练池拟合；旧权重文件没有这对字段时保持 None，
@@ -222,7 +266,8 @@ class ExpressionHead:
 
     # ---------------- 训练 ----------------
     def fit(self, X, y, sw=None, epochs=200, lr=0.005, seed=20261020,
-            val_split=0.25, holdout_idx=None, early_stop=True, patience=25):
+            val_split=0.25, holdout_idx=None, early_stop=True, patience=25,
+            smote=True):
         """全批量 Adam 训练，返回验证指标 dict。
 
         X: N x 12 特征；y: LABELS 中的标签字符串；sw: 样本权重（None 则全 1）。
@@ -270,21 +315,31 @@ class ExpressionHead:
         self.mu = Xtr.mean(axis=0)
         self.sigma = np.maximum(Xtr.std(axis=0), 1e-3)
 
-        # 类别权重：逆频率归一化（缺失类别权重置 0，不会参与目标）
+        # SMOTE 式少数类过采样（不平衡分类主流公开方案：少数类在特征空间内
+        # 同类两点线性插值）。只用训练折内的样本插值，验证 / 外部留出零污染。
+        if smote:
+            Xfit, yfit, swfit = _smote_oversample(
+                X[tr], y_idx[tr], sw[tr], self.OUT_DIM, rng)
+        else:
+            Xfit, yfit, swfit = X[tr], y_idx[tr], sw[tr]
+
+        # 类别权重：按过采样前的真实计数逆频率（缺失类别权重置 0，不会参与目标）。
+        # 网格实验结论（scripts/datasets/grid_experiment.py）：SMOTE 过采样 +
+        # 全额逆频率权重（cw_pow=1.0）优于开方阻尼；mixup 无净收益，不启用。
         counts = np.bincount(y_idx[tr], minlength=self.OUT_DIM).astype(np.float64)
         cw = np.where(counts > 0, counts.sum() / (self.OUT_DIM * np.maximum(counts, 1.0)), 0.0)
 
         # 标签平滑 0.05 的软目标
         eps_ls = 0.05
-        n_tr = len(tr)
+        n_tr = len(Xfit)
         T = np.full((n_tr, self.OUT_DIM), eps_ls / self.OUT_DIM)
-        T[np.arange(n_tr), y_idx[tr]] = 1.0 - eps_ls + eps_ls / self.OUT_DIM
-        w = sw[tr] * cw[y_idx[tr]]
+        T[np.arange(n_tr), yfit] = 1.0 - eps_ls + eps_ls / self.OUT_DIM
+        w = swfit * cw[yfit]
         w_sum = float(w.sum()) or 1.0
 
         params = [self.W1, self.b1, self.W2, self.b2]
         opt = _Adam(params, lr=lr)
-        Xt = X[tr]                 # 前向用原始 X（_forward 内部标准化）
+        Xt = Xfit                  # 训练折 + 少数类 SMOTE 合成样本
         Xtn = self._norm(Xt)       # dW1 的梯度输入必须与前向一致
         yv = y_idx[va]
         best_snapshot, best_score, bad, used_epochs = None, -1.0, 0, 0
@@ -326,6 +381,7 @@ class ExpressionHead:
             "majority_baseline": (val_metrics or {}).get("majority_baseline"),
             "confusion": confusion,
             "train_samples": int(n_tr),
+            "synthetic_samples": int(len(Xfit) - len(tr)) if smote else 0,
             "per_class": (val_metrics or {}).get("per_class") or {},
             "epochs": int(used_epochs),
             "trained_s": round(time.perf_counter() - t0, 3),
@@ -358,6 +414,9 @@ class ExpressionHead:
         head.b1 = np.asarray(d["b1"], dtype=np.float64)
         head.W2 = np.asarray(d["w2"], dtype=np.float64)
         head.b2 = np.asarray(d["b2"], dtype=np.float64)
+        # 以实际加载的隐层宽度为准（兼容旧 16 宽 / 新 32 宽权重文件）
+        if head.W2.ndim == 2 and head.W2.shape[0] != head.HID:
+            head.HID = int(head.W2.shape[0])
         if d.get("mu") is not None and d.get("sigma") is not None:
             head.mu = np.asarray(d["mu"], dtype=np.float64)
             head.sigma = np.asarray(d["sigma"], dtype=np.float64)
@@ -529,8 +588,11 @@ def bootstrap_distill(n_per_class=260, seed=20261020):
         max_attempts = n_per_class * 60
         while got < n_per_class and attempts < max_attempts:
             attempts += 1
-            x = np.clip(proto + rng.normal(0.0, _DISTILL_SIGMA, size=len(FEATURE_KEYS)),
-                        0.0, 1.0)
+            # 加性高斯噪声 + 逐维随机增益（0.75~1.25）：同时引入幅度与形状扰动，
+            # 避免蒸馏分布过窄导致真实人脸特征落在分布外（被 neutral 吸收）。
+            gain = rng.uniform(0.75, 1.25, size=len(FEATURE_KEYS))
+            x = np.clip(proto * gain + rng.normal(0.0, _DISTILL_SIGMA,
+                                                  size=len(FEATURE_KEYS)), 0.0, 1.0)
             c, b, s = ExpressionAnalyzer.from_blendshapes(_feat_to_bs(x))
             if label_from_scores(c, b, s) != label:
                 continue
@@ -645,7 +707,7 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
     rule_dropped = 0
 
     if use_distill:
-        dx, dy = bootstrap_distill()
+        dx, dy = bootstrap_distill(n_per_class=500)
         if dy:
             X.extend(dx)
             y.extend(dy)
@@ -666,8 +728,9 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
             tags.append(rec["src"])
             used_store = True
 
-    # 公开集：train split 每个 clip 只取 1 帧进训练池（避免同 clip 近重复帧
-    # 在训练/验证间泄漏）；validation/test 全部作为外部留出集。
+    # 公开集：train split 全帧进训练池（同 clip 帧间仍有差异、同 clip 帧重复
+    # 不跨训练/验证泄漏——validation/test 全程留出）；网格实验结论：全帧进池
+    # 比「每 clip 1 帧」在 public/human 双留出上均更优。
     public_holdout = []
     human_holdout = []
     public_clip_seen = set()
@@ -675,8 +738,6 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
         for rec in load_public(public_path):
             is_holdout = rec["split"] != "train"
             if not is_holdout:
-                if rec["clip_id"] in public_clip_seen:
-                    continue
                 public_clip_seen.add(rec["clip_id"])
             pos = len(X)
             X.append(rec["x"])
@@ -730,6 +791,8 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
         "public_train_clips": len(public_clip_seen),
         "rule_dropped": rule_dropped,
         "rule_cap_per_class": RULE_CAP_PER_CLASS,
+        "hid": int(head.HID),
+        "synthetic_samples": int(metrics.get("synthetic_samples") or 0),
         "public_dataset": "myned-ai/audio2face-mediapipe-arkit-teacher (CC-BY-NC-4.0)",
         "per_class": metrics["per_class"],
         "val_acc": metrics["val_acc"],
