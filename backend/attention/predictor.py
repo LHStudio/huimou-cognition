@@ -341,6 +341,23 @@ class DistractionPredictor:
             out.append(_sigmoid(z))
         return out
 
+    def _head_calib_split(self, tr):
+        """训练段 -> (head, calib)：时间序尾部 20% 做阈值标定，边界 purge。
+
+        purge 宽度覆盖 (window+horizon)*2 秒对应的滑动窗数，消除 head 与
+        calib 之间的标签/特征重叠泄漏；calib 永不触碰外层测试留出集。
+        """
+        n = len(tr)
+        if n < 100:
+            return tr, []
+        tail_len = max(40, int(n * 0.2))
+        stride = max(1, int(self.cfg.predict_window_s * 2 / 3))   # win/3 步长
+        support = int((self.cfg.predict_window_s + self.cfg.predict_horizon_s) * 2)
+        purge = int(math.ceil(support / stride))
+        tail_start = max(0, n - tail_len)
+        head_end = max(0, tail_start - purge)
+        return tr[:head_end], tr[tail_start:]
+
     def _fit_temporal(self, samples):
         """训练时序卷积模型，并在同一份数据上与逻辑回归做时间切分回测对比。
 
@@ -362,8 +379,6 @@ class DistractionPredictor:
             # 类别/样本不足时跳过指标与选型；预测器保留 logistic。
             return
         split_kind = "purged_time_70_30"
-        Xtr = np.asarray([s[2] for s in tr], dtype=np.float64)
-        ytr = np.asarray([s[1] for s in tr], dtype=np.float64)
         Xte = np.asarray([s[2] for s in te], dtype=np.float64)
         yte = np.asarray([s[1] for s in te], dtype=np.float64)
 
@@ -372,15 +387,41 @@ class DistractionPredictor:
             model = temporal_lstm.TemporalLSTM(seed=20261020)
         else:
             model = temporal.TemporalCNN(seed=20261020)
+        # 阈值标定段：训练段时间尾部（purge 掉与尾部重叠的窗口），零测试泄漏。
+        # _fit_temporal_sample_tail 按时间序把训练段切成 head（拟合）/ calib（标定）。
+        head, calib = self._head_calib_split(tr)
+        Xh = np.asarray([s[2] for s in head], dtype=np.float64)
+        yh = np.asarray([s[1] for s in head], dtype=np.float64)
         # 外层留出集只用于最终评估；不在重叠训练窗内随机抽验证集做阈值校准。
-        model.fit(Xtr, ytr, epochs=int(getattr(self.cfg, "predict_temporal_epochs", 160) or 160),
+        model.fit(Xh, yh, epochs=int(getattr(self.cfg, "predict_temporal_epochs", 160) or 160),
                   val_split=0.0,
                   target_far=float(getattr(self.cfg, "predict_temporal_target_far", 0.15) or 0.15))
+        # 在尾部标定段上做 Platt 校准 + 阈值标定（FAR 对齐逻辑回归基线口径）。
+        Xc = np.asarray([s[2] for s in calib], dtype=np.float64)
+        yc = np.asarray([s[1] for s in calib], dtype=np.float64)
 
         thr = float(self.cfg.predict_risk_warn)
-        probs_te = model.predict_proba(Xte)
         probs_lr = self._logistic_probs(te)
-        # 时序模型用其验证集标定出的阈值（与逻辑回归同虚警口径对比）
+        if len(Xc) >= 40 and len({int(v > 0.5) for v in yc}) == 2:
+            logit_c = model._forward(Xc)[0]
+            model.calib_a, model.calib_b = temporal.fit_platt(logit_c, yc)
+            # 尾部逻辑回归 FAR 作为时序模型的目标虚警预算（FAR matching：
+            # 候选虚警口径对齐基线，避免 target_far 与选型闸门互相矛盾）
+            m_lc = temporal.evaluate(yc, self._logistic_probs(calib), thr)
+            tail_far = float(m_lc.get("false_alarm_rate") or 0.0)
+            tgt = max(0.01, min(tail_far, float(getattr(self.cfg, "predict_temporal_target_far", 0.15) or 0.15)))
+            p_c = temporal._sigmoid(model.calib_a * logit_c + model.calib_b)
+            model.meta = dict(model.meta or {})
+            model.meta["threshold"] = round(float(
+                temporal.calibrate_threshold(yc, p_c, tgt)), 4)
+            model.meta["calib_a"] = round(float(model.calib_a), 6)
+            model.meta["calib_b"] = round(float(model.calib_b), 6)
+            model.meta["calib_samples"] = int(len(Xc))
+            model.meta["calib_target_far"] = round(tgt, 4)
+            model.meta["calib_tail_far_lr"] = round(tail_far, 4)
+
+        probs_te = model.predict_proba(Xte)
+        # 时序模型用其标定段出的阈值（与逻辑回归同虚警口径对比）
         thr_t = float((model.meta or {}).get("threshold") or thr)
         m_t = temporal.evaluate(yte, probs_te, thr_t)
         m_l = temporal.evaluate(yte, probs_lr, thr)
