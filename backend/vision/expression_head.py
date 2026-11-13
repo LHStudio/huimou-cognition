@@ -86,15 +86,24 @@ PUBLIC_PATH = _default_data_dir() / "expression_public.jsonl"   # 公开集（�
 
 # 公开集 7 类基本情绪 -> 本项目 5 类学习状态（弱监督映射，置信度低于人工标注）。
 # 数据集：myned-ai/audio2face-mediapipe-arkit-teacher（CC-BY-NC-4.0，非商用）。
-# 低唤醒负性 -> bored；高唤醒/睁眼 -> thinking；皱眉/皱鼻负性 -> confused。
+# 高唤醒/睁眼 -> thinking；皱眉/皱鼻负性 -> confused。
 # 之前把 surprised/angry/fear/disgust 全塞进 confused，导致公开集里 confused 占
 # 57.7%、thinking 为 0 类，反而加剧类别失衡；拆成两组后 5 类都有外部样本。
+# sad 已剔除（数据验证结论）：公开 sad 与公开 neutral 在 12 维 blendshape 上
+# 几乎重合（eyeLookDown .155 vs .287，mouthPress/mouthFrown 等均在噪声内），
+# 而本地 bored 的定义域是 eyeLookDown≈1 + mouthFrown 高——把 sad 标成 bored
+# 等于注入「neutral 区域的脸 = bored」的标签噪声（此前 neutral precision
+# 被压到 0.14 的主因之一）。bored 的正样本只能来自本地人工/规则样本。
+# 注意：PUBLIC_EMOTION_IDS 是公开集整数 id 的解码表（0..6，2=sad），必须保持
+# 7 元素完整，否则整数标签解码错位；剔除逻辑走 PUBLIC_EMOTION_DROP。
 PUBLIC_EMOTION_IDS = ("neutral", "happy", "sad", "surprised", "angry", "fear", "disgust")
 PUBLIC_EMOTION_MAP = {
-    "neutral": "neutral", "happy": "happy", "sad": "bored",
+    "neutral": "neutral", "happy": "happy",
     "surprised": "thinking", "fear": "thinking",
     "angry": "confused", "disgust": "confused",
 }
+# 与本地 5 类定义域冲突、无法自洽映射的公开情绪在此显式剔除。
+PUBLIC_EMOTION_DROP = ("sad",)
 RULE_CAP_PER_CLASS = 800   # 规则伪标注按类封顶，压制 neutral 多数类淹没少数类
 
 
@@ -654,6 +663,8 @@ def load_public(path=None):
                         emo = PUBLIC_EMOTION_IDS[j] if 0 <= j < len(PUBLIC_EMOTION_IDS) else emo
                     label = PUBLIC_EMOTION_MAP.get(str(emo).strip().lower())
                     if label not in LABELS:
+                        continue
+                    if str(emo).strip().lower() in PUBLIC_EMOTION_DROP:
                         continue
                     out.append({
                         "x": x,

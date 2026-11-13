@@ -28,7 +28,10 @@ from backend.vision import expression_head as head_mod
 
 DATASET = "myned-ai/audio2face-mediapipe-arkit-teacher"
 ROWS_API = "https://datasets-server.huggingface.co/rows"
-EMOTIONS = ("neutral", "happy", "sad", "surprised", "angry", "fear", "disgust")
+# sad 不再抓取：公开 sad 与 neutral 在 12 维 blendshape 上几乎重合，且与本地
+# bored 定义域（eyeLookDown≈1 + mouthFrown 高）方向相反，映射进训练只会注入
+# 标签噪声（见 backend/vision/expression_head.py PUBLIC_EMOTION_DROP 注释）。
+EMOTIONS = ("neutral", "happy", "surprised", "angry", "fear", "disgust")
 
 # 各 split 的 num_rows_total 与情绪块锚点（由 /rows 探测得到，见基线记录）。
 # 锚点只是取样位置；每行仍以返回的 emotion_label 实际归类，边界漂移不会误标。
