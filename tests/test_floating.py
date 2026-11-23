@@ -97,6 +97,25 @@ def test_geometry():
           origin[1] >= sy and origin[1] + w._ph <= sy + sh, str(origin))
 
 
+def test_headless_bounds():
+    """无显示器环境（CI/Linux）：virtual_screen 不可用、窗口未建时的回退分支。
+
+    该分支曾误用不存在的 self.root（属性实为 _root），在无头下抛 AttributeError；
+    本地有屏幕时走 virtual_screen 真实返回值掩盖了它，故强制打桩验证。
+    """
+    print("\n[2b] 无头屏幕回退")
+    w = make_widget()
+    orig = floating.floating_win.virtual_screen
+    try:
+        floating.floating_win.virtual_screen = lambda: None
+        bounds = w._screen_bounds()
+        check("无窗口且无虚拟屏时回退 1920x1080", bounds == (0, 0, 1920, 1080), str(bounds))
+        w._anchor = (100, 100)
+        check("无头下锚点钳位正常可用", w._clamp_anchor(100, 100) == (100, 100))
+    finally:
+        floating.floating_win.virtual_screen = orig
+
+
 def test_view_model():
     print("\n[3] 视图模型映射")
     w = make_widget()
@@ -363,6 +382,7 @@ def main():
     print("=" * 62)
     test_regions()
     test_geometry()
+    test_headless_bounds()
     test_view_model()
     test_empty_rows()
     test_ball_countdown()

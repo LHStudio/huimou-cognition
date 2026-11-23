@@ -362,9 +362,10 @@ class FloatingWidget:
         box = floating_win.virtual_screen()
         if box:
             return box
-        if self.root is None:
+        root = getattr(self, "root", None)
+        if root is None:
             return (0, 0, 1920, 1080)
-        return (0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+        return (0, 0, root.winfo_screenwidth(), root.winfo_screenheight())
 
     def _initial_anchor(self):
         """球位置：读上次保存值，否则默认停在屏幕右上角内侧。"""
