@@ -36,7 +36,9 @@ class BlinkDetector:
 
     def __init__(self, cfg):
         self.cfg = cfg
-        self.window = deque()          # (ts, closed)
+        # (ts, closed)：closed 为 True/False 表示有效眼动帧，None 表示无人脸/无 EAR 的
+        # 无效帧——只保留时间戳用于窗口裁剪，绝不进入 PERCLOS 分子或分母。
+        self.window = deque()
         self.blink_times = deque()     # 眨眼时间戳
         self.closed_since = None
         self.prolonged_active = False  # 本轮闭眼是否已触发"长闭眼"
@@ -57,34 +59,40 @@ class BlinkDetector:
         if self.first_ts is None:
             self.first_ts = ts
         thr = max(self.cfg.ear_min_baseline, baseline_ear * self.cfg.ear_close_ratio)
-        closed = ear is not None and ear < thr
+        ear_valid = ear is not None
+        closed = ear_valid and ear < thr
 
         blink = 0
         prolonged = False
-        if closed:
-            if self.closed_since is None:
-                self.closed_since = ts
-                self.prolonged_active = False
-            dur = ts - self.closed_since
-            if (not self.prolonged_active) and dur * 1000.0 >= self.cfg.prolonged_close_ms:
-                self.prolonged_active = True
-                prolonged = True
-        else:
-            if self.closed_since is not None:
-                dur_ms = (ts - self.closed_since) * 1000.0
-                self.last_closure_ms = dur_ms
-                if self.cfg.blink_min_ms <= dur_ms <= self.cfg.blink_max_ms:
-                    blink = 1
-                    self.total += 1
-                    self.blink_times.append(ts)
-                self.closed_since = None
-                self.prolonged_active = False
+        # 无人脸/无 EAR 的帧不参与眨眼状态转换：既不开启闭眼计时，也不把之前
+        # 未闭合的闭眼段误结算为一次眨眼（避免离座/遮挡造成假眨眼）。
+        if ear_valid:
+            if closed:
+                if self.closed_since is None:
+                    self.closed_since = ts
+                    self.prolonged_active = False
+                dur = ts - self.closed_since
+                if (not self.prolonged_active) and dur * 1000.0 >= self.cfg.prolonged_close_ms:
+                    self.prolonged_active = True
+                    prolonged = True
+            else:
+                if self.closed_since is not None:
+                    dur_ms = (ts - self.closed_since) * 1000.0
+                    self.last_closure_ms = dur_ms
+                    if self.cfg.blink_min_ms <= dur_ms <= self.cfg.blink_max_ms:
+                        blink = 1
+                        self.total += 1
+                        self.blink_times.append(ts)
+                    self.closed_since = None
+                    self.prolonged_active = False
 
-        self.window.append((ts, closed))
+        # closed=None 标记无效帧：只占时间戳供 _prune 裁剪，不进 PERCLOS 分子/分母。
+        self.window.append((ts, closed if ear_valid else None))
         self._prune(ts)
 
-        if self.window:
-            perclos = sum(1 for _t, c in self.window if c) / float(len(self.window))
+        valid = [c for _t, c in self.window if c is not None]
+        if valid:
+            perclos = sum(1 for c in valid if c) / float(len(valid))
         else:
             perclos = 0.0
 

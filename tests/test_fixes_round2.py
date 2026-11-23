@@ -183,6 +183,31 @@ def main():
         check("单次眨眼 blink_rate < 30（不再虚报 60）",
               r["blink_rate"] < 30.0, "%.1f" % r["blink_rate"])
 
+        # [4b] 无人脸(None EAR)帧不稀释 PERCLOS：
+        # 已知窗口内全为睁眼(perclos 应为 0)，插入 None 帧后仍须为 0，
+        # 且 None 帧不得开启闭眼计时/结算假眨眼。
+        bd2 = BlinkDetector(cfg)
+        t2 = 0.0
+        for _ in range(10):
+            t2 += 0.1
+            bd2.update(t2, 0.30, 0.30)       # 睁眼
+        for _ in range(10):
+            t2 += 0.1
+            bd2.update(t2, None, 0.30)       # 无人脸
+        r2 = bd2.update(t2 + 0.1, 0.30, 0.30)
+        check("None 帧不稀释 PERCLOS（全睁眼仍为 0）",
+              r2["perclos"] == 0.0, "%.4f" % r2["perclos"])
+        check("None 帧不结算假眨眼", r2["blink"] == 0 and bd2.total == 0,
+              "blink=%d total=%d" % (r2["blink"], bd2.total))
+        # 连续闭眼段中间插入 None：None 帧不打断计时，重新有 EAR 时结算一次眨眼
+        bd3 = BlinkDetector(cfg)
+        t3 = 0.0
+        bd3.update(t3 + 0.1, 0.10, 0.30)     # 闭眼开始
+        bd3.update(t3 + 0.2, None, 0.30)     # 无人脸（不打断）
+        r3 = bd3.update(t3 + 0.3, 0.30, 0.30)  # 睁眼 -> 结算
+        check("闭眼段中 None 帧不打断眨眼结算", r3["blink"] == 1,
+              "blink=%d" % r3["blink"])
+
         # ---------------- [5] score=0.0 falsy-zero ----------------
         print("[5] score=0 判分心 ...")
         check("score=0.0 且 state=normal 不因分数泄漏判分心", pred_mod._is_distracted({"state": "normal", "score": 0.0}) is False)
