@@ -1,5 +1,5 @@
 {
-  "generated_at": 1795417098,
+  "generated_at": 1795418221,
   "public_dataset": "myned-ai/audio2face-mediapipe-arkit-teacher (CC-BY-NC-4.0)",
   "public_samples": 979,
   "public_train_clips": 84,
@@ -91,41 +91,41 @@
     "samples": 5393,
     "real_samples": 1914,
     "human_samples": 286,
-    "epochs": 98,
-    "val_acc": 0.9108,
-    "balanced_acc": 0.9098,
-    "macro_f1": 0.9039,
+    "epochs": 200,
+    "val_acc": 0.8678,
+    "balanced_acc": 0.8794,
+    "macro_f1": 0.854,
     "majority_baseline": 0.2946,
     "human_eval": {
       "n": 58,
-      "accuracy": 0.5,
-      "balanced_acc": 0.5027,
-      "macro_f1": 0.4727,
+      "accuracy": 0.5172,
+      "balanced_acc": 0.5433,
+      "macro_f1": 0.5416,
       "majority_baseline": 0.2931,
       "per_class": {
         "neutral": {
           "n": 9,
-          "acc": 0.7778,
-          "precision": 0.3333,
-          "f1": 0.4667
+          "acc": 0.3333,
+          "precision": 0.6,
+          "f1": 0.4286
         },
         "thinking": {
           "n": 14,
-          "acc": 0.4286,
-          "precision": 0.6667,
-          "f1": 0.5217
+          "acc": 0.3571,
+          "precision": 0.4545,
+          "f1": 0.4
         },
         "confused": {
           "n": 17,
-          "acc": 0.5294,
-          "precision": 0.4737,
-          "f1": 0.5
+          "acc": 0.4706,
+          "precision": 0.8,
+          "f1": 0.5926
         },
         "bored": {
           "n": 9,
-          "acc": 0.0,
-          "precision": 0.0,
-          "f1": 0.0
+          "acc": 0.7778,
+          "precision": 0.28,
+          "f1": 0.4118
         },
         "happy": {
           "n": 9,
@@ -136,38 +136,38 @@
       },
       "confusion": [
         [
-          7,
-          0,
-          2,
-          0,
-          0
-        ],
-        [
-          4,
-          6,
-          4,
-          0,
-          0
-        ],
-        [
-          5,
+          3,
           1,
-          9,
-          2,
+          1,
+          4,
           0
         ],
         [
+          1,
           5,
           0,
-          4,
-          0,
+          8,
+          0
+        ],
+        [
+          1,
+          3,
+          8,
+          5,
           0
         ],
         [
           0,
-          2,
+          1,
+          1,
+          7,
+          0
+        ],
+        [
           0,
+          1,
           0,
+          1,
           7
         ]
       ],
@@ -181,57 +181,57 @@
     },
     "public_eval": {
       "n": 585,
-      "accuracy": 0.5026,
-      "balanced_acc": 0.3929,
-      "macro_f1": 0.3945,
+      "accuracy": 0.506,
+      "balanced_acc": 0.3841,
+      "macro_f1": 0.3976,
       "majority_baseline": 0.3368,
       "per_class": {
         "neutral": {
           "n": 95,
-          "acc": 0.3368,
-          "precision": 0.2222,
-          "f1": 0.2678
+          "acc": 0.2211,
+          "precision": 0.1892,
+          "f1": 0.2039
         },
         "thinking": {
           "n": 195,
-          "acc": 0.5436,
-          "precision": 0.5955,
-          "f1": 0.5684
+          "acc": 0.5795,
+          "precision": 0.6608,
+          "f1": 0.6175
         },
         "confused": {
           "n": 197,
-          "acc": 0.5025,
-          "precision": 0.6111,
-          "f1": 0.5515
+          "acc": 0.5279,
+          "precision": 0.5876,
+          "f1": 0.5561
         },
         "happy": {
           "n": 98,
-          "acc": 0.5816,
-          "precision": 0.5876,
-          "f1": 0.5846
+          "acc": 0.5918,
+          "precision": 0.6304,
+          "f1": 0.6105
         }
       },
       "confusion": [
         [
-          32,
-          24,
-          37,
-          0,
-          2
+          21,
+          21,
+          42,
+          6,
+          5
         ],
         [
-          57,
-          106,
-          16,
-          1,
-          15
+          44,
+          113,
+          18,
+          11,
+          9
         ],
         [
-          34,
-          38,
-          99,
-          3,
-          23
+          27,
+          33,
+          104,
+          13,
+          20
         ],
         [
           0,
@@ -241,11 +241,11 @@
           0
         ],
         [
-          21,
-          10,
-          10,
-          0,
-          57
+          19,
+          4,
+          13,
+          4,
+          58
         ]
       ],
       "labels": [
@@ -258,77 +258,77 @@
     },
     "real_eval_ablation": {
       "n": 473,
-      "accuracy": 0.8795,
-      "balanced_acc": 0.6303,
-      "macro_f1": 0.5968,
+      "accuracy": 0.7865,
+      "balanced_acc": 0.7633,
+      "macro_f1": 0.5907,
       "majority_baseline": 0.4524,
       "per_class": {
         "neutral": {
           "n": 214,
-          "acc": 0.8364,
-          "precision": 0.9179,
-          "f1": 0.8753
+          "acc": 0.5981,
+          "precision": 0.9697,
+          "f1": 0.7399
         },
         "thinking": {
           "n": 13,
-          "acc": 0.4615,
-          "precision": 0.4615,
-          "f1": 0.4615
+          "acc": 0.6154,
+          "precision": 0.3478,
+          "f1": 0.4444
         },
         "confused": {
           "n": 25,
-          "acc": 0.72,
-          "precision": 0.4186,
-          "f1": 0.5294
+          "acc": 0.76,
+          "precision": 0.5278,
+          "f1": 0.623
         },
         "bored": {
           "n": 7,
-          "acc": 0.1429,
-          "precision": 0.1111,
-          "f1": 0.125
+          "acc": 0.8571,
+          "precision": 0.0857,
+          "f1": 0.1558
         },
         "happy": {
           "n": 214,
-          "acc": 0.9907,
+          "acc": 0.986,
           "precision": 0.9953,
-          "f1": 0.993
+          "f1": 0.9906
         }
       },
       "confusion": [
         [
-          179,
-          5,
-          23,
-          7,
+          128,
+          12,
+          15,
+          59,
           0
         ],
         [
-          6,
-          6,
-          1,
+          2,
+          8,
           0,
+          3,
           0
         ],
         [
-          4,
           1,
-          18,
+          3,
+          19,
           1,
           1
         ],
         [
-          5,
           1,
           0,
-          1,
+          0,
+          6,
           0
         ],
         [
-          1,
           0,
-          1,
           0,
-          212
+          2,
+          1,
+          211
         ]
       ],
       "labels": [
@@ -341,57 +341,57 @@
     },
     "public_eval_external": {
       "n": 585,
-      "accuracy": 0.5026,
-      "balanced_acc": 0.3929,
-      "macro_f1": 0.3945,
+      "accuracy": 0.506,
+      "balanced_acc": 0.3841,
+      "macro_f1": 0.3976,
       "majority_baseline": 0.3368,
       "per_class": {
         "neutral": {
           "n": 95,
-          "acc": 0.3368,
-          "precision": 0.2222,
-          "f1": 0.2678
+          "acc": 0.2211,
+          "precision": 0.1892,
+          "f1": 0.2039
         },
         "thinking": {
           "n": 195,
-          "acc": 0.5436,
-          "precision": 0.5955,
-          "f1": 0.5684
+          "acc": 0.5795,
+          "precision": 0.6608,
+          "f1": 0.6175
         },
         "confused": {
           "n": 197,
-          "acc": 0.5025,
-          "precision": 0.6111,
-          "f1": 0.5515
+          "acc": 0.5279,
+          "precision": 0.5876,
+          "f1": 0.5561
         },
         "happy": {
           "n": 98,
-          "acc": 0.5816,
-          "precision": 0.5876,
-          "f1": 0.5846
+          "acc": 0.5918,
+          "precision": 0.6304,
+          "f1": 0.6105
         }
       },
       "confusion": [
         [
-          32,
-          24,
-          37,
-          0,
-          2
+          21,
+          21,
+          42,
+          6,
+          5
         ],
         [
-          57,
-          106,
-          16,
-          1,
-          15
+          44,
+          113,
+          18,
+          11,
+          9
         ],
         [
-          34,
-          38,
-          99,
-          3,
-          23
+          27,
+          33,
+          104,
+          13,
+          20
         ],
         [
           0,
@@ -401,19 +401,19 @@
           0
         ],
         [
-          21,
-          10,
-          10,
-          0,
-          57
+          19,
+          4,
+          13,
+          4,
+          58
         ]
       ]
     }
   },
   "external_delta": {
-    "accuracy": 0.1983,
-    "balanced_acc": 0.1058,
-    "macro_f1": 0.1259
+    "accuracy": 0.2017,
+    "balanced_acc": 0.097,
+    "macro_f1": 0.129
   },
-  "elapsed_s": 2.03
+  "elapsed_s": 3.45
 }

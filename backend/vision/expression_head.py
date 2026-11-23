@@ -545,9 +545,21 @@ _DISTILL_PROTOS = {
     "neutral":  [0.08, 0.08, 0.06, 0.08, 0.08, 0.06, 0.06, 0.05, 0.08, 0.08, 0.08, 0.06],
     "thinking": [0.32, 0.22, 0.08, 0.18, 0.10, 0.05, 0.06, 0.05, 0.08, 0.15, 0.08, 0.06],
     "confused": [0.60, 0.45, 0.10, 0.42, 0.10, 0.04, 0.10, 0.12, 0.06, 0.10, 0.10, 0.05],
-    "bored":    [0.15, 0.15, 0.70, 0.30, 0.60, 0.03, 0.06, 0.05, 0.06, 0.08, 0.12, 0.10],
+    # 旧的 bored 原型 [...,0.70(frown),0.30,0.60(look),...] 是照抄规则公式
+    # boredom=0.45*frown+... 造出来的，但真实人工 bored(n=43) 的 mouthFrown≈0.004、
+    # look_down≈0.286 —— 与原型的 frown=0.70 完全相反。用旧原型蒸馏等价于把
+    # 「皱眉的脸=bored」注入训练集，导致 human bored 全部被判成 confused/neutral。
+    # 下面是 43 条真实人工 bored 样本的逐维均值（scripts/datasets/probe_bored_fix.py
+    # 实测，round 3 位；换数据集可复算），作为 bored 的蒸馏原型。
+    "bored":    [0.012, 0.325, 0.004, 0.002, 0.286, 0.000, 0.000, 0.000, 0.007, 0.058, 0.006, 0.128],
     "happy":    [0.05, 0.05, 0.03, 0.05, 0.05, 0.72, 0.30, 0.04, 0.08, 0.10, 0.10, 0.06],
 }
+
+# 规则打标器 expression.py 的 boredom=0.45*frown+... 与真实人工标注脱节：
+# 真实 bored 的 frown≈0.004 使该系数恒 <0.45，若仍用规则校验，蒸馏原型会被
+# 全部过滤、生成不出 bored 样本。真实 bored 的来源是人工标注而非规则系数，
+# 故蒸馏时对 bored 跳过规则打标校验（其余四类仍走原规则口径）。
+_DISTILL_SKIP_RULE_CHECK = frozenset({"bored"})
 
 _DISTILL_SIGMA = 0.06   # 高斯噪声强度
 
@@ -602,11 +614,12 @@ def bootstrap_distill(n_per_class=260, seed=20261020):
             gain = rng.uniform(0.75, 1.25, size=len(FEATURE_KEYS))
             x = np.clip(proto * gain + rng.normal(0.0, _DISTILL_SIGMA,
                                                   size=len(FEATURE_KEYS)), 0.0, 1.0)
-            c, b, s = ExpressionAnalyzer.from_blendshapes(_feat_to_bs(x))
-            if label_from_scores(c, b, s) != label:
-                continue
-            if not _confident(label, c, b, s):
-                continue
+            if label not in _DISTILL_SKIP_RULE_CHECK:
+                c, b, s = ExpressionAnalyzer.from_blendshapes(_feat_to_bs(x))
+                if label_from_scores(c, b, s) != label:
+                    continue
+                if not _confident(label, c, b, s):
+                    continue
             X.append([round(float(v), 5) for v in x])
             y.append(label)
             got += 1
