@@ -215,12 +215,12 @@ def _smote_oversample(X, y_idx, sw, n_cls, rng, max_per_class=2000):
 
 
 class ExpressionHead:
-    """12 -> hid(tanh) -> 5(softmax) 纯 numpy 表情分类头（默认 hid=32）。"""
+    """12 -> hid(tanh) -> 5(softmax) 纯 numpy 表情分类头（默认 hid=64）。"""
 
     IN_DIM = len(FEATURE_KEYS)
     OUT_DIM = len(LABELS)
 
-    def __init__(self, seed=20261020, hid=32):
+    def __init__(self, seed=20261020, hid=64):
         # 隐层宽度实例化：from_json 后以实际加载的 w1 形状为准（旧 16 宽度兼容）
         self.HID = int(hid)
         self._init_params(np.random.default_rng(seed))

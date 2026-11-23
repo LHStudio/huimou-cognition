@@ -1,5 +1,5 @@
 {
-  "generated_at": 1794550718,
+  "generated_at": 1795417098,
   "public_dataset": "myned-ai/audio2face-mediapipe-arkit-teacher (CC-BY-NC-4.0)",
   "public_samples": 979,
   "public_train_clips": 84,
@@ -91,35 +91,35 @@
     "samples": 5393,
     "real_samples": 1914,
     "human_samples": 286,
-    "epochs": 172,
-    "val_acc": 0.8923,
-    "balanced_acc": 0.8901,
-    "macro_f1": 0.8875,
+    "epochs": 98,
+    "val_acc": 0.9108,
+    "balanced_acc": 0.9098,
+    "macro_f1": 0.9039,
     "majority_baseline": 0.2946,
     "human_eval": {
       "n": 58,
       "accuracy": 0.5,
       "balanced_acc": 0.5027,
-      "macro_f1": 0.4664,
+      "macro_f1": 0.4727,
       "majority_baseline": 0.2931,
       "per_class": {
         "neutral": {
           "n": 9,
           "acc": 0.7778,
-          "precision": 0.28,
-          "f1": 0.4118
+          "precision": 0.3333,
+          "f1": 0.4667
         },
         "thinking": {
           "n": 14,
           "acc": 0.4286,
-          "precision": 0.6,
-          "f1": 0.5
+          "precision": 0.6667,
+          "f1": 0.5217
         },
         "confused": {
           "n": 17,
           "acc": 0.5294,
-          "precision": 0.5625,
-          "f1": 0.5455
+          "precision": 0.4737,
+          "f1": 0.5
         },
         "bored": {
           "n": 9,
@@ -137,35 +137,35 @@
       "confusion": [
         [
           7,
-          1,
-          1,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          4,
+          6,
+          4,
           0,
           0
         ],
         [
           5,
-          6,
-          3,
-          0,
-          0
-        ],
-        [
-          6,
-          2,
+          1,
           9,
+          2,
+          0
+        ],
+        [
+          5,
+          0,
+          4,
           0,
           0
         ],
         [
-          6,
           0,
-          3,
-          0,
-          0
-        ],
-        [
-          1,
-          1,
+          2,
           0,
           0,
           7
@@ -181,55 +181,55 @@
     },
     "public_eval": {
       "n": 585,
-      "accuracy": 0.4855,
-      "balanced_acc": 0.3769,
-      "macro_f1": 0.3778,
+      "accuracy": 0.5026,
+      "balanced_acc": 0.3929,
+      "macro_f1": 0.3945,
       "majority_baseline": 0.3368,
       "per_class": {
         "neutral": {
           "n": 95,
-          "acc": 0.2316,
-          "precision": 0.1667,
-          "f1": 0.1938
+          "acc": 0.3368,
+          "precision": 0.2222,
+          "f1": 0.2678
         },
         "thinking": {
           "n": 195,
-          "acc": 0.4769,
-          "precision": 0.6039,
-          "f1": 0.533
+          "acc": 0.5436,
+          "precision": 0.5955,
+          "f1": 0.5684
         },
         "confused": {
           "n": 197,
-          "acc": 0.5431,
-          "precision": 0.5661,
-          "f1": 0.5544
+          "acc": 0.5025,
+          "precision": 0.6111,
+          "f1": 0.5515
         },
         "happy": {
           "n": 98,
-          "acc": 0.6327,
-          "precision": 0.5849,
-          "f1": 0.6078
+          "acc": 0.5816,
+          "precision": 0.5876,
+          "f1": 0.5846
         }
       },
       "confusion": [
         [
-          22,
+          32,
           24,
-          42,
+          37,
           0,
-          7
+          2
         ],
         [
           57,
-          93,
-          30,
+          106,
+          16,
           1,
-          14
+          15
         ],
         [
-          32,
-          32,
-          107,
+          34,
+          38,
+          99,
           3,
           23
         ],
@@ -242,10 +242,10 @@
         ],
         [
           21,
-          5,
+          10,
           10,
           0,
-          62
+          57
         ]
       ],
       "labels": [
@@ -257,78 +257,78 @@
       ]
     },
     "real_eval_ablation": {
-      "n": 466,
-      "accuracy": 0.8755,
-      "balanced_acc": 0.6383,
-      "macro_f1": 0.5628,
-      "majority_baseline": 0.4592,
+      "n": 473,
+      "accuracy": 0.8795,
+      "balanced_acc": 0.6303,
+      "macro_f1": 0.5968,
+      "majority_baseline": 0.4524,
       "per_class": {
         "neutral": {
-          "n": 206,
-          "acc": 0.8447,
-          "precision": 0.9206,
-          "f1": 0.881
+          "n": 214,
+          "acc": 0.8364,
+          "precision": 0.9179,
+          "f1": 0.8753
         },
         "thinking": {
-          "n": 12,
-          "acc": 0.5833,
-          "precision": 0.3182,
-          "f1": 0.4118
+          "n": 13,
+          "acc": 0.4615,
+          "precision": 0.4615,
+          "f1": 0.4615
         },
         "confused": {
-          "n": 24,
-          "acc": 0.7917,
-          "precision": 0.4043,
-          "f1": 0.5352
+          "n": 25,
+          "acc": 0.72,
+          "precision": 0.4186,
+          "f1": 0.5294
         },
         "bored": {
-          "n": 10,
-          "acc": 0.0,
-          "precision": 0.0,
-          "f1": 0.0
+          "n": 7,
+          "acc": 0.1429,
+          "precision": 0.1111,
+          "f1": 0.125
         },
         "happy": {
           "n": 214,
-          "acc": 0.972,
-          "precision": 1.0,
-          "f1": 0.9858
+          "acc": 0.9907,
+          "precision": 0.9953,
+          "f1": 0.993
         }
       },
       "confusion": [
         [
-          174,
-          13,
-          19,
+          179,
+          5,
+          23,
+          7,
+          0
+        ],
+        [
+          6,
+          6,
+          1,
           0,
           0
         ],
         [
-          3,
-          7,
-          2,
-          0,
-          0
+          4,
+          1,
+          18,
+          1,
+          1
         ],
         [
           5,
+          1,
           0,
-          19,
-          0,
+          1,
           0
         ],
         [
-          7,
           1,
-          2,
-          0,
-          0
-        ],
-        [
           0,
           1,
-          5,
           0,
-          208
+          212
         ]
       ],
       "labels": [
@@ -341,55 +341,55 @@
     },
     "public_eval_external": {
       "n": 585,
-      "accuracy": 0.4855,
-      "balanced_acc": 0.3769,
-      "macro_f1": 0.3778,
+      "accuracy": 0.5026,
+      "balanced_acc": 0.3929,
+      "macro_f1": 0.3945,
       "majority_baseline": 0.3368,
       "per_class": {
         "neutral": {
           "n": 95,
-          "acc": 0.2316,
-          "precision": 0.1667,
-          "f1": 0.1938
+          "acc": 0.3368,
+          "precision": 0.2222,
+          "f1": 0.2678
         },
         "thinking": {
           "n": 195,
-          "acc": 0.4769,
-          "precision": 0.6039,
-          "f1": 0.533
+          "acc": 0.5436,
+          "precision": 0.5955,
+          "f1": 0.5684
         },
         "confused": {
           "n": 197,
-          "acc": 0.5431,
-          "precision": 0.5661,
-          "f1": 0.5544
+          "acc": 0.5025,
+          "precision": 0.6111,
+          "f1": 0.5515
         },
         "happy": {
           "n": 98,
-          "acc": 0.6327,
-          "precision": 0.5849,
-          "f1": 0.6078
+          "acc": 0.5816,
+          "precision": 0.5876,
+          "f1": 0.5846
         }
       },
       "confusion": [
         [
-          22,
+          32,
           24,
-          42,
+          37,
           0,
-          7
+          2
         ],
         [
           57,
-          93,
-          30,
+          106,
+          16,
           1,
-          14
+          15
         ],
         [
-          32,
-          32,
-          107,
+          34,
+          38,
+          99,
           3,
           23
         ],
@@ -402,18 +402,18 @@
         ],
         [
           21,
-          5,
+          10,
           10,
           0,
-          62
+          57
         ]
       ]
     }
   },
   "external_delta": {
-    "accuracy": 0.1812,
-    "balanced_acc": 0.0898,
-    "macro_f1": 0.1092
+    "accuracy": 0.1983,
+    "balanced_acc": 0.1058,
+    "macro_f1": 0.1259
   },
-  "elapsed_s": 1.9
+  "elapsed_s": 2.03
 }
