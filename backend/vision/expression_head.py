@@ -110,12 +110,14 @@ RULE_CAP_PER_CLASS = 800   # 规则伪标注按类封顶，压制 neutral 多数
 # ------------------------------------------------------------------
 # 评估指标（单一 accuracy 会被多数类刷高，必须同时看平衡准确率与宏 F1）
 # ------------------------------------------------------------------
-def _classification_metrics(pred, true, n_cls=len(LABELS), labels=LABELS):
+def _classification_metrics(pred, true, n_cls=None, labels=LABELS):
     """混淆矩阵 + accuracy / balanced_acc / macro_f1 / majority_baseline / per_class。
 
     balanced_acc 对全部 n_cls 类取召回率均值（无样本的类记 0），因此少数类
     全错会把分数真实拉下来；majority_baseline 是「永远猜最大类」的对照线。
     """
+    if n_cls is None:
+        n_cls = len(LABELS)
     cm = [[0] * n_cls for _ in range(n_cls)]
     for t, q in zip(np.asarray(true).tolist(), np.asarray(pred).tolist()):
         cm[int(t)][int(q)] += 1
@@ -704,10 +706,10 @@ def _capped_local_records(records, cap=RULE_CAP_PER_CLASS):
         (humans if rec.get("src") == "human" else rules).append(rec)
     kept, per_class = [], {}
     for rec in reversed(rules):
-        l = rec["label"]
-        if per_class.get(l, 0) >= int(cap):
+        lab = rec["label"]
+        if per_class.get(lab, 0) >= int(cap):
             continue
-        per_class[l] = per_class.get(l, 0) + 1
+        per_class[lab] = per_class.get(lab, 0) + 1
         kept.append(rec)
     kept.reverse()
     return humans + kept, len(rules) - len(kept)
@@ -781,7 +783,7 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
     by_label = {}
     for pos in human_pos:
         by_label.setdefault(y[pos], []).append(pos)
-    for label, idxs in by_label.items():
+    for idxs in by_label.values():
         idxs = sorted(idxs)
         rng.shuffle(idxs)
         n_keep = min(len(idxs), max(1, int(round(len(idxs) * 0.2))))

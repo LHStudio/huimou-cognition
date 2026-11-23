@@ -19,7 +19,7 @@ def register(ctx: "AppContext") -> APIRouter:
     router = APIRouter()
     cfg = ctx.cfg
     pipeline = ctx.pipeline
-    pending_samples = {}
+    pending_samples: dict[str, dict] = {}
     pending_lock = threading.Lock()
     sample_ttl_s = 300.0
 

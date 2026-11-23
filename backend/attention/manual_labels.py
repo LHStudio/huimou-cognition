@@ -60,19 +60,21 @@ class DistractionLabelStore:
         label = str(row.get("label") or "")
         if label not in LABELS:
             raise ValueError("label must be 'not_distracted' or 'distracted'")
+        xs = [float(v) for v in row["x"]]
+        series = [[float(v) for v in step] for step in row["series"]]
         sample = {
             "session_id": str(row.get("session_id") or ""),
             "started_at": float(row.get("started_at") or 0.0),
             "start_index": int(row.get("start_index") or 0),
             "label": label,
-            "x": [float(v) for v in row["x"]],
-            "series": [[float(v) for v in step] for step in row["series"]],
+            "x": xs,
+            "series": series,
             "created_at": int(time.time()),
         }
-        if (not sample["session_id"] or len(sample["x"]) != 10 or len(sample["series"]) != 60
-                or any(len(step) != 8 for step in sample["series"])
-                or not all(math.isfinite(v) for v in sample["x"])
-                or not all(math.isfinite(v) for step in sample["series"] for v in step)):
+        if (not sample["session_id"] or len(xs) != 10 or len(series) != 60
+                or any(len(step) != 8 for step in series)
+                or not all(math.isfinite(v) for v in xs)
+                or not all(math.isfinite(v) for step in series for v in step)):
             raise ValueError("invalid feature sample")
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
