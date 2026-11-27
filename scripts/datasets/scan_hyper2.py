@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """细扫 hid 与 label smoothing / cw_pow，双 seed 取稳健均值。
 
 复用 grid_experiment 装配；train_variant 当前不支持 eps_ls 参数，
@@ -7,6 +6,7 @@
 """
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.datasets.grid_experiment import assemble, train_variant

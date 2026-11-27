@@ -80,7 +80,12 @@ def attention_curve(curve, duration, chapters=None):
         return L + pw * min(1.0, max(0.0, t / dur))
 
     def py(s):
-        return T + ph * (1.0 - max(0.0, min(100.0, s)) / 100.0)
+        # NaN 经 min(100.0, nan) 会被静默取成 100.0（画成满分），先判有限性；
+        # None/非法值按 0 分处理，与 components_radar 的防护语义一致。
+        v = 0.0 if s is None else float(s)
+        if v != v or v in (float("inf"), float("-inf")):
+            v = 0.0
+        return T + ph * (1.0 - max(0.0, min(100.0, v)) / 100.0)
 
     parts = [f'<svg viewBox="0 0 {W} {H}" xmlns="http://www.w3.org/2000/svg" '
              f'font-family="ui-sans-serif,system-ui,sans-serif">']
@@ -492,7 +497,9 @@ def brightness_chart(per_minute):
                  f'stroke="#f59e0b" stroke-width="1" stroke-dasharray="4 6" opacity="0.6"/>')
     parts.append(f'<text x="{L + 6}" y="{th - 6:.1f}" fill="#f59e0b" class="svg-warn" font-size="11">'
                  f'光线不足阈值 55</text>')
-    pts = [(i, p.get("brightness")) for i, p in enumerate(per_minute) if p.get("brightness")]
+    # brightness 用 is not None 判有效采样：0.0 是合法值（夜间/暗室），
+    # truthy 过滤会把 0 丢成折线缺口甚至整场「无亮度数据」。
+    pts = [(i, p.get("brightness")) for i, p in enumerate(per_minute) if p.get("brightness") is not None]
     if pts:
         line = " ".join(f"{px(i):.1f},{py(v):.1f}" for i, v in pts)
         parts.append(f'<polyline points="{line}" fill="none" stroke="#facc15" stroke-width="2"/>')

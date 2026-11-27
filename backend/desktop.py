@@ -78,6 +78,9 @@ def classify(title, app, cfg):
     a = (app or "").lower()
 
     def app_hit(k):
+        # 空串防护：app 查询失败时 a 为 ""，""=="" 会把空进程名误判成 fun/study
+        if not k:
+            return False
         # 短名（如 et / wps / code）要求完全相等，长名用包含匹配，避免误伤
         return a == k if len(k) <= 4 else k in a
 
@@ -162,7 +165,7 @@ def snapshot(cfg):
     return {
         "title": info.get("title", ""),
         "app": info.get("app", ""),
-        "idle_s": idle if idle is not None else 0.0,
+        "idle_s": idle,  # None=API 失败（区别于刚有输入的 0），消费方各自容错
         "category": category,
         "category_label": CATEGORY_LABELS.get(category, category),
         "ts": time.time(),

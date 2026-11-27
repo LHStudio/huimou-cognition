@@ -265,13 +265,25 @@ class TemporalLSTM:
 
 
 def load_temporal_any(path):
-    """按权重文件的 arch 元信息分发载入：LSTM / CNN 同一落盘协议。"""
+    """按权重文件的 arch 元信息分发载入：LSTM / CNN 同一落盘协议。
+
+    arch 缺失/被手改时以权重键签名为准（LSTM: Wx/Wh；CNN: W1/W2/W3），
+    避免把 LSTM 权重喂给 CNN.from_json 后 predict 期形状错配被静默吞掉。
+    """
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
         arch = str((d.get("meta") or {}).get("arch") or "")
-        if "lstm" in arch:
+        is_lstm_weights = "Wx" in d
+        is_cnn_weights = "W1" in d
+        if is_lstm_weights and is_cnn_weights:
+            return None   # 键签名互相矛盾，无法判定，宁缺毋错
+        if "lstm" in arch or (not is_cnn_weights and is_lstm_weights):
+            if not is_lstm_weights:
+                return None   # arch 称 LSTM 但无 LSTM 权重键
             return TemporalLSTM.from_json(d)
+        if not is_cnn_weights:
+            return None   # 既无 CNN 也无 LSTM 权重键
         from backend.attention.temporal import TemporalCNN
         return TemporalCNN.from_json(d)
     except Exception:

@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - 时序卷积模型单元测试（纯 numpy，无服务器、无摄像头）
 
 运行：
     .venv\\Scripts\\python tests\\test_temporal.py
 """
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -129,7 +127,6 @@ def test_threshold_calibration():
 def test_predictor_integration():
     print("[5] 预测器集成（双模型选型）...")
     from backend.attention import predictor as pred_mod
-    from backend.storage.session_store import SessionStore
 
     tmp = Path(tempfile.mkdtemp(prefix="huimou-temporal-"))
     orig_model, orig_temporal = pred_mod.MODEL_PATH, pred_mod.TEMPORAL_PATH

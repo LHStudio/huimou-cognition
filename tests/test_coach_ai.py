@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - AI 教练（流式回答 + 学习计划）纯离线测试（v1.11）。
 
 说明：本机 fastapi/starlette 组合要求 httpx 才能构造 TestClient（仓库约定
@@ -34,6 +33,7 @@ sys.path.insert(0, str(ROOT))
 #    —— session_store / app / coach._plan_path —— 均跟随临时目录）
 _TMP = Path(tempfile.mkdtemp(prefix="huimou-coach-test-"))
 import config as app_config  # noqa: E402
+
 app_config.DATA_DIR = _TMP / "data"
 app_config.REPORT_DIR = _TMP / "reports"
 app_config.DB_PATH = app_config.DATA_DIR / "sessions.db"

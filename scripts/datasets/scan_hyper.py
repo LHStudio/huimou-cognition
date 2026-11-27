@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """扫描 hid 宽度与 cw_pow，找出对公开外部留出 macro_f1 最有效的旋钮。
 
 复用 grid_experiment.assemble / train_variant 的诚实口径（public_holdout 全程隔离）。
@@ -6,10 +5,9 @@
 """
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import numpy as np
-from backend.vision import expression_head as hm
 from scripts.datasets.grid_experiment import assemble, train_variant
 
 PUBLIC = Path(__file__).resolve().parents[2] / "data" / "expression_public.jsonl"

@@ -430,7 +430,9 @@ def evaluate(y_true, probs, threshold=0.65):
     tn = float(((pred == 0) & ~pos).sum())
     prec = tp / (tp + fp) if (tp + fp) > 0 else None
     rec = tp / (tp + fn) if (tp + fn) > 0 else None
-    f1 = (2 * prec * rec / (prec + rec)) if (prec and rec and (prec + rec) > 0) else None
+    # tp=0（零命中）时 f1 数学上就是 0.0：rec 因 n_pos>0 恒有值，prec 为 None
+    # （预测全负），下游选型不必再对 None 兜底猜测语义
+    f1 = 0.0 if (prec is None or rec is None) else (2 * prec * rec / (prec + rec))
     far = fp / (fp + tn) if (fp + tn) > 0 else None
     acc = float(((pred == 1) == pos).mean())
 

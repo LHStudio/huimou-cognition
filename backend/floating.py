@@ -120,17 +120,15 @@ def _font(size, bold=False):
 
 
 def _brightness_pct(value):
-    """环境亮度归一化成百分比：后端可能给 0-1 比值也可能给 0-255 灰度。
+    """环境亮度归一化成百分比：上游契约恒为 0-255 灰度（session_manager/demo 产出）。
 
-    旧实现直接把原始值印成"光线 1"，0.6 的亮度会显示成 1 而不是 60%，
-    面板上等于一条无效信息。
+    旧实现按 <=1.5 猜「0-1 比值」，极暗环境灰度 1 会被放大成 100%——方向完全
+    误导（越暗显示越亮）。0-1 比值从来不是本系统的亮度单位。
     """
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return None
     val = float(value)
-    if val <= 1.5:                     # 0-1 比值
-        pct = val * 100.0
-    elif val <= 255.0:                 # 0-255 灰度
+    if 0.0 <= val <= 255.0:            # 0-255 灰度
         pct = val / 255.0 * 100.0
     else:
         return None
@@ -174,7 +172,7 @@ class FloatingWidget:
         self._expanded = False
         self._drag = None
         self._stop_flag = False
-        self._root = None
+        self.root = None             # build_ui 时创建；防护检查依赖它真实为 None
         self._notice = None          # 操作反馈（临时提示）
         self._notice_until = 0.0
         self._hover = None           # 当前悬停的热区动作
@@ -188,6 +186,7 @@ class FloatingWidget:
         self._confirm_until = 0.0    # 「结束学习」二次确认窗口（防误触直接结束会话）
         self._confirm_action = None
         self._click_job = None        # 单击延迟任务（用来和双击区分）
+        self._skip_click = False      # 双击后待消费标志：吞掉第二次 ButtonRelease 的单击
         self._opacity = 1.0           # 窗口不透明度（右键菜单可调，0.7~1.0）
         # ---- v1.15.1 常驻 root：开关只做 withdraw()/deiconify()，绝不重建 Tk ----
         self._visible = False         # 当前是否 deiconify（watcher 对账的「实际态」）
@@ -456,7 +455,7 @@ class FloatingWidget:
         所以形态切换不产生任何几何变化，这正是不闪烁的关键。
         """
         if expanded:
-            return [(floating_win.SHAPE_ROUNDRECT, 0, 0, self._pw - 1, self._ph - 1, self._s(16))]
+            return [(floating_win.SHAPE_ROUNDRECT, 0, 0, self._pw, self._ph, self._s(16))]
         return [(floating_win.SHAPE_ELLIPSE, 0, 0, self._ball_px, self._ball_px)]
 
     def _on_map(self, _ev):
@@ -540,6 +539,9 @@ class FloatingWidget:
         self._drag = {"sx": ev.x_root, "sy": ev.y_root,
                       "wx": self.root.winfo_rootx(), "wy": self.root.winfo_rooty(),
                       "moved": False}
+        # 新按压开始：吞单击标志只在双击自己的 Release（Double 之后）有效；
+        # 真实 Tk 序 Press#2 先于 <Double>，这里重置不影响双击吞 Release#2。
+        self._skip_click = False
 
     def _on_motion(self, ev):
         if not self._drag:
@@ -576,6 +578,11 @@ class FloatingWidget:
         if drag["moved"]:
             self._save_pos()
             return
+        if self._skip_click:
+            # 双击的第二次 ButtonRelease：_on_double 已打开主界面，
+            # 这里再排单击 job 会在 240ms 后把面板意外展开（双击竞态）。
+            self._skip_click = False
+            return
         action = self._hit(ev.x, ev.y)
         if action:
             self._run_action(action)
@@ -608,6 +615,9 @@ class FloatingWidget:
         if self._hit(ev.x, ev.y):
             return
         self._cancel_click_job()
+        # Tk 双击事件序 Press#1→Release#1→Press#2→<Double>→Release#2：
+        # Release#2 仍会进单击分支，必须置标志吞掉，否则面板意外展开。
+        self._skip_click = True
         self._open_main()
 
     def _cancel_click_job(self):
@@ -675,8 +685,9 @@ class FloatingWidget:
                     # 显隐命令一律在 Tk 线程执行，绝不跨线程碰 root
                     self._set_visible(item[1])
                 elif item[0] == "data":
-                    _, snap, fails = item
-                    self._fails = fails
+                    _, snap, _fails = item
+                    # _fails 归 poll 线程独占：这里写回的是队列里滞留的旧值，
+                    # 会覆盖 poll 线程的最新计数，让断连判定回退（最坏拖 3 倍时长）。
                     # 轮询失败保留上一份数据（旧实现清空 → 界面瞬间跳「离线」）
                     if snap is not None:
                         self._data = snap

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """周报与按日状态聚合回归测试（v1.8.0 新板块）。
 
 无需摄像头、无需网络，直接运行：
@@ -11,7 +10,6 @@
   [4] svg.weekly_compare_bars / state_donut / hourly_bars 输出为良构 SVG
   [5] 空数据（全新库）不崩溃，板块仍可渲染
 """
-import json
 import shutil
 import sys
 import tempfile

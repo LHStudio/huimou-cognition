@@ -10,9 +10,11 @@
 """
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import numpy as np
+
 from backend.vision import expression_head as hm
 from backend.vision.expression import ExpressionAnalyzer
 from scripts.datasets import grid_experiment as ge

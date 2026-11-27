@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - AI 学习评价单元测试（规则评价 + 智能体合并 + 存储）
 
 运行：
     .venv\\Scripts\\python tests\\test_evaluation.py
 """
-import json
 import shutil
 import sys
 import tempfile

@@ -20,9 +20,11 @@
     accuracy/recall 会虚高，MCC 为主选型指标；任何 100% 指标都会触发
     perfect_score_warning（通常意味着切分失真或泄漏，不可直接采信）。
 """
-import contextlib
 import json
+import logging
 import math
+import os
+import tempfile
 import threading
 import time
 
@@ -147,10 +149,21 @@ class DistractionPredictor:
     def _save(self):
         try:
             MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-            with open(MODEL_PATH, "w", encoding="utf-8") as f:
-                json.dump(self.model, f, ensure_ascii=False, indent=2)
+            # 原子写（同 manual_labels.py 模板）：直写一半崩溃会产生半截 JSON，
+            # 下次启动 _load 失败即静默丢失个性化模型
+            fd, tmp_name = tempfile.mkstemp(prefix="predictor-", suffix=".tmp",
+                                            dir=str(MODEL_PATH.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(self.model, f, ensure_ascii=False, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_name, MODEL_PATH)
+            finally:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
         except Exception:
-            pass
+            logging.warning("模型落盘失败", exc_info=True)
 
     def status(self):
         m = self.model or {}
@@ -320,9 +333,12 @@ class DistractionPredictor:
             "updated_at": int(time.time()),
             "features": list(FEATURES),
         }
-        # 时序卷积模型 + 双模型回测对比（样本足够时；失败静默保持逻辑回归）
-        with contextlib.suppress(Exception):
+        # 时序卷积模型 + 双模型回测对比（样本足够时；失败保留逻辑回归）
+        try:
             self._fit_temporal(samples)
+        except Exception:
+            # 静默保持逻辑回归，但必须留痕：否则时序训练内部 bug 无任何观测面
+            logging.warning("时序模型训练失败，保留逻辑回归", exc_info=True)
         self._save()
         return True
 
@@ -474,7 +490,14 @@ class DistractionPredictor:
             "rule": "综合分(0.5·F1+0.5·MCC) ≥ 基线-0.02 且候选虚警率 ≤ Logistic 基线×1.5（基线为 0 时要求候选为 0）；MCC 对类别不平衡稳健",
             "compared_at": int(time.time()),
         }
-        self.model["comparison"] = comparison
+        # 发布 comparison 不得原地写已发布的 self.model：读者在 _model_snapshot
+        # 持锁 dict(self.model) 迭代拷贝，而训练线程不持锁——插键与拷贝交错会
+        # 触发 RuntimeError: dictionary changed size during iteration。
+        # 持锁整体替换引用，读者永远拿到完整快照。
+        with self._lock:
+            snapshot = dict(self.model) if self.model else {}
+            snapshot["comparison"] = comparison
+            self.model = snapshot
         self.active_arch = active
         # 落盘时序模型权重
         try:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """本轮修复的针对性回归测试（无需摄像头/网络，直接运行）：
 
     .venv\\Scripts\\python tests\\test_fixes_round2.py
@@ -99,15 +98,18 @@ def main():
     old_cwd = Path.cwd()
     os.chdir(tmp)  # 隔离 data/ 目录
     try:
-        from backend.session_manager import SessionManager
+        import numpy as np
+
+        from backend import classroom as classroom_mod
+        from backend import pomodoro as pom_mod
+        from backend.attention import predictor as pred_mod
+        from backend.attention import timeseries
         from backend.attention.scorer import AttentionScorer
-        from backend.attention import predictor as pred_mod, timeseries
-        from backend.attention.temporal import TemporalCNN, _fold_back, _patches
+        from backend.attention.temporal import TemporalCNN, _fold_back
+        from backend.session_manager import SessionManager
+        from backend.vision import analyzer as analyzer_mod
         from backend.vision.blink import BlinkDetector
         from backend.vision.types import FrameAnalysis
-        from backend.vision import analyzer as analyzer_mod
-        from backend import pomodoro as pom_mod, classroom as classroom_mod
-        import numpy as np
 
         # ---------------- [1] 节流时间戳随会话重置 ----------------
         print("[1] 新会话事件节流重置 ...")
@@ -131,6 +133,7 @@ def main():
         os.environ["HM_DAILY_HOUR"] = ""
         os.environ["HM_SMTP_PORT"] = "abc"
         import importlib
+
         import config as config_mod
         importlib.reload(config_mod)
         cfg2 = config_mod.Config()
@@ -366,7 +369,9 @@ def main():
         print("[9][10] /evaluation 转义 + DELETE API ...")
         import threading
         import urllib.request
+
         import uvicorn
+
         import backend.app as app_mod
         app_cfg = make_cfg()
         app_cfg.open_browser = False

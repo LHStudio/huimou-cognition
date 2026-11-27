@@ -13,6 +13,10 @@
     各 50% 融合（见 expression.py），head 缺失或异常时静默回退纯规则。
 """
 import json
+import logging
+import math
+import os
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -561,8 +565,14 @@ class SampleStore:
         """追加一条样本 {"x":[12], "label", "w", "src", "ts"}；超容量时保留最新 90% 重写。"""
         if label not in LABELS:
             raise ValueError("非法表情标签: %r（可选: %s）" % (label, "/".join(LABELS)))
+        # 维度与有限性闸门：上游特征维度漂移或 NaN 入库后，脏样本要到训练期才炸
+        # 或污染归一化统计（调用方 expression.py 均有 try/except 兜底）
+        xs = [float(v) for v in x]
+        if len(xs) != len(FEATURE_KEYS) or not all(math.isfinite(v) for v in xs):
+            raise ValueError(
+                "非法表情特征: 维度 %d != %d 或含非有限值" % (len(xs), len(FEATURE_KEYS)))
         rec = {
-            "x": [round(float(v), 5) for v in x],
+            "x": [round(v, 5) for v in xs],
             "label": str(label),
             "w": float(w),
             "src": str(src),
@@ -905,7 +915,13 @@ def train(store=None, use_distill=True, min_samples=200, epochs=300, seed=202610
     holdout_set = set(holdout_idx)
     human_train_idx = [i for i in human_pos if i not in holdout_set]
     if len(human_train_idx) >= 25:
-        head.fit_krr([X[i] for i in human_train_idx], [y[i] for i in human_train_idx])
+        try:
+            head.fit_krr([X[i] for i in human_train_idx], [y[i] for i in human_train_idx])
+        except np.linalg.LinAlgError:
+            # 人工样本高度重复会使核矩阵奇异：KRR 可整体缺席（_krr_proba 已兼容
+            # None 降级），不应让整场训练白跑且个性化头不落盘
+            logging.warning("KRR 核矩阵奇异（人工样本近重复），本次跳过个性化头", exc_info=True)
+            head._krr = None
     val_idx = list(metrics.get("val_idx") or [])
     distill_eval = _confusion_subset(
         head, X, y, [i for i in val_idx if tags[i] == "distill"])
@@ -952,7 +968,19 @@ def train(store=None, use_distill=True, min_samples=200, epochs=300, seed=202610
         "labels": list(LABELS),
     }
     head.meta = meta
+    # 原子写（同 manual_labels.py 模板）：直写一半被懒加载读到或进程崩溃，
+    # 会留下半截 JSON 使个性化头静默回退纯规则且不再重试
     path = Path(HEAD_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(head.to_json(), ensure_ascii=False), encoding="utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix="expression-head-", suffix=".tmp",
+                                    dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(json.dumps(head.to_json(), ensure_ascii=False))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
     return meta

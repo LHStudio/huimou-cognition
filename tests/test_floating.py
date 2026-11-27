@@ -65,7 +65,7 @@ def test_regions():
     check("展开为单个圆角矩形", len(expanded) == 1
           and expanded[0][0] == floating.floating_win.SHAPE_ROUNDRECT)
     check("圆角矩形覆盖整个面板",
-          expanded[0][1:5] == (0, 0, w._pw - 1, w._ph - 1))
+          expanded[0][1:5] == (0, 0, w._pw, w._ph))
     check("两种形态的窗口尺寸相同（抗闪烁前提）",
           (w._pw, w._ph) == (w._pw, w._ph)
           and collapsed[0][1] == expanded[0][1] == 0)
@@ -342,7 +342,9 @@ def test_poll_failure_keeps_data():
     w._render = lambda force=False: None
     w._drain_queue()
     check("失败帧保留上一份数据", w._data.get("score") == 70)
-    check("失败计数被记录", w._fails == 1, str(w._fails))
+    # v1.17.1：_fails 归 poll 线程独占——Tk 写回的是队列里滞留的旧值，会让断连
+    # 计数回退（最坏拖 3 倍时长才显示离线），因此 drain 只消费数据帧不写回。
+    check("失败计数由 poll 线程独占，Tk 不写回", w._fails == 0, str(w._fails))
 
 
 class _Ev:

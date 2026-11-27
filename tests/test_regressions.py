@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """针对性回归测试：P0 逻辑缺陷 + 数据持久化 + 安全/健壮性修复。
 
 无需摄像头、无需网络，直接运行：
@@ -150,6 +149,7 @@ def test_heuristic_predictor():
 # ------------------------------------------------------------------
 def test_storage_persistence():
     import sqlite3
+
     from backend.storage.session_store import SessionStore
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="huimou_reg_"))
@@ -236,7 +236,6 @@ def test_group_robustness():
 # [6] 小组码消毒（XSS）
 # ------------------------------------------------------------------
 def test_group_code_xss():
-    import io
     import os
     from pathlib import Path
 
@@ -249,7 +248,7 @@ def test_group_code_xss():
     # 由前端从 location.pathname 解析（浏览器路由本身已过雏编码）
     html_path = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) \
         / "frontend" / "pages" / "group" / "index.html"
-    html = io.open(html_path, encoding="utf-8").read()
+    html = open(html_path, encoding="utf-8").read()
     check("静态小组页存在", html.strip().startswith("<!DOCTYPE html"))
     check("页面不含注入标签/事件", "<img src=x" not in html.lower()
           and "onerror" not in html.lower())

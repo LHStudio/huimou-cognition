@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - LSTM 时序模型单元测试（纯 numpy，无服务器、无摄像头）
 
 运行：
@@ -11,7 +10,6 @@
   [4] JSON 序列化往返（载入后预测逐位一致）+ 参数量与元信息
   [5] load_temporal_any 分发：lstm arch → TemporalLSTM；cnn arch → TemporalCNN
 """
-import os
 import sys
 import tempfile
 from pathlib import Path
@@ -21,7 +19,6 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from backend.attention import temporal  # noqa: E402
 from backend.attention import temporal_lstm as tl  # noqa: E402
 from backend.attention.temporal import TemporalCNN  # noqa: E402
 
@@ -161,11 +158,12 @@ def test_serialize():
 def test_predictor_switch():
     print("[5] predictor 后端开关 ...")
     import tempfile
+
     import config as app_config
     # 关键：把 DATA_DIR 指到临时目录后再导入 predictor，
     # 否则训练会把 LSTM 权重写进仓库的 data/predictor_temporal.json（污染运行时状态）
     app_config.DATA_DIR = Path(tempfile.mkdtemp(prefix="huimou_test_"))
-    from backend.attention.predictor import DistractionPredictor, FEATURES
+    from backend.attention.predictor import FEATURES, DistractionPredictor
     cfg = app_config.Config()
     cfg.predict_temporal_model = "lstm"
     p = DistractionPredictor(cfg)

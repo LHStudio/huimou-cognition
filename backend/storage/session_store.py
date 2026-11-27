@@ -1,6 +1,7 @@
 """SQLite 会话存储：会话元数据、2Hz 指标记录、事件。"""
 import contextlib
 import json
+import math
 import sqlite3
 import threading
 import time
@@ -90,6 +91,16 @@ MIGRATION_COLS = (
 )
 
 
+def _finite_or_zero(v):
+    """float 转换并拒绝 NaN/inf：float('nan') 不抛 TypeError/ValueError，
+    放行入库会让下游 json 序列化产出非法 JSON。"""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return f if math.isfinite(f) else 0.0
+
+
 class SessionStore:
     def __init__(self, db_path=None):
         self.db_path = str(db_path or app_config.DB_PATH)
@@ -165,17 +176,23 @@ class SessionStore:
         for r in records:
             rows.append([sid] + [self._record_val(r, c) for c in RECORD_COLS])
         with self._lock:
-            self._conn.executemany(
-                f"INSERT INTO records (session_id, {cols}) VALUES (?, {marks})", rows
-            )
-            self._conn.commit()
+            try:
+                self._conn.executemany(
+                    f"INSERT INTO records (session_id, {cols}) VALUES (?, {marks})", rows
+                )
+                self._conn.commit()
+            except Exception:
+                # 异常后回滚隐式事务：否则悬挂事务会在下一次 commit 时把半批数据提交
+                with contextlib.suppress(Exception):
+                    self._conn.rollback()
+                raise
 
     @staticmethod
     def _record_val(r, col):
         if col in ("c_gaze", "c_head", "c_stability", "c_alertness",
                    "c_engagement", "c_expression", "c_posture"):
             src = r.get("components") or {}
-            return float(src.get(col[2:], 0.0))
+            return _finite_or_zero(src.get(col[2:], 0.0))
         if col in ("present", "yawning"):
             return 1 if r.get(col) else 0
         if col in ("state", "phase", "expression", "app", "app_category"):
@@ -186,10 +203,7 @@ class SessionStore:
                 return int(v)
             except (TypeError, ValueError):
                 return 0
-        try:
-            return float(v)
-        except (TypeError, ValueError):
-            return 0.0
+        return _finite_or_zero(v)
 
     def insert_events(self, sid, events):
         if not events:
@@ -197,10 +211,17 @@ class SessionStore:
         rows = [(sid, e.get("t", 0.0), e.get("etype", ""), e.get("msg", ""), e.get("level", "info"))
                 for e in events]
         with self._lock:
-            self._conn.executemany(
-                "INSERT INTO events (session_id, t, etype, msg, level) VALUES (?, ?, ?, ?, ?)", rows
-            )
-            self._conn.commit()
+            try:
+                self._conn.executemany(
+                    "INSERT INTO events (session_id, t, etype, msg, level) VALUES (?, ?, ?, ?, ?)",
+                    rows,
+                )
+                self._conn.commit()
+            except Exception:
+                # 同 insert_records：异常后回滚隐式事务，避免悬挂事务被下次 commit 顺带提交
+                with contextlib.suppress(Exception):
+                    self._conn.rollback()
+                raise
 
     def add_chapter(self, sid, t, title, course_pos=None):
         """课程章节打点：session 内时刻 t（秒）对应课程内容标题。

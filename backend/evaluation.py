@@ -92,8 +92,6 @@ def _score_dimensions(sm):
     """把会话统计折算成 6 个维度的分数与解读。"""
     dur = _f(sm.get("duration"))
     avg = _f(sm.get("avg_score"))
-    st = sm.get("state_time") or {}
-    sum(_f(v) for v in st.values()) or 1.0
     focus_ratio = _f(sm.get("focus_ratio"))
     std = _f(sm.get("score_std"))
     slope = _f(sm.get("trend_slope"))
@@ -503,20 +501,33 @@ def regenerate(store, cfg, sid, services=None, timeout_s=45.0):
     ctx = {"store": store, "cfg": cfg, "sid": rule["session_id"], "services": services or {}}
     # 智能体最多 3 轮 × LLM 超时，最坏 ~90s；限时 timeout_s 避免请求端无限转圈
     import concurrent.futures
-    try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as ex:
-            fut = ex.submit(_agent_review, cfg, rule, ctx)
-            try:
-                obj, tools_used = fut.result(timeout=max(1.0, float(timeout_s)))
-            except concurrent.futures.TimeoutError:
-                logging.exception("智能体评价超时（%.0fs），保留规则评价", timeout_s)
-                return rule
+
+    def _run():
+        obj, tools_used = _agent_review(cfg, rule, ctx)
         merged = merge_agent(rule, obj, tools_used)
         if merged:
             _save(store, rule["session_id"], merged)
+        return merged
+
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="huimou-eval")
+    try:
+        fut = ex.submit(_run)
+        try:
+            merged = fut.result(timeout=max(1.0, float(timeout_s)))
+        except concurrent.futures.TimeoutError:
+            # 超时必须 shutdown(wait=False)：原来的 return 在 with 体内，
+            # __exit__ 的 shutdown(wait=True) 会阻塞等 LLM 跑完，timeout 形同虚设。
+            # 后台线程完成后 _run 已自行 _save 落盘，结果不丢。
+            logging.warning("智能体评价超时（%.0fs），保留规则评价，后台结果完成后落盘", timeout_s)
+            ex.shutdown(wait=False)
+            return rule
+        ex.shutdown(wait=True)
+        if merged:
             return merged
     except Exception:
         logging.exception("智能体评价失败，保留规则评价")
+        with contextlib.suppress(Exception):
+            ex.shutdown(wait=False)
     return rule
 
 

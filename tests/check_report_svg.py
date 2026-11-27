@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
 """报告 SVG 良构性校验（开发用）"""
 import re
 import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, ".")
-from backend.storage.session_store import SessionStore  # noqa: E402
 from backend.report import generator  # noqa: E402
+from backend.storage.session_store import SessionStore  # noqa: E402
 
 store = SessionStore()
 sessions = store.list_sessions(1)

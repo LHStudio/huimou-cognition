@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """家长模式（/m）聚合与规则引擎回归测试（v1.13.0 新板块）。
 
 无需摄像头、无需网络，直接运行：
@@ -13,7 +12,6 @@
   [6] 建议：正向优先、条数上限 5、无数据兜底
   [7] 家长偏好：昵称 / 每日目标（0 = 周目标/7）/ 目标分
 """
-import json
 import os
 import shutil
 import sys
@@ -25,8 +23,7 @@ os.environ.setdefault("HM_NO_DOTENV", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config as app_config
-from backend import achievements
-from backend import parent
+from backend import achievements, parent
 from backend.storage.session_store import SessionStore
 
 PASS = 0

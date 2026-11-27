@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """原型：时序模型阈值标定实验（训练段时间尾部 + purge，零测试泄漏）。
 
 对比三种口径（同一 purged holdout）：
@@ -8,16 +7,18 @@
 
 只读实验，不落盘任何模型。
 """
-import sys, time, json
+import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import numpy as np
+
 import config as app_config
-from backend.storage.session_store import SessionStore
 from backend.attention import temporal
 from backend.attention.predictor import DistractionPredictor
+from backend.storage.session_store import SessionStore
 
 
 def main():

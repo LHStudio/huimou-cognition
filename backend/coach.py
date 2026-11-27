@@ -251,6 +251,16 @@ def _brief_error(exc):
 # 离线规则引擎：与报告同一套统计口径，按问题意图路由
 # ----------------------------------------------------------------------
 def _offline(question, bundle):
+    """离线规则引擎。损坏 summary（如 distracted_zones/state_time 值为 None）会让
+    具体规则抛异常——这里兜底返回安全文案，保证 answer() 的 :966 直调路径与
+    answer_stream() 的离线兜底流永不 500/断流。"""
+    try:
+        return _offline_route(question, bundle)
+    except Exception as exc:
+        return _NO_DATA + "\n\n（本地规则引擎计算异常：%s）" % _brief_error(exc)
+
+
+def _offline_route(question, bundle):
     q = question or ""
     if any(k in q for k in ("上周", "上星期", "上一周", "对比", "比较", "比上次", "进步", "趋势")):
         return _compare(bundle)
@@ -736,9 +746,13 @@ def _agent_chat(cfg, question, bundle, ctx, history):
         calls = msg.get("tool_calls") or []
         if not calls:
             return (msg.get("content") or "").strip()[:MAX_ANSWER], tools_used
+        # 协议要求每个 tool_call 必须紧跟对应 tool 消息：只执行并回传前 4 个，
+        # assistant 消息里的 tool_calls 也必须同步截断，否则下轮请求 400。
+        calls = [dict(c, id=str((c.get("id") or "") or "call_%d" % i))
+                 for i, c in enumerate(calls)][:4]
         messages.append({"role": "assistant", "content": msg.get("content") or "",
                          "tool_calls": calls})
-        for call in calls[:4]:
+        for call in calls:
             fn = (call.get("function") or {})
             name = str(fn.get("name") or "")
             try:
@@ -857,13 +871,14 @@ def _agent_chat_stream(cfg, question, bundle, ctx, history):
             yield {"type": "text", "text": text}
             yield _final_event(text, "llm", tools_used, cfg)
             return
-        calls = [dict(c, id=c["id"] or "call_%d" % i) for i, c in enumerate(calls)]
+        # 同非流式路径：tool_calls 截断到前 4 个，与 tool 消息保持协议一致。
+        calls = [dict(c, id=c["id"] or "call_%d" % i) for i, c in enumerate(calls)][:4]
         messages.append({"role": "assistant", "content": "".join(parts),
                          "tool_calls": [{"id": c["id"], "type": "function",
                                          "function": {"name": c["name"],
                                                       "arguments": c["arguments"]}}
                                         for c in calls]})
-        for call in calls[:4]:
+        for call in calls:
             name = call["name"]
             try:
                 args = json.loads(call["arguments"] or "{}")

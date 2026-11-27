@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """慧眸认知 - 表情自训练分类头单元测试（纯 numpy，无服务器、无摄像头）
 
 运行：
@@ -108,7 +107,7 @@ def test_train_and_serialize():
 
 def json_load(path):
     import json
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 

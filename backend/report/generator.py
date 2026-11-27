@@ -6,6 +6,75 @@ from backend import pages
 from backend.report import svg_charts as svg
 
 
+def _sanitize_summary(s):
+    """summary 字段级 None 归一化（就地修改）。
+
+    旧版本落库或部分损坏的 summary JSON 里，显式 None 会绕过 .get(k, 默认)
+    （默认值只防 key 缺失、不防 None），在建议规则比较 / KPI 格式化 / 图表
+    渲染链路炸 TypeError。数据充分性门禁只拦 avg_score is None，其余字段
+    在这里统一兜底；avg_score 走到此处必有值，不在白名单内。
+    """
+    num_keys = (
+        "focus_ratio", "blink_rate_avg", "perclos_avg", "trend_slope",
+        "yawn_count", "fidget_avg", "too_close_count", "distracted_events",
+        "longest_focus_s", "segment_count", "records_count",
+        "low_light_ratio", "brightness_avg", "extra_face_events", "fun_events",
+        "confusion_avg", "confused_events", "boredom_avg", "input_rate_avg",
+        "risk_events", "risk_max", "break_time", "study_time", "p50_score",
+        "max_score", "on_screen_ratio", "duration",
+    )
+    seq_keys = ("per_minute", "curve", "segments", "events", "scatter")
+    map_keys = ("state_time", "gaze_zones", "distracted_zones",
+                "expression_time", "component_avgs", "desktop", "pomodoro")
+    for k in num_keys:
+        if s.get(k) is None:
+            s[k] = 0.0
+    for k in seq_keys:
+        if s.get(k) is None:
+            s[k] = []
+    for k in map_keys:
+        if s.get(k) is None:
+            s[k] = {}
+    # 计数/时长类容器的值 None → 0
+    for k in ("state_time", "gaze_zones", "distracted_zones", "expression_time"):
+        for vk, vv in list(s[k].items()):
+            if vv is None:
+                s[k][vk] = 0
+    # 桌面活动嵌套
+    desk = s["desktop"]
+    if desk:
+        for k in ("fun_time", "study_time"):
+            if desk.get(k) is None:
+                desk[k] = 0.0
+        ct = desk.get("category_time")
+        if ct is None:
+            desk["category_time"] = {}
+        else:
+            for vk, vv in list(ct.items()):
+                if vv is None:
+                    ct[vk] = 0.0
+    # 每分钟桶：数值兜底（brightness 保留 None——brightness_chart 用 is not None 判有效采样）
+    for p in s["per_minute"]:
+        if isinstance(p, dict):
+            for k in ("minute", "avg_score", "distracted_s", "blink_rate", "perclos"):
+                if p.get(k) is None:
+                    p[k] = 0 if k == "minute" else 0.0
+    # 分数曲线元素：缺键/None 全兜（attention_curve 直接索引 score/state）
+    for p in s["curve"]:
+        if isinstance(p, dict):
+            p.setdefault("t", 0.0)
+            p.setdefault("state", "normal")
+            if p.get("score") is None:
+                p["score"] = 0.0
+    # 专注片段元素：segments 表直接索引 start/end/duration/avg_score
+    for p in s["segments"]:
+        if isinstance(p, dict):
+            for k in ("start", "end", "duration", "avg_score"):
+                if p.get(k) is None:
+                    p[k] = 0.0
+    return s
+
+
 def build_recommendations(summary):
     """基于统计规则的智能学习建议。"""
     if summary.get("empty"):
@@ -444,6 +513,9 @@ def build_report(session, prev=None, chapters=None, evaluation=None):
             f'<p class="empty">该会话数据不足（时长 {dur:.0f} 秒），无法生成分析。请重新进行一次较长的学习会话。</p>',
             generated,
         )
+
+    # 门禁通过后再做字段级 None 归一化（防旧版本/损坏 summary 在渲染链炸 TypeError）
+    s = _sanitize_summary(s)
 
     events = s.get("events", [])
     recs = build_recommendations(s)
