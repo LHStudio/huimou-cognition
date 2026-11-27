@@ -238,6 +238,7 @@ class ExpressionHead:
         # 预测行为与旧版完全一致（保证重训前后在同一批数据上公平对比）。
         self.mu = None
         self.sigma = None
+        self._krr = None  # 距离门控 RBF 核岭回归个性化头（人工样本充足时启用）
 
     def _init_params(self, rng):
         self.W1 = rng.normal(0.0, np.sqrt(2.0 / self.IN_DIM), (self.IN_DIM, self.HID))
@@ -278,6 +279,40 @@ class ExpressionHead:
         e = np.exp(z3)
         return (Xn, a1, ds1, m1, a2, ds2, m2), e / e.sum(axis=1, keepdims=True)
 
+    def fit_krr(self, X_human, y_human, gamma=0.15, lam=0.02):
+        """在纯人工训练样本上拟合闭式 RBF 核岭回归（样本不足时跳过）。"""
+        Xh = np.asarray(X_human, dtype=np.float64)
+        if Xh.ndim != 2 or len(Xh) < 25:
+            self._krr = None
+            return
+        yh = np.array([LABELS.index(str(t)) for t in y_human], dtype=np.int64)
+        if len(set(yh.tolist())) < 2:
+            self._krr = None
+            return
+        mu = Xh.mean(axis=0)
+        sigma = np.maximum(Xh.std(axis=0), 1e-3)
+        Xhn = (Xh - mu) / sigma
+        D = ((Xhn[:, None, :] - Xhn[None, :, :]) ** 2).sum(axis=-1)
+        K = np.exp(-float(gamma) * D)
+        alpha = np.linalg.solve(K + float(lam) * np.eye(len(Xh)), np.eye(self.OUT_DIM)[yh])
+        self._krr = {
+            "X": Xhn,
+            "alpha": alpha,
+            "mu": mu,
+            "sigma": sigma,
+            "gamma": float(gamma),
+        }
+
+    def _krr_proba(self, x):
+        Xan = (x - self._krr["mu"]) / self._krr["sigma"]
+        D = ((Xan[:, None, :] - self._krr["X"][None, :, :]) ** 2).sum(axis=-1)
+        K = np.exp(-self._krr["gamma"] * D)
+        raw = np.clip(K @ self._krr["alpha"], 0.0, None)
+        s = raw.sum(axis=1, keepdims=True)
+        p = np.where(s > 1e-6, raw / np.maximum(s, 1e-6), 1.0 / self.OUT_DIM)
+        k_max = K.max(axis=1, keepdims=True)
+        return p, k_max
+
     def predict_proba(self, x):
         """单条 12 维特征 -> 5 维概率 list（顺序同 LABELS）；批量 (N,12) -> (N,5) 数组。"""
         x = np.asarray(x, dtype=np.float64)
@@ -285,6 +320,11 @@ class ExpressionHead:
         if single:
             x = x.reshape(1, -1)
         _, p = self._forward(x)
+        if self._krr is not None:
+            pk, km = self._krr_proba(x)
+            p = (1.0 - km) * p + km * pk
+            p = np.clip(p, 0.0, None)
+            p = p / np.maximum(p.sum(axis=1, keepdims=True), 1e-9)
         if single:
             return [float(v) for v in p[0]]
         return p
@@ -461,6 +501,14 @@ class ExpressionHead:
         if self.mu is not None and self.sigma is not None:
             out["mu"] = np.asarray(self.mu).tolist()
             out["sigma"] = np.asarray(self.sigma).tolist()
+        if self._krr is not None:
+            out["krr"] = {
+                "X": self._krr["X"].tolist(),
+                "alpha": self._krr["alpha"].tolist(),
+                "mu": self._krr["mu"].tolist(),
+                "sigma": self._krr["sigma"].tolist(),
+                "gamma": self._krr["gamma"],
+            }
         return out
 
     @classmethod
@@ -484,6 +532,15 @@ class ExpressionHead:
         if d.get("mu") is not None and d.get("sigma") is not None:
             head.mu = np.asarray(d["mu"], dtype=np.float64)
             head.sigma = np.asarray(d["sigma"], dtype=np.float64)
+        krr = d.get("krr")
+        if isinstance(krr, dict) and krr.get("X") is not None and krr.get("alpha") is not None:
+            head._krr = {
+                "X": np.asarray(krr["X"], dtype=np.float64),
+                "alpha": np.asarray(krr["alpha"], dtype=np.float64),
+                "mu": np.asarray(krr["mu"], dtype=np.float64),
+                "sigma": np.asarray(krr["sigma"], dtype=np.float64),
+                "gamma": float(krr.get("gamma", 0.15)),
+            }
         head.meta = dict(d.get("meta") or {})
         return head
 
@@ -845,6 +902,10 @@ def train(store=None, use_distill=True, min_samples=200, epochs=300, seed=202610
 
     head = ExpressionHead(seed=seed)
     metrics = head.fit(X, y, sw, epochs=epochs, seed=seed, holdout_idx=holdout_idx, tags=tags)
+    holdout_set = set(holdout_idx)
+    human_train_idx = [i for i in human_pos if i not in holdout_set]
+    if len(human_train_idx) >= 25:
+        head.fit_krr([X[i] for i in human_train_idx], [y[i] for i in human_train_idx])
     val_idx = list(metrics.get("val_idx") or [])
     distill_eval = _confusion_subset(
         head, X, y, [i for i in val_idx if tags[i] == "distill"])
