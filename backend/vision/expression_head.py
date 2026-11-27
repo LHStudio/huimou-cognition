@@ -104,7 +104,7 @@ PUBLIC_EMOTION_MAP = {
 }
 # 与本地 5 类定义域冲突、无法自洽映射的公开情绪在此显式剔除。
 PUBLIC_EMOTION_DROP = ("sad",)
-RULE_CAP_PER_CLASS = 800   # 规则伪标注按类封顶，压制 neutral 多数类淹没少数类
+RULE_CAP_PER_CLASS = 200   # 规则伪标注按类封顶，压制伪标签淹没真实人工/公开数据
 
 
 # ------------------------------------------------------------------
@@ -216,15 +216,22 @@ def _smote_oversample(X, y_idx, sw, n_cls, rng, max_per_class=2000):
             np.concatenate([sw, np.asarray(sw2, dtype=np.float64)]))
 
 
+def _silu(x):
+    """SiLU (Swish) 激活函数与导数：比 tanh 更不易梯度饱和。"""
+    s = 1.0 / (1.0 + np.exp(-np.clip(x, -30.0, 30.0)))
+    return x * s, s * (1.0 + x * (1.0 - s))
+
+
 class ExpressionHead:
-    """12 -> hid(tanh) -> 5(softmax) 纯 numpy 表情分类头（默认 hid=64）。"""
+    """12 -> 128(SiLU) -> 64(SiLU) -> 5(softmax) 纯 numpy 表情分类头（兼容旧单隐层权重）。"""
 
     IN_DIM = len(FEATURE_KEYS)
     OUT_DIM = len(LABELS)
 
-    def __init__(self, seed=20261020, hid=64):
-        # 隐层宽度实例化：from_json 后以实际加载的 w1 形状为准（旧 16 宽度兼容）
+    def __init__(self, seed=20261020, hid=128, hid2=64):
+        # 隐层宽度实例化：from_json 后以实际加载的权重形状为准（兼容旧 16/64 单隐层）
         self.HID = int(hid)
+        self.HID2 = int(hid2)
         self._init_params(np.random.default_rng(seed))
         self.meta = {}
         # 输入标准化参数：只从训练池拟合；旧权重文件没有这对字段时保持 None，
@@ -235,8 +242,10 @@ class ExpressionHead:
     def _init_params(self, rng):
         self.W1 = rng.normal(0.0, np.sqrt(2.0 / self.IN_DIM), (self.IN_DIM, self.HID))
         self.b1 = np.zeros(self.HID)
-        self.W2 = rng.normal(0.0, np.sqrt(2.0 / self.HID), (self.HID, self.OUT_DIM))
-        self.b2 = np.zeros(self.OUT_DIM)
+        self.W2 = rng.normal(0.0, np.sqrt(2.0 / self.HID), (self.HID, self.HID2))
+        self.b2 = np.zeros(self.HID2)
+        self.W3 = rng.normal(0.0, np.sqrt(2.0 / self.HID2), (self.HID2, self.OUT_DIM))
+        self.b3 = np.zeros(self.OUT_DIM)
 
     def _norm(self, X):
         if self.mu is None or self.sigma is None:
@@ -244,14 +253,30 @@ class ExpressionHead:
         return (X - self.mu) / self.sigma
 
     # ---------------- 前向 ----------------
-    def _forward(self, X):
-        # 权重按标准化后的输入训练；旧权重 mu/sigma=None 时 _norm 原样返回，行为不变。
-        z1 = self._norm(X) @ self.W1 + self.b1
-        h = np.tanh(z1)
-        z2 = h @ self.W2 + self.b2
-        z2 = z2 - z2.max(axis=1, keepdims=True)
-        e = np.exp(z2)
-        return h, e / e.sum(axis=1, keepdims=True)
+    def _forward(self, X, drop=0.0, rng=None):
+        Xn = self._norm(X)
+        if self.W3 is None:
+            # 向后兼容旧单隐层 tanh 权重
+            z1 = Xn @ self.W1 + self.b1
+            h = np.tanh(z1)
+            z2 = h @ self.W2 + self.b2
+            z2 = z2 - z2.max(axis=1, keepdims=True)
+            e = np.exp(z2)
+            return h, e / e.sum(axis=1, keepdims=True)
+        a1, ds1 = _silu(Xn @ self.W1 + self.b1)
+        m1 = ((rng.random(a1.shape) >= drop) / (1.0 - drop)
+              if (drop > 0.0 and rng is not None) else None)
+        if m1 is not None:
+            a1 = a1 * m1
+        a2, ds2 = _silu(a1 @ self.W2 + self.b2)
+        m2 = ((rng.random(a2.shape) >= drop) / (1.0 - drop)
+              if (drop > 0.0 and rng is not None) else None)
+        if m2 is not None:
+            a2 = a2 * m2
+        z3 = a2 @ self.W3 + self.b3
+        z3 = z3 - z3.max(axis=1, keepdims=True)
+        e = np.exp(z3)
+        return (Xn, a1, ds1, m1, a2, ds2, m2), e / e.sum(axis=1, keepdims=True)
 
     def predict_proba(self, x):
         """单条 12 维特征 -> 5 维概率 list（顺序同 LABELS）；批量 (N,12) -> (N,5) 数组。"""
@@ -276,19 +301,17 @@ class ExpressionHead:
                 float(p[i_bd]), float(p[i_hp]))
 
     # ---------------- 训练 ----------------
-    def fit(self, X, y, sw=None, epochs=200, lr=0.005, seed=20261020,
-            val_split=0.25, holdout_idx=None, early_stop=True, patience=25,
-            smote=True):
-        """全批量 Adam 训练，返回验证指标 dict。
+    def fit(self, X, y, sw=None, epochs=300, lr=0.008, seed=20261020,
+            val_split=0.2, holdout_idx=None, early_stop=True, patience=35,
+            smote=True, tags=None, batch_size=128, l2=3e-4, dropout=0.15):
+        """小批量 Adam + 余弦退火 + L2 + Dropout 训练，返回验证指标 dict。
 
         X: N x 12 特征；y: LABELS 中的标签字符串；sw: 样本权重（None 则全 1）。
-        损失 = 交叉熵 + 标签平滑 0.05，按 类别权重 x 样本权重 加权。
+        损失 = 交叉熵 + 标签平滑 0.05 + L2，按 类别权重 x 样本权重 加权。
         holdout_idx: 外部留出集下标（公开集 test / 人工留出），这些样本既不进训练
                      也不进随机验证切分，只用于 train() 里计算纯留出评估。
-        early_stop: 以验证集的 balanced_acc + macro_f1（而不是被多数类刷高的
-                    accuracy）做早停，并回滚到历史最优权重，避免过拟合伪标签。
-        返回 {val_acc, balanced_acc, macro_f1, majority_baseline, confusion,
-              train_samples, per_class, epochs, trained_s, val_idx, holdout_idx}。
+        early_stop: 优先在非蒸馏验证样本上以 balanced_acc + macro_f1 做早停，
+                    并回滚到历史最优权重，避免过拟合合成蒸馏样本。
         """
         t0 = time.perf_counter()
         X = np.asarray(X, dtype=np.float64)
@@ -321,25 +344,27 @@ class ExpressionHead:
         if len(tr) == 0:
             raise ValueError("训练集为空")
 
+        # 早停验证集：存在足够真实/公开样本时排除蒸馏合成样本，防止过拟合合成分布
+        if tags is not None and len(va):
+            va_real = np.array([i for i in va if tags[i] != "distill"], dtype=np.int64)
+            va_es = va_real if len(va_real) >= 40 else va
+        else:
+            va_es = va
+
         # 输入标准化：只用训练池拟合（不碰验证集与外部留出），std 下限防恒 0 维度。
-        # 公开集与规则原型的特征尺度差异大，标准化后 Adam 更易收敛；旧权重无此
-        # 参数时 _norm 原样返回，同一批留出数据上的前后对比才公平。
         Xtr = X[tr]
         self.mu = Xtr.mean(axis=0)
         self.sigma = np.maximum(Xtr.std(axis=0), 1e-3)
 
-        # SMOTE 式少数类过采样（不平衡分类主流公开方案：少数类在特征空间内
-        # 同类两点线性插值）。只用训练折内的样本插值，验证 / 外部留出零污染。
+        # SMOTE 式少数类过采样（只用训练折内样本插值，验证/外部留出零污染）
         if smote:
             Xfit, yfit, swfit = _smote_oversample(
                 X[tr], y_idx[tr], sw[tr], self.OUT_DIM, rng)
         else:
             Xfit, yfit, swfit = X[tr], y_idx[tr], sw[tr]
 
-        # 类别权重：按过采样前的真实计数逆频率（缺失类别权重置 0，不会参与目标）。
-        # 网格实验结论（scripts/datasets/grid_experiment.py）：SMOTE 过采样 +
-        # 全额逆频率权重（cw_pow=1.0）优于开方阻尼；mixup 无净收益，不启用。
-        counts = np.bincount(y_idx[tr], minlength=self.OUT_DIM).astype(np.float64)
+        # 类别权重按过采样后的真实有效分布计算，避免 SMOTE 与逆频率双重叠加放大少数类误报
+        counts = np.bincount(yfit, minlength=self.OUT_DIM).astype(np.float64)
         cw = np.where(counts > 0, counts.sum() / (self.OUT_DIM * np.maximum(counts, 1.0)), 0.0)
 
         # 标签平滑 0.05 的软目标
@@ -348,35 +373,50 @@ class ExpressionHead:
         T = np.full((n_tr, self.OUT_DIM), eps_ls / self.OUT_DIM)
         T[np.arange(n_tr), yfit] = 1.0 - eps_ls + eps_ls / self.OUT_DIM
         w = swfit * cw[yfit]
-        w_sum = float(w.sum()) or 1.0
 
-        params = [self.W1, self.b1, self.W2, self.b2]
+        params = [self.W1, self.b1, self.W2, self.b2, self.W3, self.b3]
         opt = _Adam(params, lr=lr)
-        Xt = Xfit                  # 训练折 + 少数类 SMOTE 合成样本
-        Xtn = self._norm(Xt)       # dW1 的梯度输入必须与前向一致
         yv = y_idx[va]
+        yv_es = y_idx[va_es]
+        lr_min = 0.0005
+        bs = max(16, int(batch_size))
         best_snapshot, best_score, bad, used_epochs = None, -1.0, 0, 0
         for ep in range(int(epochs)):
-            h, p = self._forward(Xt)
-            dz2 = (p - T) * (w / w_sum)[:, None]           # 加权交叉熵梯度
-            dW2 = h.T @ dz2
-            db2 = dz2.sum(axis=0)
-            dh = dz2 @ self.W2.T
-            dz1 = dh * (1.0 - h * h)                       # tanh 导数
-            dW1 = Xtn.T @ dz1
-            db1 = dz1.sum(axis=0)
-            opt.step([dW1, db1, dW2, db2])
+            # 余弦退火学习率调度
+            opt.lr = lr_min + 0.5 * (lr - lr_min) * (1.0 + np.cos(np.pi * ep / max(1, int(epochs))))
+            perm = rng.permutation(n_tr)
+            for start in range(0, n_tr, bs):
+                bi = perm[start:start + bs]
+                Xb, Tb, wb = Xfit[bi], T[bi], w[bi]
+                w_sum = float(wb.sum()) or 1.0
+                (Xn, a1, ds1, m1, a2, ds2, m2), p = self._forward(Xb, drop=dropout, rng=rng)
+                dz3 = (p - Tb) * (wb / w_sum)[:, None]
+                dW3 = a2.T @ dz3 + l2 * self.W3
+                db3 = dz3.sum(axis=0)
+                da2 = dz3 @ self.W3.T
+                if m2 is not None:
+                    da2 = da2 * m2
+                dz2 = da2 * ds2
+                dW2 = a1.T @ dz2 + l2 * self.W2
+                db2 = dz2.sum(axis=0)
+                da1 = dz2 @ self.W2.T
+                if m1 is not None:
+                    da1 = da1 * m1
+                dz1 = da1 * ds1
+                dW1 = Xn.T @ dz1 + l2 * self.W1
+                db1 = dz1.sum(axis=0)
+                opt.step([dW1, db1, dW2, db2, dW3, db3])
             used_epochs = ep + 1
-            if early_stop and len(va):
-                _, pv = self._forward(X[va])
-                m = _classification_metrics(pv.argmax(axis=1), yv)
+            if early_stop and len(va_es):
+                _, pv = self._forward(X[va_es])
+                m = _classification_metrics(pv.argmax(axis=1), yv_es)
                 score = (m or {}).get("balanced_acc", 0.0) + (m or {}).get("macro_f1", 0.0)
                 if score > best_score + 1e-4:
                     best_score, bad = score, 0
                     best_snapshot = [q.copy() for q in params]
                 else:
                     bad += 1
-                    if bad >= int(patience) and ep >= 39:
+                    if bad >= int(patience) and ep >= 49:
                         break
         if best_snapshot is not None:
             for q, snap in zip(params, best_snapshot):
@@ -414,6 +454,10 @@ class ExpressionHead:
             "b2": self.b2.tolist(),
             "meta": self.meta,
         }
+        if self.W3 is not None and self.b3 is not None:
+            out["w3"] = self.W3.tolist()
+            out["b3"] = self.b3.tolist()
+            out["act"] = "silu"
         if self.mu is not None and self.sigma is not None:
             out["mu"] = np.asarray(self.mu).tolist()
             out["sigma"] = np.asarray(self.sigma).tolist()
@@ -421,15 +465,22 @@ class ExpressionHead:
 
     @classmethod
     def from_json(cls, d):
-        """从 to_json() 的 dict 还原（旧权重无 mu/sigma 时保持 None，行为向后兼容）。"""
+        """从 to_json() 的 dict 还原（兼容旧单隐层 tanh 权重与新双隐层 SiLU 权重）。"""
         head = cls()
         head.W1 = np.asarray(d["w1"], dtype=np.float64)
         head.b1 = np.asarray(d["b1"], dtype=np.float64)
         head.W2 = np.asarray(d["w2"], dtype=np.float64)
         head.b2 = np.asarray(d["b2"], dtype=np.float64)
-        # 以实际加载的隐层宽度为准（兼容旧 16 宽 / 新 32 宽权重文件）
-        if head.W2.ndim == 2 and head.W2.shape[0] != head.HID:
-            head.HID = int(head.W2.shape[0])
+        if d.get("w3") is not None and d.get("b3") is not None:
+            head.W3 = np.asarray(d["w3"], dtype=np.float64)
+            head.b3 = np.asarray(d["b3"], dtype=np.float64)
+            head.HID = int(head.W1.shape[1]) if head.W1.ndim == 2 else head.HID
+            head.HID2 = int(head.W2.shape[1]) if head.W2.ndim == 2 else head.HID2
+        else:
+            head.W3 = None
+            head.b3 = None
+            if head.W2.ndim == 2 and head.W2.shape[0] != head.HID:
+                head.HID = int(head.W2.shape[0])
         if d.get("mu") is not None and d.get("sigma") is not None:
             head.mu = np.asarray(d["mu"], dtype=np.float64)
             head.sigma = np.asarray(d["sigma"], dtype=np.float64)
@@ -633,8 +684,8 @@ def bootstrap_distill(n_per_class=260, seed=20261020):
 # ------------------------------------------------------------------
 # 汇总训练入口
 # ------------------------------------------------------------------
-# 样本权重口径：人工标注 3，在线规则采样 1，蒸馏样本 0.6
-_SRC_WEIGHTS = {"human": 3.0, "rule": 1.0, "distill": 0.6}
+# 样本权重口径：人工标注 8.0，公开弱监督 2.5，在线规则采样 1.0，蒸馏合成 0.25
+_SRC_WEIGHTS = {"human": 8.0, "rule": 1.0, "distill": 0.25}
 
 
 def _confusion_subset(head, X, y, idxs, labels=LABELS):
@@ -717,7 +768,7 @@ def _capped_local_records(records, cap=RULE_CAP_PER_CLASS):
     return humans + kept, len(rules) - len(kept)
 
 
-def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=20261020,
+def train(store=None, use_distill=True, min_samples=200, epochs=300, seed=20261020,
           use_public=True, public_path=None):
     """汇总蒸馏 + 本地样本 + 公开集（非商用研究用）训练分类头，写回 HEAD_PATH。
 
@@ -735,7 +786,7 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
     rule_dropped = 0
 
     if use_distill:
-        dx, dy = bootstrap_distill(n_per_class=500)
+        dx, dy = bootstrap_distill(n_per_class=100)
         if dy:
             X.extend(dx)
             y.extend(dy)
@@ -770,7 +821,7 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
             pos = len(X)
             X.append(rec["x"])
             y.append(rec["label"])
-            sw.append(1.2)          # 弱监督代理标签，权重高于蒸馏但低于人工
+            sw.append(2.5)          # 弱监督代理标签，权重高于蒸馏/规则但低于人工
             tags.append("public")
             public_pos.append(pos)
             if is_holdout:
@@ -793,7 +844,7 @@ def train(store=None, use_distill=True, min_samples=200, epochs=200, seed=202610
     holdout_idx = sorted(set(public_holdout) | set(human_holdout))
 
     head = ExpressionHead(seed=seed)
-    metrics = head.fit(X, y, sw, epochs=epochs, seed=seed, holdout_idx=holdout_idx)
+    metrics = head.fit(X, y, sw, epochs=epochs, seed=seed, holdout_idx=holdout_idx, tags=tags)
     val_idx = list(metrics.get("val_idx") or [])
     distill_eval = _confusion_subset(
         head, X, y, [i for i in val_idx if tags[i] == "distill"])
