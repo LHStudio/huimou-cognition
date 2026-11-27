@@ -373,7 +373,7 @@ def calibrate_threshold(y_true, probs, target_far=0.15):
     probs = np.asarray(probs, dtype=np.float64).reshape(-1)
     if len(y_true) == 0:
         return 0.5
-    order = np.argsort(-probs)
+    order = np.argsort(-probs, kind="stable")
     y = (y_true[order] > 0.5).astype(np.int64)
     n_neg = int((1 - y).sum())
     if n_neg == 0:
@@ -387,8 +387,13 @@ def calibrate_threshold(y_true, probs, target_far=0.15):
             fp += 1
         far = fp / float(n_neg)
         if far > target_far:
-            # 超过目标虚警率：回退到上一个位置的概率作为阈值
-            return float(probs[order[i - 1]]) if i > 0 else 1.0
+            # 超过目标虚警率：回退到严格高于当前概率的上一位置，
+            # 避免相同概率平局样本在 probs >= thr 时一并入选导致 FAR 越界
+            p_cur = float(probs[order[i]])
+            j = i - 1
+            while j >= 0 and float(probs[order[j]]) <= p_cur:
+                j -= 1
+            return float(probs[order[j]]) if j >= 0 else 1.0
     return float(probs[order[-1]])
 
 

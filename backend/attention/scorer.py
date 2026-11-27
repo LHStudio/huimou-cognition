@@ -36,7 +36,7 @@ class AttentionScorer:
                            "posture": 0.7}
         self._cond_since = {}          # 状态条件计时
         self._closed_since = None      # 长闭眼计时（帧级信号）
-        self.yawn_recent = []          # 近 60s 哈欠时间戳
+        self.yawn_recent = []          # 近 5 分钟（300s）哈欠时间戳
         self.absent_since = None
 
     # ------------------------------------------------------------------

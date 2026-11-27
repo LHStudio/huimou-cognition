@@ -318,6 +318,8 @@ class ExpressionHead:
             tr.extend(idx[n_va:].tolist())
         tr = np.array(sorted(tr), dtype=np.int64)
         va = np.array(sorted(va), dtype=np.int64)
+        if len(tr) == 0:
+            raise ValueError("训练集为空")
 
         # 输入标准化：只用训练池拟合（不碰验证集与外部留出），std 下限防恒 0 维度。
         # 公开集与规则原型的特征尺度差异大，标准化后 Adam 更易收敛；旧权重无此

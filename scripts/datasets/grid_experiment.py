@@ -29,16 +29,20 @@ def assemble(pub_all=False, n_dist=260, seed=20261020):
     X, y, sw, tags = [], [], [], []
     human_holdout, public_holdout, public_pos = [], [], []
     dx, dy = hm.bootstrap_distill(n_per_class=n_dist)
-    X.extend(dx); y.extend(dy)
-    sw.extend([hm._SRC_WEIGHTS["distill"]] * len(dy)); tags.extend(["distill"] * len(dy))
+    X.extend(dx)
+    y.extend(dy)
+    sw.extend([hm._SRC_WEIGHTS["distill"]] * len(dy))
+    tags.extend(["distill"] * len(dy))
     store = hm.SampleStore(hm.SAMPLES_PATH)
     local, _dropped = hm._capped_local_records(store.load())
     human_pos = []
     for rec in local:
         if rec.get("src") == "human":
             human_pos.append(len(X))
-        X.append(rec["x"]); y.append(rec["label"])
-        sw.append(hm._SRC_WEIGHTS.get(rec["src"], 1.0)); tags.append(rec["src"])
+        X.append(rec["x"])
+        y.append(rec["label"])
+        sw.append(hm._SRC_WEIGHTS.get(rec["src"], 1.0))
+        tags.append(rec["src"])
     clip_seen = set()
     for rec in hm.load_public(PUBLIC):
         is_holdout = rec["split"] != "train"
@@ -47,7 +51,10 @@ def assemble(pub_all=False, n_dist=260, seed=20261020):
                 continue
             clip_seen.add(rec["clip_id"])
         pos = len(X)
-        X.append(rec["x"]); y.append(rec["label"]); sw.append(1.2); tags.append("public")
+        X.append(rec["x"])
+        y.append(rec["label"])
+        sw.append(1.2)
+        tags.append("public")
         public_pos.append(pos)
         if is_holdout:
             public_holdout.append(pos)
@@ -55,7 +62,7 @@ def assemble(pub_all=False, n_dist=260, seed=20261020):
     by_label = {}
     for pos in human_pos:
         by_label.setdefault(y[pos], []).append(pos)
-    for label, idxs in by_label.items():
+    for idxs in by_label.values():
         idxs = sorted(idxs)
         rng.shuffle(idxs)
         n_keep = min(len(idxs), max(1, int(round(len(idxs) * 0.2))))
@@ -70,15 +77,12 @@ def train_variant(X, y, sw, tags, holdout_idx, hh_idx, ph_idx, cw_pow=1.0, mixup
     head = hm.ExpressionHead(seed=seed, hid=hid)
     # monkeypatch fit 的类别权重阻尼与 mixup：直接改 ExpressionHead.fit 太侵入，
     # 这里临时替换模块级函数最小侵入。
-    import types
-
     orig_fit = hm.ExpressionHead.fit
 
     def fit(self, X_, y_, sw_=None, epochs=200, lr=0.005, seed=20261020,
             val_split=0.25, holdout_idx=None, early_stop=True, patience=25,
             smote=True, cw_pow=cw_pow, mixup=mixup):
         # ---- 与原版 fit 相同，仅 cw 指数与 mixup 两处不同 ----
-        t0 = hm.time.perf_counter()
         X_ = np.asarray(X_, dtype=np.float64)
         if X_.ndim == 1:
             X_ = X_.reshape(1, -1)
@@ -96,7 +100,8 @@ def train_variant(X, y, sw, tags, holdout_idx, hh_idx, ph_idx, cw_pow=1.0, mixup
             rng.shuffle(idx)
             n_va = int(round(len(idx) * val_split))
             n_va = max(0, min(len(idx) - 1, n_va)) if len(idx) >= 2 else 0
-            va.extend(idx[:n_va].tolist()); tr.extend(idx[n_va:].tolist())
+            va.extend(idx[:n_va].tolist())
+            tr.extend(idx[n_va:].tolist())
         tr = np.array(sorted(tr), dtype=np.int64)
         va = np.array(sorted(va), dtype=np.int64)
         Xtr = X_[tr]
@@ -142,10 +147,12 @@ def train_variant(X, y, sw, tags, holdout_idx, hh_idx, ph_idx, cw_pow=1.0, mixup
         for ep in range(int(epochs)):
             h, p = self._forward(Xt)
             dz2 = (p - T) * (w / w_sum)[:, None]
-            dW2 = h.T @ dz2; db2 = dz2.sum(axis=0)
+            dW2 = h.T @ dz2
+            db2 = dz2.sum(axis=0)
             dh = dz2 @ self.W2.T
             dz1 = dh * (1.0 - h * h)
-            dW1 = Xtn.T @ dz1; db1 = dz1.sum(axis=0)
+            dW1 = Xtn.T @ dz1
+            db1 = dz1.sum(axis=0)
             opt.step([dW1, db1, dW2, db2])
             used_epochs = ep + 1
             if early_stop and len(va):

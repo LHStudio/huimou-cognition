@@ -392,9 +392,10 @@ class DistractionPredictor:
         head, calib = self._head_calib_split(tr)
         Xh = np.asarray([s[2] for s in head], dtype=np.float64)
         yh = np.asarray([s[1] for s in head], dtype=np.float64)
-        # 外层留出集只用于最终评估；不在重叠训练窗内随机抽验证集做阈值校准。
+        # 外层留出集只用于最终评估；calib 足够时不在重叠训练窗内随机抽验证集，
+        # calib 不足（如样本刚过门槛 len(tr)<100）时回退内部 val_split=0.2 完成 Platt/阈值标定。
         model.fit(Xh, yh, epochs=int(getattr(self.cfg, "predict_temporal_epochs", 160) or 160),
-                  val_split=0.0,
+                  val_split=0.0 if len(calib) >= 40 else 0.2,
                   target_far=float(getattr(self.cfg, "predict_temporal_target_far", 0.15) or 0.15))
         # 在尾部标定段上做 Platt 校准 + 阈值标定（FAR 对齐逻辑回归基线口径）。
         Xc = np.asarray([s[2] for s in calib], dtype=np.float64)

@@ -115,6 +115,12 @@ def test_threshold_calibration():
     check("标定阈值合理", 0.0 < thr <= 1.0, "thr=%.3f" % thr)
     check("虚警率达标", (ev.get("false_alarm_rate") or 1.0) <= 0.16,
           str(ev.get("false_alarm_rate")))
+    # 平局概率边界：同分负样本不得因 >= thr 一并入选而突破 target_far
+    y_tie = np.array([1.0, 0.0, 0.0, 0.0])
+    p_tie = np.array([0.5, 0.5, 0.5, 0.5])
+    thr_tie = temporal.calibrate_threshold(y_tie, p_tie, target_far=0.15)
+    check("平局概率不越界虚警率", float(((p_tie >= thr_tie) & (y_tie < 0.5)).sum()) / 3.0 <= 0.15,
+          "thr_tie=%.3f" % thr_tie)
     check("F1 有值", ev.get("f1") is not None, str(ev.get("f1")))
     empty = temporal.evaluate([], [], 0.65)
     check("空集安全", empty.get("n") == 0 and empty.get("accuracy") is None)
